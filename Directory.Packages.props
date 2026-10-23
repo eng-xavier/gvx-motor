@@ -1,0 +1,19 @@
+<Project>
+
+  <!--
+    GVX Motor - versiones centralizadas de los paquetes NuGet (Central Package Management).
+    Los .csproj solo indican QUÉ paquete usan; la versión se fija aquí, una sola vez.
+    Las dependencias se añaden en la fase que las necesita (ver docs/ROADMAP.md).
+  -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup Label="Pruebas automatizadas">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+  </ItemGroup>
+
+</Project>

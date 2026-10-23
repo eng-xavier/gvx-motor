@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GVX.Rendering - todo lo que habla con la GPU mediante OpenGL: shaders, buffers, cámara y dibujado.
+    Lee la escena de GVX.Engine; el Engine nunca conoce a Rendering.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

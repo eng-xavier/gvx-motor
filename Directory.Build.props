@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    GVX Motor - configuración común a todos los proyectos.
+    MSBuild importa este archivo automáticamente en cada .csproj de la carpeta y subcarpetas,
+    así que cada proyecto solo declara lo que lo hace distinto.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Ninguna advertencia se ignora: si aparece una, la compilación falla y se corrige. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <Product>GVX Motor</Product>
+  </PropertyGroup>
+
+</Project>

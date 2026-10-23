@@ -1,0 +1,36 @@
+# Plan de desarrollo de GVX Motor
+
+Una fase solo se da por terminada cuando:
+
+- compila sin errores ni advertencias, en Debug y en Release;
+- todas las pruebas automatizadas pasan;
+- la lista de [MANUAL_TESTS.md](MANUAL_TESTS.md) está revisada;
+- hay un commit que sirve de punto de recuperación.
+
+Cada fase empieza solo después de aprobarla explícitamente.
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| 0 | Diagnóstico del entorno y arquitectura | ✅ Completada |
+| 1 | SDK privado de .NET 10, repositorio Git, solución con 5 proyectos, configuración común, documentación y primeras pruebas | ✅ Completada |
+| 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ⏳ Pendiente |
+| 3 | Primer cubo: shaders, buffers y matrices modelo-vista-proyección, con prueba automática `--smoke-test` | ⏳ Pendiente |
+| 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ⏳ Pendiente |
+| 5 | Interfaz inicial con ImGui: menús, paneles acoplables, estadísticas y escena dentro de un panel. **Primera demostración** | ⏳ Pendiente |
+| 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
+| 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
+| 8 | Guardar y cargar escenas | ⏳ Pendiente |
+| 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
+| 10 | Importación de modelos (glTF) | ⏳ Pendiente |
+| 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
+| 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
+| 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
+
+## Fase 1: resultado verificado (2026-10-23)
+
+- `dotnet build` en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 3 de 3 pruebas correctas. Se comprobó que las pruebas
+  fallan si el nombre se altera a "GVXZ Motor".
+- `dotnet run --project src/GVX.Editor` muestra `GVX Motor 0.1.0 - esqueleto de la Fase 1` y sale con código 0.
+- El SDK 8 del sistema se niega a compilar el repositorio ("Requested SDK version: 10.0.402").
+- Pendiente de revisión manual: abrir VS Code con el lanzador (ver [MANUAL_TESTS.md](MANUAL_TESTS.md)).

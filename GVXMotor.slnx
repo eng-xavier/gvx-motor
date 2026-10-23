@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GVX.Assets/GVX.Assets.csproj" />
+    <Project Path="src/GVX.Editor/GVX.Editor.csproj" />
+    <Project Path="src/GVX.Engine/GVX.Engine.csproj" />
+    <Project Path="src/GVX.Rendering/GVX.Rendering.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GVX.Tests/GVX.Tests.csproj" />
+  </Folder>
+</Solution>

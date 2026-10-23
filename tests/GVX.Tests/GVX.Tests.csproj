@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GVX.Tests - pruebas automatizadas con xUnit v3.
+    Prueba Engine, Assets y la parte de Rendering que no necesita GPU.
+  -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 compila cada proyecto de pruebas como un programa ejecutable. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Hace visible el espacio de nombres Xunit (Fact, Assert...) en todos los archivos de prueba. -->
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GVX.Engine\GVX.Engine.csproj" />
+    <ProjectReference Include="..\..\src\GVX.Rendering\GVX.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\GVX.Assets\GVX.Assets.csproj" />
+  </ItemGroup>
+
+</Project>

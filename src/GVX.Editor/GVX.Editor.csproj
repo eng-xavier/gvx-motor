@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GVX.Editor - el ejecutable: ventana, interfaz del editor y unión de los demás módulos.
+    Es el único proyecto que conoce a todos los demás.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
+    <ProjectReference Include="..\GVX.Rendering\GVX.Rendering.csproj" />
+    <ProjectReference Include="..\GVX.Assets\GVX.Assets.csproj" />
+  </ItemGroup>
+
+</Project>

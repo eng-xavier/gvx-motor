@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GVX.Engine - núcleo del motor: escenas, objetos, componentes, transformaciones y ciclo de actualización.
+    Regla: no depende de ningún otro proyecto ni de bibliotecas externas (ni OpenGL, ni ImGui, ni archivos).
+  -->
+
+</Project>

@@ -1,0 +1,38 @@
+# GVX Motor - normalización de finales de línea y archivos binarios.
+# Git guarda los archivos de texto con LF en el repositorio y los entrega
+# con el final de línea nativo del sistema (CRLF en Windows).
+* text=auto
+
+# Código y configuración
+*.cs        text diff=csharp
+*.csproj    text
+*.slnx      text
+*.props     text
+*.targets   text
+*.json      text
+*.md        text
+*.editorconfig text
+
+# Shaders GLSL
+*.vert      text
+*.frag      text
+*.glsl      text
+
+# Los scripts de Windows necesitan CRLF para ejecutarse correctamente.
+*.cmd       text eol=crlf
+*.bat       text eol=crlf
+
+# Recursos binarios: nunca se convierten ni se comparan como texto.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.tga       binary
+*.hdr       binary
+*.ktx2      binary
+*.glb       binary
+*.fbx       binary
+*.wav       binary
+*.ogg       binary
+*.ttf       binary
+*.dll       binary
+*.exe       binary

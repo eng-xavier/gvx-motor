@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GVX.Assets - convierte archivos en datos del Engine y al revés: escenas, texturas y modelos.
+    No depende de Rendering: entrega datos en memoria y Rendering los sube a la GPU.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

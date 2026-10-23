@@ -1,0 +1,15 @@
+{
+  // GVX Motor: el terminal integrado usa el SDK privado de .NET 10 (ver docs/DECISIONS.md, D-001).
+  "terminal.integrated.env.windows": {
+    "DOTNET_ROOT": "C:\\Users\\PC\\sdks\\dotnet10",
+    "PATH": "C:\\Users\\PC\\sdks\\dotnet10;${env:PATH}",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false"
+  },
+  "dotnet.defaultSolution": "GVXMotor.slnx",
+  "files.exclude": {
+    "**/bin": true,
+    "**/obj": true
+  }
+}
