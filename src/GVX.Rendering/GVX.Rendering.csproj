@@ -6,6 +6,11 @@
   -->
 
   <ItemGroup>
+    <!-- Funciones de OpenGL para C#. -->
+    <PackageReference Include="OpenTK.Graphics" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
   </ItemGroup>
 

@@ -7,8 +7,9 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.1.0, Fase 1 completada:** solución, proyectos, configuración y primeras pruebas.
-La ventana con OpenGL llega en la Fase 2. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.2.0, Fase 2 completada:** ventana "GVX Motor" con OpenGL 4.5 Core, comprobación de
+compatibilidad al iniciar, depuración de OpenGL y cierre limpio. El primer cubo llega en la Fase 3.
+Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -40,6 +41,24 @@ dotnet build
 dotnet test --solution GVXMotor.slnx
 dotnet run --project src/GVX.Editor
 ```
+
+En el editor, **Esc** o el botón de cerrar terminan la aplicación. La consola muestra el registro:
+versión de OpenGL, GPU y cualquier error que informe el driver.
+
+### Prueba automática de la ventana
+
+```powershell
+dotnet run --project src/GVX.Editor -- --exit-after-frames 120
+```
+
+Abre la ventana, dibuja 120 fotogramas y se cierra sola. El código de salida indica el resultado:
+
+| Código | Significado |
+|---|---|
+| 0 | Todo correcto |
+| 1 | No se pudo crear la ventana o la GPU no ofrece OpenGL 4.5 |
+| 2 | OpenGL informó errores durante la ejecución (solo se detectan en Debug) |
+| 3 | Argumentos de la línea de comandos no válidos |
 
 ## Estructura
 

@@ -41,6 +41,32 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
+## Contenido actual (Fase 2)
+
+| Módulo | Tipo | Responsabilidad |
+|---|---|---|
+| `GVX.Engine` | `EngineInfo` | Nombre y versión oficiales. |
+| `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR). |
+| `GVX.Rendering` | `Renderer` | Punto de entrada del dibujo: área de dibujo y limpieza de cada fotograma. |
+| `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU y versión del contexto OpenGL activo. |
+| `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
+| `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
+| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, teclado, redimensionado y bucle de fotogramas. |
+| `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
+
+`GVX.Editor` no hace llamadas OpenGL directamente: la ventana solo presenta la imagen (`SwapBuffers`)
+y todo el dibujo pasa por `Renderer`.
+
+### Secuencia de arranque
+
+1. Leer los argumentos. Si no son válidos, salir con código 3.
+2. Crear la ventana **oculta** con un contexto OpenGL 4.5 Core (con marca de depuración en Debug).
+   Si GLFW no puede crearlo, salir con código 1 y un mensaje claro.
+3. Activar la depuración de OpenGL (solo en Debug) y consultar `GLInfo`.
+4. Si la versión es menor que 4.5, salir con código 1 sin llegar a mostrar la ventana.
+5. Crear el `Renderer`, activar la sincronización vertical, mostrar la ventana y entrar en el bucle.
+6. Al cerrar, salir con código 2 si OpenGL informó errores, o con 0 si todo fue correcto.
+
 ## Configuración común
 
 | Archivo | Función |

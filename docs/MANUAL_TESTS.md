@@ -20,3 +20,23 @@ Cada fase añade su lista. Una prueba solo se marca como superada cuando alguien
 - Las 3 pruebas pasan, y fallan si el nombre se altera a "GVXZ Motor".
 - El editor muestra `GVX Motor 0.1.0 - esqueleto de la Fase 1` y sale con código 0.
 - El SDK 8 del sistema se niega a compilar el repositorio.
+
+## Fase 2: ventana y OpenGL
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 2.1 | Arrancar el editor | Se abre una ventana de 1280×720 titulada **GVX Motor**, con fondo gris azulado oscuro | ⬜ Pendiente |
+| 2.2 | Mirar la consola al arrancar | Líneas `[INFO]` con la versión de OpenGL (4.5), la GPU y GLSL, sin ningún `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
+| 2.3 | Redimensionar la ventana arrastrando un borde y maximizarla | El fondo llena siempre toda la ventana, sin franjas negras ni parpadeos | ⬜ Pendiente |
+| 2.4 | Minimizar unos segundos y restaurar | La ventana vuelve igual; en el Administrador de tareas, GVX.Editor no consume una CPU alta mientras está minimizada | ⬜ Pendiente |
+| 2.5 | Pulsar **Esc** | La ventana se cierra y la consola muestra "se cerró correctamente" | ⬜ Pendiente |
+| 2.6 | Arrancar de nuevo y cerrar con el botón **X** | Igual que con Esc | ⬜ Pendiente |
+| 2.7 | Tras cerrar, buscar GVX.Editor en el Administrador de tareas | No queda ningún proceso | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--exit-after-frames 120` en Debug y en Release: código 0, unos 1,2 s, sin procesos colgados.
+- Error de OpenGL provocado a propósito: registrado como `[ERROR]` y código de salida 2.
+- Argumentos no válidos: mensaje de uso y código 3.

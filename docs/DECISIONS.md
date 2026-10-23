@@ -96,3 +96,31 @@ OpenTK en la Fase 2 e ImGui.NET en la Fase 5.
 ## D-014 · Git local con rama `main` (2026-10-23)
 
 Por ahora no hay repositorio remoto. Cada fase terminada genera al menos un commit como punto de recuperación.
+
+## D-015 · Subpaquetes de OpenTK 4.9.4 (2026-10-23)
+
+`OpenTK.Windowing.Desktop` solo en `GVX.Editor` (ventana, entrada y GLFW 3.4) y `OpenTK.Graphics` solo en
+`GVX.Rendering` (funciones de OpenGL). No se usa el metapaquete `OpenTK`, que añadiría audio y OpenCL.
+OpenTK 5 sigue en versión preliminar y se descartó.
+
+## D-016 · Contexto de depuración de OpenGL solo en Debug (2026-10-23)
+
+En Debug se pide un contexto con la marca `Debug` y se activa `GLDebug`, con mensajes síncronos para que la
+pila de llamadas señale el origen del error. En Release no se pide, porque puede ser más lento.
+
+**Consecuencia.** Los errores de OpenGL solo se detectan automáticamente en Debug, así que las pruebas de
+la ventana deben ejecutarse también en Debug.
+
+## D-017 · Arranque verificable y códigos de salida (2026-10-23)
+
+La ventana se crea oculta y solo se muestra si el contexto cumple OpenGL 4.5. El editor termina con códigos
+definidos (0 correcto, 1 arranque fallido, 2 errores de OpenGL, 3 argumentos no válidos). La opción
+`--exit-after-frames N` permite comprobar sin intervención humana que la ventana abre y cierra bien.
+
+**Nota.** El driver de AMD devuelve exactamente la versión pedida (`4.5.0 Core Profile`). GLSL 4.60 indica que
+la GPU admitiría 4.6, pero el motor se limita a 4.5 a propósito.
+
+## D-018 · Textos visibles en español (2026-10-23)
+
+Los mensajes que lee una persona (registro, errores, ayuda de la línea de comandos) van en español, como la
+documentación. Los niveles del registro son `INFO`, `AVISO` y `ERROR`.

@@ -10,5 +10,5 @@ public static class EngineInfo
     public const string Name = "GVX Motor";
 
     /// <summary>Versión actual del motor (sube con cada fase completada).</summary>
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
 }

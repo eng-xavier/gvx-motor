@@ -10,6 +10,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Ventana, teclado, ratón y contexto OpenGL (mediante GLFW). -->
+    <PackageReference Include="OpenTK.Windowing.Desktop" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
     <ProjectReference Include="..\GVX.Rendering\GVX.Rendering.csproj" />
     <ProjectReference Include="..\GVX.Assets\GVX.Assets.csproj" />

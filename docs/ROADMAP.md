@@ -13,7 +13,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 |---|---|---|
 | 0 | Diagnóstico del entorno y arquitectura | ✅ Completada |
 | 1 | SDK privado de .NET 10, repositorio Git, solución con 5 proyectos, configuración común, documentación y primeras pruebas | ✅ Completada |
-| 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ⏳ Pendiente |
+| 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ✅ Completada |
 | 3 | Primer cubo: shaders, buffers y matrices modelo-vista-proyección, con prueba automática `--smoke-test` | ⏳ Pendiente |
 | 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ⏳ Pendiente |
 | 5 | Interfaz inicial con ImGui: menús, paneles acoplables, estadísticas y escena dentro de un panel. **Primera demostración** | ⏳ Pendiente |
@@ -34,3 +34,18 @@ Cada fase empieza solo después de aprobarla explícitamente.
 - `dotnet run --project src/GVX.Editor` muestra `GVX Motor 0.1.0 - esqueleto de la Fase 1` y sale con código 0.
 - El SDK 8 del sistema se niega a compilar el repositorio ("Requested SDK version: 10.0.402").
 - Pendiente de revisión manual: abrir VS Code con el lanzador (ver [MANUAL_TESTS.md](MANUAL_TESTS.md)).
+
+## Fase 2: resultado verificado (2026-10-23)
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 31 de 31 pruebas correctas (versiones de OpenGL, requisito 4.5, registro).
+- `--exit-after-frames 120` en Debug y en Release: la ventana abre, dibuja 120 fotogramas en unos 1,2 s
+  (sincronización vertical con el monitor de 100 Hz) y se cierra con código 0, sin procesos colgados.
+- Contexto obtenido en el equipo de desarrollo: `4.5.0 Core Profile Context 25.8.1.250617`,
+  AMD Radeon(TM) Graphics, GLSL 4.60.
+- Depuración de OpenGL comprobada con un error provocado temporalmente (`GL_INVALID_ENUM`): se registró como
+  `[ERROR]` y el editor salió con código 2. El error se retiró después.
+- Argumentos no válidos: mensaje claro y código 3, sin abrir la ventana.
+- No verificable en este equipo: el rechazo de una GPU con menos de OpenGL 4.5. Está cubierto por pruebas
+  unitarias de `GLVersion` y `GLInfo`.
+- Pendiente de revisión manual: pruebas 2.1 a 2.7 de [MANUAL_TESTS.md](MANUAL_TESTS.md).

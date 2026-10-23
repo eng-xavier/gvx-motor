@@ -10,6 +10,12 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <ItemGroup Label="Ventana y OpenGL (Fase 2)">
+    <!-- Solo los subpaquetes necesarios; el metapaquete OpenTK añadiría audio y OpenCL. -->
+    <PackageVersion Include="OpenTK.Graphics" Version="4.9.4" />
+    <PackageVersion Include="OpenTK.Windowing.Desktop" Version="4.9.4" />
+  </ItemGroup>
+
   <ItemGroup Label="Pruebas automatizadas">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.2" />
