@@ -12,5 +12,5 @@ public static class EngineInfo
     /// <summary>
     /// Versión actual del motor: 0.&lt;fase&gt;.&lt;subfase&gt; (la Fase 3A es 0.3.0 y la 3B será 0.3.1).
     /// </summary>
-    public const string Version = "0.3.0";
+    public const string Version = "0.3.1";
 }

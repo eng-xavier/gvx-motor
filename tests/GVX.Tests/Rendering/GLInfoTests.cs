@@ -22,6 +22,18 @@ public class GLInfoTests
         Assert.False(CreateInfo(null).MeetsRequirement);
     }
 
+    [Theory]
+    [InlineData(24, true)]
+    [InlineData(32, true)]
+    [InlineData(16, false)]
+    [InlineData(0, false)]
+    public void HasRequiredDepthBuffer_NeedsAtLeast24Bits(int depthBits, bool expected)
+    {
+        GLInfo info = CreateInfo(new GLVersion(4, 5)) with { DepthBits = depthBits };
+
+        Assert.Equal(expected, info.HasRequiredDepthBuffer);
+    }
+
     private static GLInfo CreateInfo(GLVersion? version) =>
         new("Vendor", "Renderer", "texto", "GLSL", version);
 }

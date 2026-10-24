@@ -1,26 +1,41 @@
+using System.Numerics;
 using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
+using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
-using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
+using Vector2i = OpenTK.Mathematics.Vector2i;
 
 namespace GVX.Editor;
 
 /// <summary>
-/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana y el teclado;
+/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el teclado y la escena de prueba;
 /// todo el dibujo lo delega en <see cref="Renderer"/>.
 /// </summary>
 internal sealed class EditorWindow : GameWindow
 {
+    // El cubo gira alrededor de un eje inclinado para que se vean varias caras, incluida la de arriba.
+    private static readonly Vector3 RotationAxis = Vector3.Normalize(new Vector3(0.3f, 1f, 0.1f));
+    private const float RotationSpeed = 0.6f; // radianes por segundo (unos 34 grados)
+
+    // En la prueba de humo el tiempo avanza un paso fijo por fotograma: el resultado es siempre el mismo.
+    private const double SmokeTestTimeStep = 1.0 / 60.0;
+
+    // Mismo orden que Primitives.CubeFaceColors.
+    private static readonly string[] CubeFaceNames = ["+X rojo", "-X naranja", "+Y verde", "-Y amarillo", "+Z azul", "-Z morado"];
+
     private readonly int? _exitAfterFrames;
     private readonly bool _smokeTest;
+    private readonly Transform _cubeTransform = new();
+    private readonly Camera _camera = new() { Position = new Vector3(2.4f, 1.8f, 3.2f), Target = Vector3.Zero };
     private Renderer? _renderer;
     private Shader? _shader;
-    private GpuMesh? _triangle;
+    private GpuMesh? _cube;
+    private float _rotationAngle;
     private int _framesRendered;
 
     public EditorWindow(EditorOptions options)
@@ -47,6 +62,7 @@ internal sealed class EditorWindow : GameWindow
         Log.Info($"OpenGL {info.VersionText}");
         Log.Info($"GPU: {info.Renderer} ({info.Vendor})");
         Log.Info($"GLSL: {info.ShadingLanguageVersion}");
+        Log.Info($"Búfer de profundidad: {info.DepthBits} bits");
 
         if (!info.MeetsRequirement)
         {
@@ -55,20 +71,41 @@ internal sealed class EditorWindow : GameWindow
             return false;
         }
 
+        if (!info.HasRequiredDepthBuffer)
+        {
+            Log.Error($"La ventana necesita un búfer de profundidad de {GLInfo.RequiredDepthBits} bits; el driver dio {info.DepthBits}.");
+            return false;
+        }
+
         _renderer = new Renderer(info);
         _renderer.Resize(FramebufferSize.X, FramebufferSize.Y);
+        _camera.SetViewportSize(FramebufferSize.X, FramebufferSize.Y);
 
         try
         {
             _shader = Shader.FromLibrary("vertex_color");
+            _shader.RequireUniforms([.. Renderer.RequiredUniforms]);
         }
         catch (ShaderCompilationException ex)
         {
             Log.Error(ex.Message);
             return false;
         }
+        catch (MissingUniformException ex)
+        {
+            Log.Error(ex.Message);
+            _shader?.Dispose();
+            _shader = null;
+            return false;
+        }
 
-        _triangle = new GpuMesh(Primitives.CreateTriangle());
+        MeshData cube = Primitives.CreateCube();
+        _cube = new GpuMesh(cube);
+        // Invariante: punto decimal siempre, para que no se confunda con las comas que separan las coordenadas.
+        Vector3 eye = _camera.Position;
+        string cameraPosition = FormattableString.Invariant($"({eye.X}, {eye.Y}, {eye.Z})");
+        Log.Info($"Escena: cubo de {cube.VertexCount} vértices y {cube.TriangleCount} triángulos; " +
+                 $"cámara en {cameraPosition} mirando al origen.");
 
         VSync = VSyncMode.On;
         Log.Info($"Ventana lista: {ClientSize.X}x{ClientSize.Y}, sincronización vertical activada.");
@@ -84,6 +121,10 @@ internal sealed class EditorWindow : GameWindow
             Log.Info("Tecla Esc: cerrando el editor.");
             Close();
         }
+
+        double elapsed = _smokeTest ? SmokeTestTimeStep : args.Time;
+        _rotationAngle += (float)(RotationSpeed * elapsed);
+        _cubeTransform.Rotation = Quaternion.CreateFromAxisAngle(RotationAxis, _rotationAngle);
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -91,14 +132,14 @@ internal sealed class EditorWindow : GameWindow
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || _shader is null || _triangle is null || WindowState == WindowState.Minimized)
+        if (_renderer is null || _shader is null || _cube is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
         }
 
         _renderer.BeginFrame();
-        _renderer.Draw(_triangle, _shader);
+        _renderer.Draw(_cube, _shader, _cubeTransform.LocalMatrix, _camera);
 
         bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
 
@@ -122,34 +163,46 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnFramebufferResize(e);
         _renderer?.Resize(e.Width, e.Height);
+        _camera.SetViewportSize(e.Width, e.Height);
     }
 
     protected override void OnUnload()
     {
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
-        _triangle?.Dispose();
+        _cube?.Dispose();
         _shader?.Dispose();
         base.OnUnload();
     }
 
     /// <summary>
-    /// Comprueba la imagen dibujada: el centro debe tener la escena y la esquina, el color de fondo.
+    /// Comprueba la imagen dibujada: el centro debe tener exactamente el color de una cara del cubo
+    /// (cada cara es de un solo color) y la esquina, el color de fondo.
     /// </summary>
     private void RunSmokeTest(Renderer renderer)
     {
         Vector2i size = FramebufferSize;
-        System.Numerics.Vector3 center = renderer.ReadPixel(size.X / 2, size.Y / 2);
-        System.Numerics.Vector3 corner = renderer.ReadPixel(4, 4);
+        Vector3 center = renderer.ReadPixel(size.X / 2, size.Y / 2);
+        Vector3 corner = renderer.ReadPixel(4, 4);
 
-        bool centerDrawn = !Renderer.IsBackgroundColor(center);
+        int face = -1;
+        for (int i = 0; i < Primitives.CubeFaceColors.Count; i++)
+        {
+            if (Renderer.ColorsMatch(center, Primitives.CubeFaceColors[i]))
+            {
+                face = i;
+                break;
+            }
+        }
+
         bool cornerIsBackground = Renderer.IsBackgroundColor(corner);
-        SmokeTestPassed = centerDrawn && cornerIsBackground;
+        SmokeTestPassed = face >= 0 && cornerIsBackground;
 
-        Log.Info($"Prueba de humo: centro {Describe(center)} -> {(centerDrawn ? "escena dibujada" : "SIN escena")}; " +
+        string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
+        Log.Info($"Prueba de humo: centro {Describe(center)} -> {centerResult}; " +
                  $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}.");
     }
 
-    private static string Describe(System.Numerics.Vector3 color) =>
+    private static string Describe(Vector3 color) =>
         $"RGB({color.X * 255:0}, {color.Y * 255:0}, {color.Z * 255:0})";
 
     private static NativeWindowSettings CreateNativeWindowSettings() => new()
@@ -165,6 +218,7 @@ internal sealed class EditorWindow : GameWindow
 #else
         Flags = ContextFlags.ForwardCompatible,
 #endif
+        DepthBits = GLInfo.RequiredDepthBits,
         StartVisible = false,
     };
 }

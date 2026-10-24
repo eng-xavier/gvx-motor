@@ -171,5 +171,34 @@ no usa paquetes externos, así que no hubo que instalar nada. Se verificó abri�
 solo lectura) y exportándolo a PDF para revisar cada página. La captura se obtiene con `PrintWindow`, que solo
 copia el contenido de la ventana de GVX Motor y nunca el resto de la pantalla.
 
-**Consecuencias.** Los `.docx` se guardan en Git como binarios (`.gitattributes`). Queda pendiente decidir si se hace
-un informe de Word en cada fase.
+**Consecuencias.** Los `.docx` se guardan en Git como binarios (`.gitattributes`).
+
+**Actualización (Fase 3B, indicación del usuario).** No se crean informes nuevos: cada fase se añade como una parte
+más del documento existente `docs/informes/GVX-Motor-Fase-3A.docx`, que pasa a titularse "Informe de desarrollo".
+La Fase 3B es la Parte II; la Parte I (Fase 3A) conserva su contenido. La exportación de verificación a PDF se hace
+en un proceso aparte con límite de tiempo, porque una vez Word se atascó al exportar (no se pudo reproducir).
+
+## D-025 · Búfer de profundidad de 24 bits, comprobado al arrancar (2026-10-24)
+
+La ventana pide `DepthBits = 24` y `GLInfo` consulta cuántos bits dio realmente el driver (`GL_DEPTH` del framebuffer
+por defecto). Si son menos de 24, el editor sale con código 1, porque sin búfer de profundidad el 3D se vería mal sin
+que nada fallara de forma visible.
+
+## D-026 · Uniforms validados al arrancar y por un test (2026-10-24)
+
+Los nombres de las matrices (`u_Model`, `u_View`, `u_Projection`) están en `Renderer.RequiredUniforms`. Al arrancar,
+`Shader.RequireUniforms` comprueba que el shader los tiene; si falta alguno, el editor sale con código 1 y el mensaje
+nombra el uniform. Además, un test comprueba que el código del shader los declara.
+
+## D-027 · Prueba de humo reproducible y específica (2026-10-24)
+
+En `--smoke-test` el tiempo avanza 1/60 s por fotograma, así que la imagen final es siempre la misma, y el píxel
+central debe coincidir **exactamente** con el color de una cara del cubo, no solo ser distinto del fondo.
+
+**Limitación conocida.** Si el orden de los vértices se invierte, se ve el cubo por dentro y la prueba sigue pasando.
+Ese error lo cubre el test unitario de orientación (ver CONCEPTS.md, sección 12).
+
+## D-028 · Números con punto decimal en el registro (2026-10-24)
+
+Las coordenadas del registro se formatean con la cultura invariante (`FormattableString.Invariant`). Con la
+configuración regional del equipo, "2,4" usaría coma decimal y se confundiría con las comas que separan coordenadas.

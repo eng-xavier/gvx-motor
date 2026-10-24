@@ -1,0 +1,50 @@
+using System.Numerics;
+
+namespace GVX.Engine.Scene;
+
+/// <summary>
+/// Cámara en perspectiva: desde dónde se mira (vista) y cómo se proyecta lo que se ve (proyección).
+/// </summary>
+public sealed class Camera
+{
+    public Vector3 Position { get; set; } = new(0f, 0f, 5f);
+
+    /// <summary>Punto al que mira la cámara.</summary>
+    public Vector3 Target { get; set; } = Vector3.Zero;
+
+    /// <summary>Dirección que la cámara considera "arriba".</summary>
+    public Vector3 Up { get; set; } = Vector3.UnitY;
+
+    /// <summary>Ángulo de visión vertical en grados.</summary>
+    public float FieldOfViewDegrees { get; set; } = 60f;
+
+    /// <summary>Distancia mínima visible: lo que esté más cerca se recorta.</summary>
+    public float NearPlane { get; set; } = 0.1f;
+
+    /// <summary>Distancia máxima visible: lo que esté más lejos se recorta.</summary>
+    public float FarPlane { get; set; } = 100f;
+
+    /// <summary>Proporción ancho / alto de la imagen.</summary>
+    public float AspectRatio { get; private set; } = 16f / 9f;
+
+    /// <summary>
+    /// Ajusta la proporción al tamaño de la ventana. Un tamaño 0 (ventana minimizada) se ignora.
+    /// </summary>
+    public void SetViewportSize(int width, int height)
+    {
+        if (width > 0 && height > 0)
+        {
+            AspectRatio = (float)width / height;
+        }
+    }
+
+    /// <summary>Matriz de vista: mueve el mundo para que la cámara quede en el origen mirando hacia -Z.</summary>
+    public Matrix4x4 ViewMatrix => Matrix4x4.CreateLookAt(Position, Target, Up);
+
+    /// <summary>
+    /// Matriz de proyección en perspectiva. La profundidad resultante va de 0 (plano cercano) a 1
+    /// (plano lejano), por eso Renderer activa glClipControl(ZERO_TO_ONE) (ver docs/DECISIONS.md, D-020).
+    /// </summary>
+    public Matrix4x4 ProjectionMatrix => Matrix4x4.CreatePerspectiveFieldOfView(
+        float.DegreesToRadians(FieldOfViewDegrees), AspectRatio, NearPlane, FarPlane);
+}

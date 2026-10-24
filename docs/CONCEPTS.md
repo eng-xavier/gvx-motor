@@ -105,3 +105,73 @@ ERROR: 0:12: 'v_Colour' : undeclared identifier
 Los objetos de OpenGL (programas, VAO, buffers) **no los libera el recolector de basura de .NET**: viven en la
 memoria de la GPU hasta que se borran explícitamente con `Dispose()`. `GLResources` cuenta los que se crean y se
 liberan. Al cerrar, ambas cifras deben coincidir; si no, el editor lo informa y termina con código 2.
+
+---
+
+## 8. Espacios de coordenadas y matrices MVP (Fase 3B)
+
+Para pasar de un cubo descrito "en sí mismo" a píxeles en pantalla, cada vértice atraviesa varios espacios.
+Cada salto lo hace una matriz:
+
+```
+ espacio local ──Modelo──► mundo ──Vista──► cámara ──Proyección──► recorte ──÷ w──► normalizado ──► píxeles
+ (cubo de -0.5   (Transform:     (Camera.     (Camera.              (división de     (-1..1 en x, y;  (viewport)
+  a 0.5)          posición,       ViewMatrix)  ProjectionMatrix)     perspectiva)     0..1 en z)
+                  rotación,
+                  escala)
+```
+
+- **Modelo** (`Transform.LocalMatrix`): coloca el objeto en el mundo. El orden es escalar → rotar → trasladar.
+  `TransformTests` lo comprueba: (1,0,0) escalado ×2, girado 90° en Y y trasladado (5,0,0) termina en (5,0,−2).
+- **Vista** (`Camera.ViewMatrix`): mueve todo el mundo para que la cámara quede en el origen mirando hacia −Z.
+- **Proyección** (`Camera.ProjectionMatrix`): aplica la perspectiva (lo lejano se ve más pequeño) y la proporción de
+  la ventana. Por eso el cubo ya no se estira al cambiar el tamaño de la ventana, a diferencia del triángulo de la 3A.
+
+## 9. Filas, columnas y por qué no hace falta trasponer (Fase 3B)
+
+`System.Numerics` trabaja con **vectores fila**: un punto se transforma como `v × M`, y una cadena se escribe en el
+orden en que se aplica: `v × Modelo × Vista × Proyección`. Además, guarda la matriz en memoria **fila por fila**.
+
+GLSL trabaja con **vectores columna**: `M × v`, así que la cadena se escribe al revés:
+`u_Projection * u_View * u_Model * v`. Además, lee los 16 números **columna por columna**.
+
+Las dos diferencias se compensan: al leer por columnas lo que se guardó por filas, GLSL recibe la **traspuesta**, que
+es justo la matriz que necesita la forma `M × v`. Por eso `Shader.SetMatrix4` envía la matriz tal cual
+(`transpose = false`). `MatrixConventionTests` lo demuestra sin GPU: simula la lectura por columnas y comprueba que
+ambos órdenes dan el mismo resultado.
+
+## 10. Profundidad de 0 a 1 y `glClipControl` (Fase 3B)
+
+Tras la proyección, la profundidad de cada punto queda entre un mínimo (plano cercano) y un máximo (plano lejano).
+OpenGL usa por defecto el rango −1..1, pero las matrices de `System.Numerics` producen 0..1 (estilo DirectX). En lugar
+de escribir una matriz propia, el `Renderer` activa `glClipControl(LOWER_LEFT, ZERO_TO_ONE)` (OpenGL 4.5), que le dice
+a OpenGL que use 0..1. Ventajas: no hay matemática propia que mantener y la precisión de profundidad es mejor.
+`CameraTests` comprueba que el plano cercano queda en 0 y el lejano en 1.
+
+## 11. Búfer de profundidad (Fase 3B)
+
+Sin él, la GPU pinta los triángulos en el orden en que llegan y una cara trasera puede tapar a una delantera. Con
+él, cada píxel recuerda la profundidad de lo que ya tiene pintado, y un fragmento nuevo solo se dibuja si está más
+cerca (`GL_LESS`). Cada fotograma se limpia con profundidad 1 (lo más lejano posible).
+
+La ventana pide 24 bits de profundidad (`DepthBits`) y el editor comprueba al arrancar que el driver los dio de
+verdad. En el equipo de desarrollo: `Búfer de profundidad: 24 bits`.
+
+## 12. Descarte de caras traseras (Fase 3B)
+
+Con `GL_CULL_FACE`, OpenGL no dibuja los triángulos que dan la espalda a la cámara, es decir, los que en pantalla
+quedan en sentido horario. En un objeto cerrado esas caras nunca se verían, así que se ahorra la mitad del trabajo.
+
+**Experimento de la Fase 3B:** si se invierte el orden de los vértices del cubo, OpenGL descarta las caras
+delanteras y se ve el cubo **por dentro**: la cara trasera −Z (morada) en lugar de la +Z (azul). La prueba de humo no
+lo detecta, porque el morado también es una cara del cubo; lo detecta el test unitario
+`CreateCube_EveryTriangleFacesOutward`. Las pruebas de imagen y las pruebas de datos se complementan.
+
+## 13. Animación según el tiempo y pruebas reproducibles (Fase 3B)
+
+El cubo gira según los segundos transcurridos entre fotogramas (`ángulo += velocidad × tiempo`), no según el número
+de fotogramas. Así gira igual de rápido en un monitor de 60 Hz que en uno de 100 Hz.
+
+En `--smoke-test` el tiempo avanza un paso fijo de 1/60 s por fotograma: el resultado es siempre el mismo y la
+prueba puede exigir que el centro tenga **exactamente** el color de una cara. En el equipo de desarrollo, el
+fotograma 30 muestra la cara +Z azul, `RGB(51, 153, 219)`, tanto en Debug como en Release.

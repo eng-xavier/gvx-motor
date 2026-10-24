@@ -41,7 +41,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 3A)
+## Contenido actual (Fase 3B)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -49,13 +49,15 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR). |
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
 | `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (triángulos completos, índices dentro de rango). |
-| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas; por ahora, el triángulo de prueba. |
-| `GVX.Rendering` | `Renderer` | Punto de entrada del dibujo: área de dibujo, limpieza, dibujo de mallas y lectura de píxeles. |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba y cubo con un color por cara. |
+| `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
+| `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1) y proporción de la ventana. |
+| `GVX.Rendering` | `Renderer` | Estado de dibujo (profundidad, `glClipControl`, descarte de caras), limpieza, dibujo con matrices y lectura de píxeles. |
 | `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
-| `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace de programas de shaders, con errores del driver legibles. |
+| `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace, errores del driver legibles, uniforms validados y envío de matrices. |
 | `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo. |
 | `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados. |
-| `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU y versión del contexto OpenGL activo. |
+| `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU, versión del contexto OpenGL y bits de profundidad de la ventana. |
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
 | `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, teclado, redimensionado, bucle de fotogramas y prueba de humo. |
@@ -73,9 +75,12 @@ y todo el dibujo pasa por `Renderer`.
 2. Crear la ventana **oculta** con un contexto OpenGL 4.5 Core (con marca de depuración en Debug).
    Si GLFW no puede crearlo, salir con código 1 y un mensaje claro.
 3. Activar la depuración de OpenGL (solo en Debug) y consultar `GLInfo`.
-4. Si la versión es menor que 4.5, salir con código 1 sin llegar a mostrar la ventana.
-5. Crear el `Renderer` y compilar los shaders. Si un shader no compila, salir con código 1 mostrando el error del driver.
-6. Subir la malla a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle.
+4. Si la versión es menor que 4.5 o el búfer de profundidad tiene menos de 24 bits, salir con código 1 sin llegar
+   a mostrar la ventana.
+5. Crear el `Renderer` (profundidad, `glClipControl`, descarte de caras) y compilar los shaders. Si un shader no
+   compila o le falta un uniform, salir con código 1 mostrando el motivo.
+6. Subir el cubo a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle: en cada
+   actualización gira el cubo según el tiempo (paso fijo en `--smoke-test`) y en cada fotograma lo dibuja.
 7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
    código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;
    0 si todo fue correcto.

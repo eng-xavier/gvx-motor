@@ -1,4 +1,5 @@
 using System.Numerics;
+using GVX.Engine.Scene;
 using GVX.Rendering.OpenGL;
 using OpenTK.Graphics.OpenGL4;
 
@@ -12,6 +13,14 @@ public sealed class Renderer
     /// <summary>Color de fondo del editor (gris azulado oscuro), en RGBA de 0 a 1.</summary>
     public static readonly Vector4 BackgroundColor = new(0.11f, 0.12f, 0.15f, 1f);
 
+    /// <summary>Nombres de las matrices en los shaders. Deben coincidir con los uniforms GLSL.</summary>
+    public const string ModelUniform = "u_Model";
+    public const string ViewUniform = "u_View";
+    public const string ProjectionUniform = "u_Projection";
+
+    /// <summary>Uniforms que necesita cualquier shader que dibuje con <see cref="Draw"/>.</summary>
+    public static IReadOnlyList<string> RequiredUniforms { get; } = [ModelUniform, ViewUniform, ProjectionUniform];
+
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
 
@@ -19,27 +28,49 @@ public sealed class Renderer
     {
         Info = info;
         GL.ClearColor(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z, BackgroundColor.W);
+
+        // Profundidad de 0 a 1, la misma que producen las matrices de System.Numerics (Camera.ProjectionMatrix).
+        GL.ClipControl(ClipOrigin.LowerLeft, ClipDepthMode.ZeroToOne);
+
+        // Búfer de profundidad: cada píxel recuerda lo cerca que está lo ya dibujado, y un fragmento
+        // solo se pinta si está más cerca. Así las caras traseras no tapan a las delanteras.
+        GL.ClearDepth(1.0);
+        GL.Enable(EnableCap.DepthTest);
+        GL.DepthFunc(DepthFunction.Less);
+
+        // Descarte de caras traseras: no se dibujan los triángulos que dan la espalda a la cámara
+        // (los que se ven en sentido horario). Ahorra trabajo y exige que las mallas estén bien orientadas.
+        GL.Enable(EnableCap.CullFace);
+        GL.CullFace(TriangleFace.Back);
+        GL.FrontFace(FrontFaceDirection.Ccw);
     }
 
     public GLInfo Info { get; }
 
-    /// <summary>Indica si un color leído de la pantalla coincide con el color de fondo.</summary>
-    public static bool IsBackgroundColor(Vector3 color)
+    /// <summary>Indica si dos colores coinciden, tolerando el redondeo a bytes de la lectura de píxeles.</summary>
+    public static bool ColorsMatch(Vector3 a, Vector3 b)
     {
-        Vector3 difference = Vector3.Abs(color - new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z));
+        Vector3 difference = Vector3.Abs(a - b);
         return difference.X <= ColorTolerance && difference.Y <= ColorTolerance && difference.Z <= ColorTolerance;
     }
+
+    /// <summary>Indica si un color leído de la pantalla coincide con el color de fondo.</summary>
+    public static bool IsBackgroundColor(Vector3 color) =>
+        ColorsMatch(color, new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z));
 
     /// <summary>Ajusta el área de dibujo al nuevo tamaño en píxeles de la ventana.</summary>
     public void Resize(int width, int height) => GL.Viewport(0, 0, width, height);
 
-    /// <summary>Empieza un fotograma nuevo borrando la imagen anterior.</summary>
-    public void BeginFrame() => GL.Clear(ClearBufferMask.ColorBufferBit);
+    /// <summary>Empieza un fotograma nuevo borrando la imagen y la profundidad anteriores.</summary>
+    public void BeginFrame() => GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
-    /// <summary>Dibuja una malla con un programa de shaders.</summary>
-    public void Draw(GpuMesh mesh, Shader shader)
+    /// <summary>Dibuja una malla en la posición que indica <paramref name="model"/>, vista desde la cámara.</summary>
+    public void Draw(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera)
     {
         shader.Use();
+        shader.SetMatrix4(ModelUniform, model);
+        shader.SetMatrix4(ViewUniform, camera.ViewMatrix);
+        shader.SetMatrix4(ProjectionUniform, camera.ProjectionMatrix);
         mesh.Draw();
     }
 

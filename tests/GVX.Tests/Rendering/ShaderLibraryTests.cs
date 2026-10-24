@@ -1,3 +1,4 @@
+using GVX.Rendering;
 using GVX.Rendering.Shaders;
 
 namespace GVX.Tests.Rendering;
@@ -31,6 +32,17 @@ public class ShaderLibraryTests
         {
             string source = ShaderLibrary.Load(name);
             Assert.True(source.All(char.IsAscii), $"El shader '{name}' contiene caracteres que no son ASCII.");
+        }
+    }
+
+    [Fact]
+    public void VertexShader_DeclaresEveryUniformTheRendererSends()
+    {
+        string source = ShaderLibrary.Load("vertex_color.vert");
+
+        foreach (string uniform in Renderer.RequiredUniforms)
+        {
+            Assert.Contains($"uniform mat4 {uniform};", source);
         }
     }
 

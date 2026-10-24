@@ -43,6 +43,10 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 ## Fase 3A: primer triángulo
 
+> Desde la Fase 3B el editor muestra el cubo en lugar del triángulo, así que 3A.1 y 3A.2 solo se pueden hacer con
+> la versión de la Fase 3A (`git checkout d4a1bd9`, y después `git checkout main` para volver). Las pruebas 3B
+> cubren lo mismo con el cubo.
+
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
@@ -58,3 +62,22 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 - Shader roto a propósito: error del driver con número de línea y código 1, sin mostrar la ventana.
 - Triángulo sin dibujar: prueba de humo fallida, código 4.
 - Triángulo sin liberar: 3 recursos sin liberar, código 2.
+
+## Fase 3B: el cubo 3D
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 3B.1 | Arrancar el editor y observar unos segundos | Un cubo en el centro gira despacio y de forma fluida; cada cara tiene un color propio (rojo, naranja, verde, amarillo, azul, morado) | ⬜ Pendiente |
+| 3B.2 | Estrechar y ensanchar la ventana, y maximizarla | El cubo **no** se deforma: sigue pareciendo un cubo en cualquier proporción (a diferencia del triángulo de la 3A) | ⬜ Pendiente |
+| 3B.3 | Mirar el cubo mientras gira | Nunca se ve una cara "a través" de otra: las caras delanteras siempre tapan a las traseras | ⬜ Pendiente |
+| 3B.4 | Mirar la consola al arrancar y al cerrar con Esc | `Búfer de profundidad: 24 bits`, `Recursos de GPU: 4 creados, 4 liberados.` y ningún `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
+| 3B.5 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "cara +Z azul del cubo", "Prueba de humo superada" y código de salida 0 | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: centro `RGB(51, 153, 219)` (cara +Z azul), esquina de fondo, código 0.
+- Orden de vértices invertido: lo detecta el test de orientación; la prueba de humo no (ve el cubo por dentro).
+- Uniform con otro nombre en GLSL: mensaje claro y código 1, sin mostrar la ventana.
+- Cámara mirando hacia otro lado: prueba de humo fallida, código 4.

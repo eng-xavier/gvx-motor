@@ -7,9 +7,9 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.3.0, Fase 3A completada:** la ventana dibuja un triángulo con los vértices rojo, verde y
-azul usando shaders propios y buffers en la GPU, con prueba automática de la imagen. El cubo 3D llega en
-la Fase 3B. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.3.1, Fase 3B completada:** la ventana muestra un cubo 3D con un color por cara que gira
+despacio, con cámara en perspectiva, búfer de profundidad y descarte de caras traseras. La cuadrícula y la
+cámara orbital llegan en la Fase 4. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -82,7 +82,8 @@ GVXMotor/
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): módulos, dependencias y reglas de diseño.
 - [docs/CONCEPTS.md](docs/CONCEPTS.md): conceptos de gráficos explicados (shaders, VBO/VAO, interpolación…).
-- [docs/informes/](docs/informes/): informes de cada fase en Word.
+- [docs/informes/GVX-Motor-Fase-3A.docx](docs/informes/GVX-Motor-Fase-3A.docx): informe de desarrollo en Word
+  (un único documento; cada fase se añade como una parte nueva, desde la 3A).
 - [docs/ROADMAP.md](docs/ROADMAP.md): fases del proyecto y criterios para darlas por terminadas.
 - [docs/DECISIONS.md](docs/DECISIONS.md): registro de decisiones técnicas y sus motivos.
 - [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): pruebas que se verifican a mano.

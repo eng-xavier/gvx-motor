@@ -15,7 +15,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 1 | SDK privado de .NET 10, repositorio Git, solución con 5 proyectos, configuración común, documentación y primeras pruebas | ✅ Completada |
 | 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ✅ Completada |
 | 3A | Primer triángulo: `Vertex`, `MeshData`, shaders embebidos, `Shader`, `GpuMesh` (VBO/EBO/VAO), control de recursos de GPU y prueba automática `--smoke-test` | ✅ Completada |
-| 3B | Primer cubo: `Transform`, `Camera`, matrices modelo-vista-proyección, `glClipControl` (profundidad 0..1), búfer de profundidad, descarte de caras traseras, cubo girando | ⏳ Pendiente |
+| 3B | Primer cubo: `Transform`, `Camera`, matrices modelo-vista-proyección, `glClipControl` (profundidad 0..1), búfer de profundidad, descarte de caras traseras, cubo girando | ✅ Completada |
 | 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ⏳ Pendiente |
 | 5 | Interfaz inicial con ImGui: menús, paneles acoplables, estadísticas y escena dentro de un panel. **Primera demostración** | ⏳ Pendiente |
 | 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
@@ -65,3 +65,25 @@ Cada fase empieza solo después de aprobarla explícitamente.
   - triángulo sin dibujar → prueba de humo fallida, código 4;
   - triángulo sin liberar → "Quedaron 3 recurso(s) de GPU sin liberar", código 2.
 - Pendiente de revisión manual: pruebas 3A.1 a 3A.4 de [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 3B: resultado verificado (2026-10-24)
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores. Hubo que usar `GL.CullFace(TriangleFace)`: la
+  sobrecarga con `CullFaceMode` está obsoleta en OpenTK 4.9 y la regla de advertencias como errores lo detectó.
+- `dotnet test --solution GVXMotor.slnx`: 85 de 85 pruebas correctas (30 nuevas): `Transform`, `Camera`
+  (vista, profundidad 0..1, campo de visión, proporción), cubo (24 vértices, 12 triángulos hacia fuera, un color por
+  cara), convención de matrices C#/GLSL, uniforms del shader, colores y búfer de profundidad.
+- `--smoke-test` en Debug y Release: el centro muestra exactamente la cara +Z azul `RGB(51, 153, 219)` y la esquina,
+  el fondo; código 0. El resultado es idéntico en ambas configuraciones gracias al paso de tiempo fijo.
+- Búfer de profundidad: 24 bits. Recursos de GPU: 4 creados y 4 liberados. 120 fotogramas en tiempo real: código 0.
+- Capturas en ventana panorámica y casi cuadrada: el cubo no se deforma y las caras se ocultan correctamente.
+- Errores provocados temporalmente y retirados después:
+  - orden de vértices invertido → falla `CreateCube_EveryTriangleFacesOutward`. La prueba de humo **no** lo detecta
+    (ve la cara −Z morada por dentro), lo que demuestra por qué hacen falta ambos tipos de prueba;
+  - uniform con otro nombre en GLSL → "no tiene el uniform 'u_Projection'", código 1 sin mostrar la ventana, y falla
+    también el test que compara los nombres;
+  - cámara mirando hacia otro lado → prueba de humo fallida, código 4.
+- Incidencia durante la verificación: un error de compilación (`FormattableString` con dos cadenas concatenadas)
+  hizo que una ejecución usara binarios antiguos. Se detectó, se corrigió y desde entonces los scripts de verificación
+  se detienen si la compilación falla.
+- Pendiente de revisión manual: pruebas 3B.1 a 3B.5 de [MANUAL_TESTS.md](MANUAL_TESTS.md).

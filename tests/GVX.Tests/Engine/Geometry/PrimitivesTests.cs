@@ -53,6 +53,74 @@ public class PrimitivesTests
         Assert.Equal(new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }, colors);
     }
 
+    [Fact]
+    public void CreateCube_Has24VerticesAnd12Triangles()
+    {
+        MeshData cube = Primitives.CreateCube();
+
+        Assert.Equal(24, cube.VertexCount);
+        Assert.Equal(36, cube.IndexCount);
+        Assert.Equal(12, cube.TriangleCount);
+    }
+
+    [Fact]
+    public void CreateCube_EveryTriangleFacesOutward()
+    {
+        // En una figura convexa centrada en el origen, un triángulo en sentido antihorario visto desde
+        // fuera tiene su normal (producto vectorial de dos aristas) apuntando hacia fuera.
+        MeshData cube = Primitives.CreateCube();
+        ReadOnlySpan<Vertex> v = cube.Vertices;
+        ReadOnlySpan<uint> idx = cube.Indices;
+
+        for (int t = 0; t < cube.TriangleCount; t++)
+        {
+            Vector3 a = v[(int)idx[t * 3]].Position;
+            Vector3 b = v[(int)idx[(t * 3) + 1]].Position;
+            Vector3 c = v[(int)idx[(t * 3) + 2]].Position;
+
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+            Vector3 centroid = (a + b + c) / 3f;
+
+            Assert.True(Vector3.Dot(normal, centroid) > 0f, $"El triángulo {t} mira hacia dentro (sentido horario).");
+        }
+    }
+
+    [Fact]
+    public void CreateCube_EachFaceHasItsOwnColor()
+    {
+        Vertex[] vertices = Primitives.CreateCube().Vertices.ToArray();
+
+        for (int face = 0; face < 6; face++)
+        {
+            Vector3 expected = Primitives.CubeFaceColors[face];
+            for (int corner = 0; corner < 4; corner++)
+            {
+                Assert.Equal(expected, vertices[(face * 4) + corner].Color);
+            }
+        }
+
+        Assert.Equal(6, Primitives.CubeFaceColors.Distinct().Count());
+    }
+
+    [Fact]
+    public void CreateCube_CornersAreAtHalfTheSize()
+    {
+        foreach (Vertex vertex in Primitives.CreateCube(size: 2f).Vertices)
+        {
+            Assert.Equal(1f, MathF.Abs(vertex.Position.X));
+            Assert.Equal(1f, MathF.Abs(vertex.Position.Y));
+            Assert.Equal(1f, MathF.Abs(vertex.Position.Z));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    public void CreateCube_RejectsNonPositiveSize(float size)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreateCube(size));
+    }
+
     private static (Vector2 A, Vector2 B, Vector2 C) TrianglePoints(MeshData mesh)
     {
         ReadOnlySpan<Vertex> v = mesh.Vertices;
