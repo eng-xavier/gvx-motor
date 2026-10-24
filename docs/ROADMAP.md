@@ -14,7 +14,8 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 0 | Diagnóstico del entorno y arquitectura | ✅ Completada |
 | 1 | SDK privado de .NET 10, repositorio Git, solución con 5 proyectos, configuración común, documentación y primeras pruebas | ✅ Completada |
 | 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ✅ Completada |
-| 3 | Primer cubo: shaders, buffers y matrices modelo-vista-proyección, con prueba automática `--smoke-test` | ⏳ Pendiente |
+| 3A | Primer triángulo: `Vertex`, `MeshData`, shaders embebidos, `Shader`, `GpuMesh` (VBO/EBO/VAO), control de recursos de GPU y prueba automática `--smoke-test` | ✅ Completada |
+| 3B | Primer cubo: `Transform`, `Camera`, matrices modelo-vista-proyección, `glClipControl` (profundidad 0..1), búfer de profundidad, descarte de caras traseras, cubo girando | ⏳ Pendiente |
 | 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ⏳ Pendiente |
 | 5 | Interfaz inicial con ImGui: menús, paneles acoplables, estadísticas y escena dentro de un panel. **Primera demostración** | ⏳ Pendiente |
 | 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
@@ -49,3 +50,18 @@ Cada fase empieza solo después de aprobarla explícitamente.
 - No verificable en este equipo: el rechazo de una GPU con menos de OpenGL 4.5. Está cubierto por pruebas
   unitarias de `GLVersion` y `GLInfo`.
 - Pendiente de revisión manual: pruebas 2.1 a 2.7 de [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 3A: resultado verificado (2026-10-24)
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 55 de 55 pruebas correctas. Cubren la disposición de `Vertex` (24 bytes,
+  desplazamientos 0 y 12), la validación de `MeshData`, el triángulo (sentido antihorario, cubre el centro y no la
+  esquina), los shaders embebidos (existen, `#version 450 core`, solo ASCII) y la comparación con el color de fondo.
+- `--smoke-test` en Debug y Release: centro `RGB(69, 70, 116)` (escena dibujada; coincide con la interpolación
+  esperada de 27 % rojo, 27 % verde y 45 % azul), esquina `RGB(28, 31, 38)` (fondo). Código 0.
+- Recursos de GPU: 4 creados (programa, VAO, VBO, EBO) y 4 liberados.
+- Errores provocados temporalmente y retirados después:
+  - variable mal escrita en el shader → `ERROR: 0:12: 'v_Colour' : undeclared identifier`, código 1, sin mostrar la ventana;
+  - triángulo sin dibujar → prueba de humo fallida, código 4;
+  - triángulo sin liberar → "Quedaron 3 recurso(s) de GPU sin liberar", código 2.
+- Pendiente de revisión manual: pruebas 3A.1 a 3A.4 de [MANUAL_TESTS.md](MANUAL_TESTS.md).

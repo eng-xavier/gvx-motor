@@ -30,6 +30,7 @@ catch (GLFWException ex)
     return ExitCodes.StartupFailed;
 }
 
+bool? smokeTestPassed;
 using (window)
 {
     if (!window.TryInitializeGraphics())
@@ -39,12 +40,40 @@ using (window)
 
     window.IsVisible = true;
     window.Run();
+    smokeTestPassed = window.SmokeTestPassed;
+}
+
+bool openGLProblems = false;
+
+Log.Info($"Recursos de GPU: {GLResources.Created} creados, {GLResources.Released} liberados.");
+if (GLResources.Alive != 0)
+{
+    Log.Error($"Quedaron {GLResources.Alive} recurso(s) de GPU sin liberar.");
+    openGLProblems = true;
 }
 
 if (GLDebug.ErrorCount > 0)
 {
     Log.Error($"OpenGL informó {GLDebug.ErrorCount} error(es) durante la ejecución; revisa los mensajes anteriores.");
+    openGLProblems = true;
+}
+
+if (openGLProblems)
+{
     return ExitCodes.OpenGLErrors;
+}
+
+if (options.SmokeTest)
+{
+    if (smokeTestPassed != true)
+    {
+        Log.Error(smokeTestPassed is null
+            ? "Prueba de humo fallida: la ventana se cerró antes de llegar al último fotograma."
+            : "Prueba de humo fallida: la imagen dibujada no es la esperada.");
+        return ExitCodes.SmokeTestFailed;
+    }
+
+    Log.Info("Prueba de humo superada.");
 }
 
 Log.Info($"{EngineInfo.Name} se cerró correctamente.");

@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Los shaders viajan dentro de la DLL; ShaderLibrary los lee por nombre. -->
+    <EmbeddedResource Include="Shaders\*.vert;Shaders\*.frag" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GVX.Engine\GVX.Engine.csproj" />
   </ItemGroup>
 

@@ -7,9 +7,9 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.2.0, Fase 2 completada:** ventana "GVX Motor" con OpenGL 4.5 Core, comprobación de
-compatibilidad al iniciar, depuración de OpenGL y cierre limpio. El primer cubo llega en la Fase 3.
-Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.3.0, Fase 3A completada:** la ventana dibuja un triángulo con los vértices rojo, verde y
+azul usando shaders propios y buffers en la GPU, con prueba automática de la imagen. El cubo 3D llega en
+la Fase 3B. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -45,20 +45,24 @@ dotnet run --project src/GVX.Editor
 En el editor, **Esc** o el botón de cerrar terminan la aplicación. La consola muestra el registro:
 versión de OpenGL, GPU y cualquier error que informe el driver.
 
-### Prueba automática de la ventana
+### Pruebas automáticas de la ventana
 
 ```powershell
+dotnet run --project src/GVX.Editor -- --smoke-test
 dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 ```
 
-Abre la ventana, dibuja 120 fotogramas y se cierra sola. El código de salida indica el resultado:
+`--smoke-test` dibuja 30 fotogramas y comprueba la imagen: el píxel central debe mostrar la escena y la
+esquina, el color de fondo. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El código de
+salida indica el resultado:
 
 | Código | Significado |
 |---|---|
 | 0 | Todo correcto |
-| 1 | No se pudo crear la ventana o la GPU no ofrece OpenGL 4.5 |
-| 2 | OpenGL informó errores durante la ejecución (solo se detectan en Debug) |
+| 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5 o un shader no compiló |
+| 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug) o recursos de GPU sin liberar |
 | 3 | Argumentos de la línea de comandos no válidos |
+| 4 | La prueba de humo no encontró la imagen esperada |
 
 ## Estructura
 
@@ -77,6 +81,8 @@ GVXMotor/
 ## Documentación
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): módulos, dependencias y reglas de diseño.
+- [docs/CONCEPTS.md](docs/CONCEPTS.md): conceptos de gráficos explicados (shaders, VBO/VAO, interpolación…).
+- [docs/informes/](docs/informes/): informes de cada fase en Word.
 - [docs/ROADMAP.md](docs/ROADMAP.md): fases del proyecto y criterios para darlas por terminadas.
 - [docs/DECISIONS.md](docs/DECISIONS.md): registro de decisiones técnicas y sus motivos.
 - [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): pruebas que se verifican a mano.

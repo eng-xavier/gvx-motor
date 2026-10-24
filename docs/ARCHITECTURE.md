@@ -41,18 +41,28 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 2)
+## Contenido actual (Fase 3A)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
 | `GVX.Engine` | `EngineInfo` | Nombre y versión oficiales. |
 | `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR). |
-| `GVX.Rendering` | `Renderer` | Punto de entrada del dibujo: área de dibujo y limpieza de cada fotograma. |
+| `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
+| `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (triángulos completos, índices dentro de rango). |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas; por ahora, el triángulo de prueba. |
+| `GVX.Rendering` | `Renderer` | Punto de entrada del dibujo: área de dibujo, limpieza, dibujo de mallas y lectura de píxeles. |
+| `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
+| `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace de programas de shaders, con errores del driver legibles. |
+| `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo. |
+| `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados. |
 | `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU y versión del contexto OpenGL activo. |
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
-| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, teclado, redimensionado y bucle de fotogramas. |
+| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, teclado, redimensionado, bucle de fotogramas y prueba de humo. |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
+
+Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
+[CONCEPTS.md](CONCEPTS.md).
 
 `GVX.Editor` no hace llamadas OpenGL directamente: la ventana solo presenta la imagen (`SwapBuffers`)
 y todo el dibujo pasa por `Renderer`.
@@ -64,8 +74,11 @@ y todo el dibujo pasa por `Renderer`.
    Si GLFW no puede crearlo, salir con código 1 y un mensaje claro.
 3. Activar la depuración de OpenGL (solo en Debug) y consultar `GLInfo`.
 4. Si la versión es menor que 4.5, salir con código 1 sin llegar a mostrar la ventana.
-5. Crear el `Renderer`, activar la sincronización vertical, mostrar la ventana y entrar en el bucle.
-6. Al cerrar, salir con código 2 si OpenGL informó errores, o con 0 si todo fue correcto.
+5. Crear el `Renderer` y compilar los shaders. Si un shader no compila, salir con código 1 mostrando el error del driver.
+6. Subir la malla a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle.
+7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
+   código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;
+   0 si todo fue correcto.
 
 ## Configuración común
 

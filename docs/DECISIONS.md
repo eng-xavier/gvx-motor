@@ -124,3 +124,52 @@ la GPU admitiría 4.6, pero el motor se limita a 4.5 a propósito.
 
 Los mensajes que lee una persona (registro, errores, ayuda de la línea de comandos) van en español, como la
 documentación. Los niveles del registro son `INFO`, `AVISO` y `ERROR`.
+
+## D-019 · Shaders embebidos en la DLL y escritos en ASCII (2026-10-24)
+
+**Decisión del usuario.** Los `.vert` y `.frag` del motor son recursos embebidos de `GVX.Rendering`, accesibles
+con `ShaderLibrary`. Nunca fallan por la carpeta de trabajo; a cambio, cambiarlos exige recompilar.
+
+Los shaders solo usan caracteres ASCII (comentarios en español sin tildes), porque algunos drivers rechazan otros
+caracteres incluso en los comentarios. Una prueba automática lo vigila.
+
+## D-020 · Fase 3 dividida en 3A y 3B (2026-10-24)
+
+**Decisiones del usuario:**
+- La Fase 3 se divide en 3A (triángulo 2D: shaders y buffers) y 3B (cubo 3D: matrices y profundidad), para que,
+  si algo falla, se sepa en qué pieza.
+- En la 3B se usará `glClipControl(ZERO_TO_ONE)`, incluido en OpenGL 4.5, para que las matrices de perspectiva de
+  `System.Numerics` (profundidad de 0 a 1, estilo DirectX) funcionen sin matemática propia y con mejor precisión.
+- En la 3B el cubo girará despacio según el tiempo transcurrido.
+
+## D-021 · Control de recursos de GPU (2026-10-24)
+
+`GLResources` cuenta los objetos duraderos (programas de shaders, VAO y buffers) que se crean y se liberan. Al
+cerrar, si no coinciden, el editor lo registra como `[ERROR]`. El código de salida 2 pasa a significar "problemas
+de OpenGL": errores del driver o recursos sin liberar.
+
+## D-022 · Prueba de humo con lectura de píxeles (2026-10-24)
+
+`--smoke-test` dibuja 30 fotogramas (o los que indique `--exit-after-frames`) y, en el último, antes de
+`SwapBuffers`, lee el píxel central (debe tener la escena) y el de la esquina inferior izquierda (debe ser el
+fondo, con una tolerancia de 2/255 por el redondeo a bytes). Si falla, el editor sale con código 4.
+
+**Limitación.** Si otra ventana tapara la de GVX Motor durante la prueba, los píxeles leídos podrían no ser
+fiables. Con la composición de escritorio de Windows esto no ha ocurrido en las pruebas.
+
+## D-023 · Versión 0.&lt;fase&gt;.&lt;subfase&gt; (2026-10-24)
+
+La Fase 3A es la versión 0.3.0 y la 3B será la 0.3.1. Las fases sin subfases mantienen el formato 0.&lt;fase&gt;.0.
+
+## D-024 · Informes de fase en Word (2026-10-24)
+
+**Petición del usuario.** La Fase 3A se documenta también en un documento de Word:
+`docs/informes/GVX-Motor-Fase-3A.docx`.
+
+**Cómo se hizo.** El `.docx` se genera escribiendo directamente su formato interno (OOXML) con un script de Node que
+no usa paquetes externos, así que no hubo que instalar nada. Se verificó abriéndolo con Microsoft Word (oculto y en
+solo lectura) y exportándolo a PDF para revisar cada página. La captura se obtiene con `PrintWindow`, que solo
+copia el contenido de la ventana de GVX Motor y nunca el resto de la pantalla.
+
+**Consecuencias.** Los `.docx` se guardan en Git como binarios (`.gitattributes`). Queda pendiente decidir si se hace
+un informe de Word en cada fase.

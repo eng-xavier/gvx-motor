@@ -36,3 +36,5 @@
 *.ttf       binary
 *.dll       binary
 *.exe       binary
+*.docx      binary
+*.pdf       binary

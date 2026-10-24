@@ -9,6 +9,8 @@ public static class EngineInfo
     /// <summary>Nombre oficial del motor. Se escribe GVX, sin Z.</summary>
     public const string Name = "GVX Motor";
 
-    /// <summary>Versión actual del motor (sube con cada fase completada).</summary>
-    public const string Version = "0.2.0";
+    /// <summary>
+    /// Versión actual del motor: 0.&lt;fase&gt;.&lt;subfase&gt; (la Fase 3A es 0.3.0 y la 3B será 0.3.1).
+    /// </summary>
+    public const string Version = "0.3.0";
 }

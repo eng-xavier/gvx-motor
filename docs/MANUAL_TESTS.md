@@ -40,3 +40,21 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 - `--exit-after-frames 120` en Debug y en Release: código 0, unos 1,2 s, sin procesos colgados.
 - Error de OpenGL provocado a propósito: registrado como `[ERROR]` y código de salida 2.
 - Argumentos no válidos: mensaje de uso y código 3.
+
+## Fase 3A: primer triángulo
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 3A.1 | Arrancar el editor | En el centro aparece un triángulo con la esquina inferior izquierda roja, la inferior derecha verde y la superior azul, con degradados suaves entre ellas | ⬜ Pendiente |
+| 3A.2 | Estirar la ventana a lo ancho y a lo alto | El triángulo se estira con la ventana. **Es lo esperado en la 3A**: no hay matriz de proyección todavía (se corrige en la 3B) | ⬜ Pendiente |
+| 3A.3 | Cerrar con Esc y mirar la consola | `Recursos de GPU: 4 creados, 4 liberados.` y "se cerró correctamente", sin `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
+| 3A.4 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | La ventana aparece un instante, la consola muestra "Prueba de humo superada" y el código de salida es 0 | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: centro `RGB(69, 70, 116)`, esquina `RGB(28, 31, 38)`, código 0.
+- Shader roto a propósito: error del driver con número de línea y código 1, sin mostrar la ventana.
+- Triángulo sin dibujar: prueba de humo fallida, código 4.
+- Triángulo sin liberar: 3 recursos sin liberar, código 2.

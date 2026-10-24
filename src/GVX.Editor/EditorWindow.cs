@@ -1,5 +1,6 @@
 using GVX.Engine;
 using GVX.Engine.Core;
+using GVX.Engine.Geometry;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
 using OpenTK.Mathematics;
@@ -16,14 +17,21 @@ namespace GVX.Editor;
 internal sealed class EditorWindow : GameWindow
 {
     private readonly int? _exitAfterFrames;
+    private readonly bool _smokeTest;
     private Renderer? _renderer;
+    private Shader? _shader;
+    private GpuMesh? _triangle;
     private int _framesRendered;
 
     public EditorWindow(EditorOptions options)
         : base(GameWindowSettings.Default, CreateNativeWindowSettings())
     {
         _exitAfterFrames = options.ExitAfterFrames;
+        _smokeTest = options.SmokeTest;
     }
+
+    /// <summary>Resultado de la prueba de humo; <c>null</c> si no llegó a ejecutarse.</summary>
+    public bool? SmokeTestPassed { get; private set; }
 
     /// <summary>
     /// Comprueba OpenGL y prepara el renderizado. La ventana sigue oculta mientras tanto,
@@ -49,6 +57,19 @@ internal sealed class EditorWindow : GameWindow
 
         _renderer = new Renderer(info);
         _renderer.Resize(FramebufferSize.X, FramebufferSize.Y);
+
+        try
+        {
+            _shader = Shader.FromLibrary("vertex_color");
+        }
+        catch (ShaderCompilationException ex)
+        {
+            Log.Error(ex.Message);
+            return false;
+        }
+
+        _triangle = new GpuMesh(Primitives.CreateTriangle());
+
         VSync = VSyncMode.On;
         Log.Info($"Ventana lista: {ClientSize.X}x{ClientSize.Y}, sincronización vertical activada.");
         return true;
@@ -70,19 +91,29 @@ internal sealed class EditorWindow : GameWindow
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || WindowState == WindowState.Minimized)
+        if (_renderer is null || _shader is null || _triangle is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
         }
 
         _renderer.BeginFrame();
+        _renderer.Draw(_triangle, _shader);
+
+        bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
+
+        // Los píxeles se leen antes de SwapBuffers: después, la imagen oculta queda indefinida.
+        if (isLastFrame && _smokeTest)
+        {
+            RunSmokeTest(_renderer);
+        }
+
         SwapBuffers();
         _framesRendered++;
 
-        if (_exitAfterFrames is int limit && _framesRendered >= limit)
+        if (isLastFrame)
         {
-            Log.Info($"Prueba automática: {limit} fotogramas dibujados, cerrando.");
+            Log.Info($"Prueba automática: {_framesRendered} fotogramas dibujados, cerrando.");
             Close();
         }
     }
@@ -92,6 +123,34 @@ internal sealed class EditorWindow : GameWindow
         base.OnFramebufferResize(e);
         _renderer?.Resize(e.Width, e.Height);
     }
+
+    protected override void OnUnload()
+    {
+        // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
+        _triangle?.Dispose();
+        _shader?.Dispose();
+        base.OnUnload();
+    }
+
+    /// <summary>
+    /// Comprueba la imagen dibujada: el centro debe tener la escena y la esquina, el color de fondo.
+    /// </summary>
+    private void RunSmokeTest(Renderer renderer)
+    {
+        Vector2i size = FramebufferSize;
+        System.Numerics.Vector3 center = renderer.ReadPixel(size.X / 2, size.Y / 2);
+        System.Numerics.Vector3 corner = renderer.ReadPixel(4, 4);
+
+        bool centerDrawn = !Renderer.IsBackgroundColor(center);
+        bool cornerIsBackground = Renderer.IsBackgroundColor(corner);
+        SmokeTestPassed = centerDrawn && cornerIsBackground;
+
+        Log.Info($"Prueba de humo: centro {Describe(center)} -> {(centerDrawn ? "escena dibujada" : "SIN escena")}; " +
+                 $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}.");
+    }
+
+    private static string Describe(System.Numerics.Vector3 color) =>
+        $"RGB({color.X * 255:0}, {color.Y * 255:0}, {color.Z * 255:0})";
 
     private static NativeWindowSettings CreateNativeWindowSettings() => new()
     {

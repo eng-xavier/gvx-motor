@@ -1,0 +1,86 @@
+using GVX.Engine.Geometry;
+using OpenTK.Graphics.OpenGL4;
+
+namespace GVX.Rendering.OpenGL;
+
+/// <summary>
+/// Una malla subida a la GPU. Usa tres objetos de OpenGL:
+/// <list type="bullet">
+///   <item><b>VBO</b> (Vertex Buffer Object): los bytes de los vértices.</item>
+///   <item><b>EBO</b> (Element Buffer Object): los índices que forman los triángulos.</item>
+///   <item><b>VAO</b> (Vertex Array Object): la "receta" para leer el VBO y qué EBO usar.</item>
+/// </list>
+/// </summary>
+public sealed class GpuMesh : IDisposable
+{
+    // Deben coincidir con layout(location = N) en los shaders.
+    private const int PositionAttribute = 0;
+    private const int ColorAttribute = 1;
+
+    private readonly int _vertexArray;
+    private readonly int _vertexBuffer;
+    private readonly int _elementBuffer;
+    private bool _disposed;
+
+    public GpuMesh(MeshData mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+
+        // El VAO activo "graba" la configuración que se hace a continuación.
+        _vertexArray = GL.GenVertexArray();
+        GL.BindVertexArray(_vertexArray);
+
+        _vertexBuffer = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _vertexBuffer);
+        GL.BufferData(
+            BufferTarget.ArrayBuffer,
+            mesh.VertexCount * Vertex.SizeInBytes,
+            mesh.Vertices.ToArray(),
+            BufferUsageHint.StaticDraw);
+
+        _elementBuffer = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, _elementBuffer);
+        GL.BufferData(
+            BufferTarget.ElementArrayBuffer,
+            mesh.IndexCount * sizeof(uint),
+            mesh.Indices.ToArray(),
+            BufferUsageHint.StaticDraw);
+
+        // Cómo leer cada vértice: 3 floats de posición desde el byte 0 y 3 floats de color desde el byte 12,
+        // saltando 24 bytes (el tamaño de un vértice) para pasar al siguiente.
+        GL.VertexAttribPointer(PositionAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.PositionOffset);
+        GL.EnableVertexAttribArray(PositionAttribute);
+        GL.VertexAttribPointer(ColorAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.ColorOffset);
+        GL.EnableVertexAttribArray(ColorAttribute);
+
+        // Se desactiva primero el VAO para que conserve su EBO.
+        GL.BindVertexArray(0);
+
+        IndexCount = mesh.IndexCount;
+        GLResources.OnCreated(3);
+    }
+
+    public int IndexCount { get; }
+
+    /// <summary>Dibuja la malla con el programa de shaders que esté activo.</summary>
+    public void Draw()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GL.BindVertexArray(_vertexArray);
+        GL.DrawElements(PrimitiveType.Triangles, IndexCount, DrawElementsType.UnsignedInt, 0);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        GL.DeleteVertexArray(_vertexArray);
+        GL.DeleteBuffer(_vertexBuffer);
+        GL.DeleteBuffer(_elementBuffer);
+        GLResources.OnReleased(3);
+        _disposed = true;
+    }
+}
