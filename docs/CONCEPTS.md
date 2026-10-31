@@ -244,3 +244,78 @@ por delante. No mueve nada en el mundo: solo cambia el número que se compara en
 coordenadas normalizadas (−1 a 1) a píxeles. La prueba de humo lo usa para saber dónde debe aparecer cada eje. Es una
 comprobación cruzada: si las matrices en C# y lo que dibuja la GPU no coincidieran, la línea roja no estaría donde se
 calculó. Más adelante, la misma cuenta al revés servirá para seleccionar objetos con el ratón.
+
+## 21. Interfaz en modo inmediato (Fase 5A)
+
+En una interfaz clásica se crean objetos ("este botón existe") y se les conectan eventos. En **modo inmediato**, como
+Dear ImGui, la interfaz se vuelve a declarar en cada fotograma, con código normal:
+
+```csharp
+if (ImGui.MenuItem("Salir"))   // dibuja la opción y, además, dice si se acaba de pulsar
+{
+    ExitRequested = true;
+}
+```
+
+No hay nada que mantener sincronizado: el panel de estadísticas muestra el valor actual porque cada fotograma lo vuelve
+a leer. Encaja muy bien en un programa que ya dibuja sin parar, como un motor.
+
+## 22. Cómo dibuja ImGui (Fase 5A)
+
+ImGui no toca la GPU. Convierte la interfaz en listas de triángulos con textura, y algo debe dibujarlas:
+
+1. Al arrancar, genera una imagen con todas las letras (el **atlas de fuentes**) y se sube una vez a la GPU.
+2. En cada fotograma, genera vértices e índices, agrupados en órdenes: "dibuja estos índices con esta textura y este
+   recorte".
+3. `ImGuiController` recorre esas órdenes y se las pasa a `UiRenderer`.
+
+Los rectángulos rellenos usan la misma textura: apuntan a un texel blanco del atlas, y el color del vértice decide cuál
+se ve. Así todo se dibuja con un solo shader, que multiplica el color del vértice por el de la textura.
+
+## 23. Proyección ortográfica (Fase 5A)
+
+La interfaz es plana: un botón mide lo mismo esté donde esté. Por eso no usa perspectiva, sino una matriz **ortográfica**,
+que solo cambia de escala y traslada: lleva los píxeles de ventana a coordenadas normalizadas. El origen de ImGui está
+arriba a la izquierda y su Y crece hacia abajo, al revés que en OpenGL, y la matriz también lo corrige: (0, 0) pasa
+a ser (−1, 1), y (ancho, alto), (1, −1).
+
+## 24. Transparencia (Fase 5A)
+
+Con la mezcla activada (`GL_BLEND`), la GPU combina cada fragmento con lo que ya hay en la imagen:
+
+```
+resultado = color nuevo × alfa + color anterior × (1 − alfa)
+```
+
+Dos ejemplos:
+
+- **Letras:** en el atlas, todos los píxeles son blancos y solo cambia el alfa. Donde hay letra, alfa 1 y se ve blanco;
+  donde no, alfa 0 y se ve lo de detrás. Sin transparencia se verían rectángulos blancos enteros.
+- **Fondo del panel:** tiene alfa 0,94, así que deja intuir ligeramente la escena.
+
+## 25. Recorte con `glScissor` (Fase 5A)
+
+Con `GL_SCISSOR_TEST`, la GPU descarta lo que caiga fuera de un rectángulo. ImGui lo usa para que el contenido no se
+salga de su ventana. Hay que convertir su rectángulo, porque ImGui mide desde arriba y OpenGL, desde abajo:
+
+```
+y de OpenGL = alto de la imagen − borde inferior del recorte
+```
+
+`glClear` también respeta el recorte. Si la escena no lo apagara antes de limpiar, solo se borraría una parte de la imagen.
+
+## 26. El estado de OpenGL es global (Fase 5A)
+
+OpenGL recuerda sus ajustes (profundidad, descarte, mezcla, recorte…) hasta que alguien los cambia. Si dos partes del
+programa necesitan ajustes distintos, una puede estropear a la otra sin que ningún error lo avise. En GVX Motor, cada pasada
+de dibujo fija lo que necesita al empezar, en lugar de confiar en cómo la dejó la anterior.
+
+## 27. FPS y milisegundos (Fase 5A)
+
+Son dos formas de decir lo mismo: `FPS = 1000 / milisegundos`. Para medir rendimiento se prefieren los milisegundos, porque
+suman: si la escena cuesta 5 ms y la interfaz 2 ms, el fotograma cuesta 7 ms. Los FPS no se pueden sumar. Pasar de 100 a 90
+FPS cuesta 1,1 ms, y de 40 a 30 FPS, 8,3 ms, aunque en ambos casos "se pierdan 10 FPS".
+
+El panel muestra la media de los últimos 60 fotogramas, porque el valor de cada uno varía demasiado para poder leerlo.
+Con la sincronización vertical activada, los FPS coinciden con la frecuencia del monitor: indican que el equipo
+llega a tiempo, no cuánto margen le sobra.

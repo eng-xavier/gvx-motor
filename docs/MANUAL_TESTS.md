@@ -88,6 +88,9 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 ## Fase 4: cuadrícula y cámara orbital
 
+> Desde la Fase 5A, el recuento de recursos de la prueba 4.10 es de 12, y el mensaje de 4.11 incluye además "eje bajo el
+> cubo oculto".
+
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
@@ -111,3 +114,30 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
   botón central, rueda (distancias 4,37; 1 y 60), tecla F y ventana casi cuadrada.
 - Errores provocados a propósito: límites quitados y signos invertidos (fallan tests), ejes cambiados (fallan tests y
   prueba de humo), líneas como triángulos y cuadrícula sin dibujar (código 4), cuadrícula sin liberar (código 2).
+
+## Fase 5A: primera interfaz
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 5A.1 | Arrancar el editor | Arriba, una barra con **Archivo**, **Ver** y **Ayuda**; a la izquierda, el panel **Estadísticas** con los acentos bien escritos; detrás, la escena de siempre | ⬜ Pendiente |
+| 5A.2 | Pasar el ratón por los menús y hacer clic en cada uno | Se resaltan al pasar y se abren al hacer clic | ⬜ Pendiente |
+| 5A.3 | **Ver → Estadísticas** dos veces | El panel se oculta y vuelve a aparecer | ⬜ Pendiente |
+| 5A.4 | Cerrar el panel con su **X** y recuperarlo desde **Ver** | Se cierra, y la marca de **Ver → Estadísticas** desaparece | ⬜ Pendiente |
+| 5A.5 | **Ayuda → Acerca de** | Una ventana centrada con la versión 0.5.0, OpenGL, la GPU y Dear ImGui; se cierra con su X | ⬜ Pendiente |
+| 5A.6 | Arrastrar el panel por su título con el botón izquierdo | El panel se mueve y la cámara no | ⬜ Pendiente |
+| 5A.7 | Con el cursor sobre el panel, girar la rueda | La distancia del panel no cambia: no hay zoom | ⬜ Pendiente |
+| 5A.8 | Empezar a arrastrar con el botón derecho o el central **sobre el panel** | La cámara no se mueve, ni siquiera al salir del panel sin soltar | ⬜ Pendiente |
+| 5A.9 | Empezar a arrastrar con el botón derecho **en la escena** y cruzar el panel sin soltar | La cámara sigue girando todo el tiempo | ⬜ Pendiente |
+| 5A.10 | Orbitar, desplazar y hacer zoom mirando el panel | Azimut, elevación, distancia y objetivo cambian en directo; los FPS rondan la frecuencia del monitor | ⬜ Pendiente |
+| 5A.11 | Maximizar y restaurar la ventana, y usar los menús | La barra ocupa todo el ancho, nada se recorta y los clics aciertan | ⬜ Pendiente |
+| 5A.12 | Salir con **Archivo → Salir** y mirar la consola y la carpeta del repositorio | "Menú Archivo > Salir", `Recursos de GPU: 12 creados, 12 liberados.`, código 0, sin `[ERROR]` ni `[AVISO]` y sin ningún `imgui.ini` nuevo | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: barra de menús, letras, panel y escena correctos; código 0.
+- Mensajes enviados solo a la ventana, en una compilación temporal sin la línea que avisa de la salida del ratón (ver
+  D-042): Salir, ocultar el panel, cerrarlo con su X, Acerca de, moverlo, rueda y arrastres sobre el panel, y arrastre que
+  lo cruza.
+- 13 errores provocados a propósito, todos detectados (la lista está en [ROADMAP.md](ROADMAP.md)).

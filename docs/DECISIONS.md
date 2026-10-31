@@ -157,7 +157,8 @@ fondo, con una tolerancia de 2/255 por el redondeo a bytes). Si falla, el editor
 **Limitación.** Si otra ventana tapara la de GVX Motor durante la prueba, los píxeles leídos podrían no ser
 fiables. Con la composición de escritorio de Windows esto no ha ocurrido en las pruebas.
 
-**Actualización (Fase 4).** Desde la Fase 4 la esquina que se comprueba es una superior, ver D-035.
+**Actualización (Fase 4).** Desde la Fase 4 la esquina que se comprueba es una superior, ver D-035. Desde la 5A, a la
+derecha y por debajo de la barra de menús, ver D-041.
 
 ## D-023 · Versión 0.&lt;fase&gt;.&lt;subfase&gt; (2026-10-24)
 
@@ -179,7 +180,7 @@ copia el contenido de la ventana de GVX Motor y nunca el resto de la pantalla.
 más del documento existente `docs/informes/GVX-Motor-Fase-3A.docx`, que pasa a titularse "Informe de desarrollo".
 La Fase 3B es la Parte II; la Parte I (Fase 3A) conserva su contenido. La exportación de verificación a PDF se hace
 en un proceso aparte con límite de tiempo, porque una vez Word se atascó al exportar (no se pudo reproducir).
-La Fase 4 es la Parte III.
+La Fase 4 es la Parte III y la 5A, la Parte IV.
 
 ## D-025 · Búfer de profundidad de 24 bits, comprobado al arrancar (2026-10-24)
 
@@ -270,3 +271,79 @@ cuadrícula y las matrices, porque el cálculo en C# debe coincidir con lo que d
 - **Esquina superior en lugar de inferior:** desde esta vista el borde superior queda por encima del horizonte y nunca
   tiene cuadrícula. La inferior ya no es fiable.
 - **Sin ratón ni teclado durante la prueba:** así el usuario no puede alterar el resultado sin querer.
+
+## D-036 · ImGui.NET 1.91.6.1 como dependencia (2026-10-31)
+
+**Aprobada explícitamente por el usuario** al aprobar la Fase 5A. Se añade solo a `GVX.Editor`.
+
+| Comprobación | Resultado |
+|---|---|
+| Firma del paquete | Válida: firmado por el repositorio NuGet.org |
+| Vulnerabilidades conocidas | Ninguna (`dotnet list package --vulnerable --include-transitive`) |
+| Licencia | MIT, leída en el commit exacto que indica el paquete; su `.nuspec` no la declara |
+| Dependencias transitivas en .NET 10 | Ninguna: sus 3 dependencias ya vienen incluidas en .NET |
+| `build/net40/ImGui.NET.targets` | Inofensivo: solo copia la DLL; se leyó antes de compilar y no se importa en .NET 10 |
+| `cimgui.dll` (win-x64) | **Sin firma digital**, igual que `glfw3.dll` de OpenTK. SHA-256 `60EC992B…FA80B` |
+| Compatibilidad con .NET 10 | El paquete llega hasta `net8.0`; se comprobó ejecutándolo en .NET 10 |
+
+## D-037 · `UiRenderer` no conoce ImGui (2026-10-31)
+
+Las reglas de arquitectura dicen que solo Rendering habla con la GPU y solo Editor conoce ImGui. Por eso el dibujo se
+parte en dos: `UiRenderer` (Rendering) dibuja triángulos con textura y recorte a partir de direcciones de memoria y
+números, e `ImGuiController` (Editor) traduce las listas de dibujo de ImGui a esas llamadas. Un test comprueba que
+Rendering no referencia ImGui.
+
+**Disposición de los vértices.** `UiVertex` documenta los bytes que espera la GPU y `ImGuiController` comprueba al
+arrancar que `ImDrawVert` coincide. Si no, el editor sale con código 1 en lugar de dibujar basura.
+
+## D-038 · Cada pasada de dibujo fija su propio estado (2026-10-31)
+
+La escena necesita profundidad y descarte de caras; la interfaz, transparencia y recorte. En lugar de que la interfaz
+tenga que dejarlo todo como estaba, `Renderer.BeginFrame` y `UiRenderer.Begin` fijan cada uno lo que necesitan. Así un
+olvido en una pasada no puede estropear la otra. `BeginFrame` también apaga el recorte **antes** de `glClear`, porque
+`glClear` lo respeta.
+
+## D-039 · Decisiones pequeñas de la interfaz (2026-10-31)
+
+- **Sin `imgui.ini`:** por defecto ImGui escribe ese archivo en la carpeta de trabajo. Se desactiva hasta decidir dónde
+  guardar la disposición de los paneles. Hacerlo exige un puntero nativo, y es el único motivo de `AllowUnsafeBlocks` en
+  `GVX.Editor`.
+- **Sin teclado en la interfaz:** ningún elemento lo necesita todavía. Esc y F siguen en la ventana. Se añadirá cuando
+  haya campos de texto (Fase 6).
+- **"Acerca de" no es modal:** una ventana normal con su X; no hace falta bloquear el resto del editor.
+- **`TextUnformatted`:** muestra el texto tal cual, sin interpretar ningún `%` como formato.
+
+## D-040 · El ratón va primero a la interfaz (2026-10-31)
+
+`OnMouseMove` y `OnMouseWheel` entregan el evento a ImGui y solo mueven la cámara si `WantCaptureMouse` es falso.
+ImGui recuerda dónde empezó cada pulsación: un arrastre que empieza en la escena sigue siendo de la cámara aunque
+cruce un panel, y uno que empieza en un panel nunca mueve la cámara.
+
+## D-041 · La prueba de humo comprueba la interfaz y la profundidad (2026-10-31)
+
+- **Barra de menús:** su color exacto en el extremo derecho, donde no hay menús.
+- **Letras:** en el primer menú debe haber píxeles del color del texto, pero menos del 15 %. Con transparencia ocupan
+  un 8 %; sin ella se ven los rectángulos enteros de cada letra, un 21 %.
+- **Panel:** el color de su fondo mezclado con el de la escena, en su margen izquierdo, donde no hay texto.
+- **Esquina:** ahora a la derecha y por debajo de la barra de menús.
+- **Profundidad:** la cuadrícula se dibuja después del cubo, y un tramo del eje X que queda debajo del cubo no debe verse.
+  Antes, sin prueba de profundidad, la imagen salía igual: el cubo convexo, dibujado al final, lo tapaba todo. Se
+  descubrió provocando ese error.
+
+## D-042 · Cómo se prueba la interfaz sin mover el cursor (2026-10-31)
+
+Se siguen enviando mensajes solo a la ventana (D-031), pero la interfaz añade un problema: al recibir un
+`WM_MOUSEMOVE`, GLFW llama a `TrackMouseEvent` y, como el cursor real no está sobre la ventana, Windows avisa enseguida
+de que el ratón "salió". El editor se lo comunica a ImGui, que deja de ver el cursor sobre el panel. En uso real no pasa:
+el cursor sí está ahí.
+
+**Decisión.** Las comprobaciones de la interfaz se ejecutan en una compilación temporal sin esa línea, que después se
+restaura comprobando su huella. No se añade una opción de prueba al editor ni se mueve el cursor del usuario.
+
+**Consecuencia.** Esa línea concreta y el ratón real sobre la interfaz no quedan cubiertos por el script: son las pruebas
+manuales 5A.2 a 5A.9. Que la salida sí funciona se vio de forma indirecta: con ella activa, ImGui dejaba de ver el cursor.
+
+## D-043 · La Fase 5 se divide en 5A y 5B (2026-10-31)
+
+La 5A pone la interfaz sobre la escena (versión 0.5.0). La 5B llevará la escena a un panel con paneles acoplables
+(versión 0.5.1), lo que exige dibujar en una textura. Se aprueban por separado.

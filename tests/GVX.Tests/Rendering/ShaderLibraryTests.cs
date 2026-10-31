@@ -47,6 +47,34 @@ public class ShaderLibraryTests
     }
 
     [Fact]
+    public void AvailableShaders_IncludesUiPair()
+    {
+        IReadOnlyList<string> shaders = ShaderLibrary.AvailableShaders();
+
+        Assert.Contains($"{UiRenderer.ShaderName}.vert", shaders);
+        Assert.Contains($"{UiRenderer.ShaderName}.frag", shaders);
+    }
+
+    [Fact]
+    public void UiShaders_DeclareEveryUniformTheUiRendererSends()
+    {
+        string vertex = ShaderLibrary.Load($"{UiRenderer.ShaderName}.vert");
+        string fragment = ShaderLibrary.Load($"{UiRenderer.ShaderName}.frag");
+
+        Assert.Contains($"uniform mat4 {UiRenderer.ProjectionUniform};", vertex);
+        Assert.Contains($"uniform sampler2D {UiRenderer.TextureUniform};", fragment);
+    }
+
+    [Theory]
+    [InlineData("layout(location = 0) in vec2 a_Position;")]
+    [InlineData("layout(location = 1) in vec2 a_TexCoord;")]
+    [InlineData("layout(location = 2) in vec4 a_Color;")]
+    public void UiVertexShader_ReadsTheAttributesInTheExpectedPlaces(string declaration)
+    {
+        Assert.Contains(declaration, ShaderLibrary.Load($"{UiRenderer.ShaderName}.vert"));
+    }
+
+    [Fact]
     public void Load_ThrowsForMissingShader()
     {
         Assert.Throws<FileNotFoundException>(() => ShaderLibrary.Load("no_existe.vert"));

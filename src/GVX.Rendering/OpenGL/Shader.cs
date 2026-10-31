@@ -96,6 +96,10 @@ public sealed class Shader : IDisposable
         GL.UniformMatrix4(GetUniformLocation(name), 1, false, ref value.M11);
     }
 
+    /// <summary>Envía un número entero al shader. El shader debe estar activo (<see cref="Use"/>).</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetInt(string name, int value) => GL.Uniform1(GetUniformLocation(name), value);
+
     public void Dispose()
     {
         if (_disposed)

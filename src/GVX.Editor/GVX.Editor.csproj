@@ -7,11 +7,15 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Solo para desactivar imgui.ini: ImGui.NET no ofrece otra forma (ver ImGuiController). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Ventana, teclado, ratón y contexto OpenGL (mediante GLFW). -->
     <PackageReference Include="OpenTK.Windowing.Desktop" />
+    <!-- Interfaz del editor. Solo este proyecto conoce ImGui. -->
+    <PackageReference Include="ImGui.NET" />
   </ItemGroup>
 
   <ItemGroup>

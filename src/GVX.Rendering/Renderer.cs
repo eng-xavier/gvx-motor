@@ -32,21 +32,10 @@ public sealed class Renderer
         // Profundidad de 0 a 1, la misma que producen las matrices de System.Numerics (Camera.ProjectionMatrix).
         GL.ClipControl(ClipOrigin.LowerLeft, ClipDepthMode.ZeroToOne);
 
-        // Búfer de profundidad: cada píxel recuerda lo cerca que está lo ya dibujado, y un fragmento
-        // solo se pinta si está más cerca. Así las caras traseras no tapan a las delanteras.
         GL.ClearDepth(1.0);
-        GL.Enable(EnableCap.DepthTest);
         GL.DepthFunc(DepthFunction.Less);
-
-        // Descarte de caras traseras: no se dibujan los triángulos que dan la espalda a la cámara
-        // (los que se ven en sentido horario). Ahorra trabajo y exige que las mallas estén bien orientadas.
-        GL.Enable(EnableCap.CullFace);
         GL.CullFace(TriangleFace.Back);
         GL.FrontFace(FrontFaceDirection.Ccw);
-
-        // Las caras rellenas se retiran un poco en profundidad. Donde una línea y una cara coinciden (la base del
-        // cubo sobre la cuadrícula) gana siempre la línea; sin esto, se pelean y la línea se ve punteada.
-        GL.Enable(EnableCap.PolygonOffsetFill);
         GL.PolygonOffset(1f, 1f);
     }
 
@@ -63,11 +52,43 @@ public sealed class Renderer
     public static bool IsBackgroundColor(Vector3 color) =>
         ColorsMatch(color, new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z));
 
+    /// <summary>
+    /// Color que resulta de pintar <paramref name="color"/> (con su alfa como opacidad) sobre el fondo del editor.
+    /// </summary>
+    public static Vector3 BlendOverBackground(Vector4 color)
+    {
+        var foreground = new Vector3(color.X, color.Y, color.Z);
+        var background = new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z);
+        return Vector3.Lerp(background, foreground, color.W);
+    }
+
     /// <summary>Ajusta el área de dibujo al nuevo tamaño en píxeles de la ventana.</summary>
     public void Resize(int width, int height) => GL.Viewport(0, 0, width, height);
 
-    /// <summary>Empieza un fotograma nuevo borrando la imagen y la profundidad anteriores.</summary>
-    public void BeginFrame() => GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+    /// <summary>
+    /// Empieza un fotograma nuevo borrando la imagen y la profundidad anteriores. El estado de dibujo se
+    /// fija aquí en cada fotograma porque lo que se dibuja después, como la interfaz, necesita otro distinto.
+    /// </summary>
+    public void BeginFrame()
+    {
+        // Búfer de profundidad: cada píxel recuerda lo cerca que está lo ya dibujado, y un fragmento
+        // solo se pinta si está más cerca. Así las caras traseras no tapan a las delanteras.
+        GL.Enable(EnableCap.DepthTest);
+
+        // Descarte de caras traseras: no se dibujan los triángulos que dan la espalda a la cámara
+        // (los que se ven en sentido horario). Ahorra trabajo y exige que las mallas estén bien orientadas.
+        GL.Enable(EnableCap.CullFace);
+
+        // Las caras rellenas se retiran un poco en profundidad. Donde una línea y una cara coinciden (la base del
+        // cubo sobre la cuadrícula) gana siempre la línea; sin esto, se pelean y la línea se ve punteada.
+        GL.Enable(EnableCap.PolygonOffsetFill);
+
+        // La escena es opaca y ocupa toda la imagen. Con el recorte activo, glClear solo borraría una parte.
+        GL.Disable(EnableCap.Blend);
+        GL.Disable(EnableCap.ScissorTest);
+
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+    }
 
     /// <summary>Dibuja una malla en la posición que indica <paramref name="model"/>, vista desde la cámara.</summary>
     public void Draw(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera)

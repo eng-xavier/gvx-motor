@@ -7,9 +7,10 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.4.0, Fase 4 completada:** la ventana muestra un cubo 3D apoyado sobre una cuadrícula, con el eje X
-en rojo y el eje Z en azul, y una cámara orbital que se maneja con el ratón. La interfaz con paneles llega en la
-Fase 5. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.5.0, Fase 5A completada:** la ventana muestra un cubo 3D sobre una cuadrícula, con una cámara orbital,
+y encima, la primera interfaz del editor (Dear ImGui): barra de menús, panel de estadísticas y ventana "Acerca de".
+La escena dentro de un panel y los paneles acoplables llegan en la Fase 5B. Consulta el plan completo en
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -54,6 +55,17 @@ versión de OpenGL, GPU y cualquier error que informe el driver.
 | Acercar o alejar | **Rueda** |
 | Encuadrar de nuevo el cubo | Tecla **F** (conserva el ángulo de la vista) |
 
+Si el cursor está sobre un menú o un panel, el ratón es para la interfaz y la cámara no se mueve. Un arrastre que
+empieza en la escena sigue moviendo la cámara aunque pase por encima de un panel.
+
+### Menús
+
+| Menú | Opción |
+|---|---|
+| Archivo | Salir |
+| Ver | Estadísticas (muestra u oculta el panel) |
+| Ayuda | Acerca de |
+
 ### Pruebas automáticas de la ventana
 
 ```powershell
@@ -62,13 +74,14 @@ dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 ```
 
 `--smoke-test` dibuja 30 fotogramas y comprueba la imagen: el píxel central debe ser una cara del cubo, los ejes
-deben verse donde la cámara dice y una esquina y una celda vacía deben tener el color de fondo.
+deben verse donde la cámara dice, el tramo de eje que queda debajo del cubo no debe verse, una esquina y una celda vacía
+deben tener el color de fondo, y deben estar la barra de menús con sus letras y el panel de estadísticas.
 `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|
 | 0 | Todo correcto |
-| 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5 o un shader no compiló |
+| 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5, un shader no compiló o no se pudo iniciar la interfaz |
 | 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug) o recursos de GPU sin liberar |
 | 3 | Argumentos de la línea de comandos no válidos |
 | 4 | La prueba de humo no encontró la imagen esperada |
