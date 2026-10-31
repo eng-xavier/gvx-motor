@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 5B)
+## Contenido actual (Fase 6A)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -53,14 +53,20 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
 | `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
 | `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (figuras completas, índices dentro de rango). |
-| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara y cuadrícula con los ejes destacados. |
-| `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara, plano, esfera y cuadrícula con los ejes destacados. |
+| `GVX.Engine` | `Scene/GameScene` | Los objetos de un mundo: crear, quitar, nombres sin repetir, primer punto libre y recuento de triángulos. |
+| `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform` y componentes. |
+| `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer` | Capacidades de un objeto; la primera, indicar qué malla se dibuja. |
+| `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar y eliminar. No conoce la interfaz. |
+| `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión, y también en grados para editarla) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
+| `GVX.Engine` | `Scene/EulerAngles` | Conversión entre cuaterniones y grados, incluido el bloqueo de cardán. |
 | `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1), proporción de la ventana y conversión de un punto del mundo a su píxel. |
 | `GVX.Engine` | `Scene/OrbitCamera` | Maneja una `Camera` con un objetivo, una distancia y dos ángulos: órbita, desplazamiento, zoom y encuadre, con sus límites. Recibe números, no eventos de ratón. |
 | `GVX.Engine` | `Scene/SceneViewport` | El lugar de la ventana donde se ve la escena: su tamaño en píxeles y la traducción entre ambos sistemas de coordenadas. |
 | `GVX.Engine` | `Scene/OrbitCameraInput` | Reglas del ratón: un arrastre mueve la cámara según dónde empezó la pulsación. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
-| `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo con matrices y lectura de píxeles. |
+| `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo con matrices (y sentido de las caras en objetos reflejados) y lectura de píxeles. |
+| `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer` y guarda una `GpuMesh` por malla distinta. |
 | `GVX.Rendering` | `UiRenderer`, `UiVertex`, `ScissorRect` | Dibujo de la interfaz en 2D: transparencia, recorte y textura. Recibe direcciones de memoria y números; no conoce ImGui. |
 | `GVX.Rendering` | `OpenGL/Texture2D` | Imagen RGBA en la GPU (de momento, las letras de la interfaz). |
 | `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
@@ -71,10 +77,10 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
 | `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. |
-| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: comprueba la escena en su framebuffer y después la ventana ya compuesta. |
-| `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y traduce sus listas de dibujo a `UiRenderer`. |
+| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba, comprueba la escena en su framebuffer y después la ventana ya compuesta. |
+| `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y el teclado y traduce sus listas de dibujo a `UiRenderer`. |
 | `GVX.Editor` | `ImGuiBackend/DockBuilder` | Disposición inicial de los paneles, con funciones de `cimgui` que ImGui.NET no ofrece. |
-| `GVX.Editor` | `Panels/EditorUi` | Menú principal, paneles acoplables (escena y estadísticas) y ventana "Acerca de". |
+| `GVX.Editor` | `Panels/EditorUi` | Menú principal, paneles acoplables (jerarquía, escena, inspector y estadísticas) y ventana "Acerca de". |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
@@ -94,11 +100,12 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 5. Crear el `Renderer` (`glClipControl`), compilar los shaders, crear el framebuffer de la escena e iniciar ImGui. Si un
    shader no compila, le falta un uniform, el driver no acepta el framebuffer, falta la biblioteca `cimgui` o los vértices
    de ImGui no tienen la disposición esperada, salir con código 1 mostrando el motivo.
-6. Subir el cubo y la cuadrícula a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el
-   bucle. Los eventos del ratón van a la interfaz y, si empezaron sobre la escena, a la cámara (se ignoran en
-   `--smoke-test`). En cada fotograma:
-   1. Se declara la interfaz, y así se sabe el tamaño del panel Escena.
-   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan el cubo y la cuadrícula.
+6. Subir la cuadrícula a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle. Los
+   eventos del ratón van a la interfaz y, si empezaron sobre la escena, a la cámara; los del teclado van a la interfaz y,
+   si no se está escribiendo, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
+   1. Se declara la interfaz, y así se sabe el tamaño del panel Escena. Al terminar, se aplica la selección pendiente.
+   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan los objetos y la cuadrícula. Cada
+      malla sube a la GPU la primera vez que hace falta.
    3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena.
 7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
    código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;

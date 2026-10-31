@@ -122,6 +122,124 @@ public class PrimitivesTests
     }
 
     [Fact]
+    public void CreatePlane_IsTwoTrianglesFacingUp()
+    {
+        MeshData plane = Primitives.CreatePlane();
+        ReadOnlySpan<Vertex> v = plane.Vertices;
+        ReadOnlySpan<uint> idx = plane.Indices;
+
+        Assert.Equal(2, plane.TriangleCount);
+        for (int t = 0; t < plane.TriangleCount; t++)
+        {
+            Vector3 a = v[(int)idx[t * 3]].Position;
+            Vector3 b = v[(int)idx[(t * 3) + 1]].Position;
+            Vector3 c = v[(int)idx[(t * 3) + 2]].Position;
+
+            Assert.True(Vector3.Cross(b - a, c - a).Y > 0f, $"El triángulo {t} mira hacia abajo.");
+        }
+    }
+
+    [Fact]
+    public void CreatePlane_LiesFlatWithTheGivenSizeAndOneColor()
+    {
+        Vertex[] vertices = Primitives.CreatePlane(size: 4f).Vertices.ToArray();
+
+        Assert.All(vertices, v => Assert.Equal(0f, v.Position.Y));
+        Assert.All(vertices, v => Assert.Equal(Primitives.PlaneColor, v.Color));
+        Assert.Equal(-2f, vertices.Min(v => v.Position.X));
+        Assert.Equal(2f, vertices.Max(v => v.Position.X));
+        Assert.Equal(-2f, vertices.Min(v => v.Position.Z));
+        Assert.Equal(2f, vertices.Max(v => v.Position.Z));
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    public void CreatePlane_RejectsNonPositiveSize(float size)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreatePlane(size));
+    }
+
+    [Theory]
+    [InlineData(32, 16, 482, 960)]
+    [InlineData(3, 2, 5, 6)]
+    [InlineData(8, 4, 26, 48)]
+    public void CreateSphere_HasTheExpectedCounts(int segments, int rings, int expectedVertices, int expectedTriangles)
+    {
+        MeshData sphere = Primitives.CreateSphere(segments: segments, rings: rings);
+
+        Assert.Equal(expectedVertices, sphere.VertexCount);
+        Assert.Equal(expectedTriangles, sphere.TriangleCount);
+    }
+
+    [Fact]
+    public void CreateSphere_EveryVertexIsAtTheRadius()
+    {
+        foreach (Vertex vertex in Primitives.CreateSphere(radius: 2f).Vertices)
+        {
+            Assert.Equal(2f, vertex.Position.Length(), 0.0001f);
+        }
+    }
+
+    [Fact]
+    public void CreateSphere_EveryTriangleFacesOutward()
+    {
+        MeshData sphere = Primitives.CreateSphere();
+        ReadOnlySpan<Vertex> v = sphere.Vertices;
+        ReadOnlySpan<uint> idx = sphere.Indices;
+
+        for (int t = 0; t < sphere.TriangleCount; t++)
+        {
+            Vector3 a = v[(int)idx[t * 3]].Position;
+            Vector3 b = v[(int)idx[(t * 3) + 1]].Position;
+            Vector3 c = v[(int)idx[(t * 3) + 2]].Position;
+
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+
+            Assert.True(normal.Length() > 0f, $"El triángulo {t} no tiene área.");
+            Assert.True(Vector3.Dot(normal, (a + b + c) / 3f) > 0f, $"El triángulo {t} mira hacia dentro.");
+        }
+    }
+
+    [Fact]
+    public void CreateSphere_HasNoHoles()
+    {
+        // En una superficie cerrada, cada arista la comparten dos triángulos y se recorre una vez en cada sentido.
+        MeshData sphere = Primitives.CreateSphere();
+        ReadOnlySpan<uint> idx = sphere.Indices;
+        var edges = new HashSet<(uint From, uint To)>();
+
+        for (int t = 0; t < sphere.TriangleCount; t++)
+        {
+            for (int corner = 0; corner < 3; corner++)
+            {
+                Assert.True(edges.Add((idx[(t * 3) + corner], idx[(t * 3) + ((corner + 1) % 3)])), "Una arista se repite en el mismo sentido.");
+            }
+        }
+
+        Assert.All(edges, edge => Assert.Contains((edge.To, edge.From), edges));
+    }
+
+    [Fact]
+    public void CreateSphere_ColorComesFromTheDirection()
+    {
+        foreach (Vertex vertex in Primitives.CreateSphere(radius: 1f).Vertices)
+        {
+            TestMath.AssertClose((vertex.Position + Vector3.One) / 2f, vertex.Color);
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, 32, 16)]
+    [InlineData(-1f, 32, 16)]
+    [InlineData(1f, 2, 16)]
+    [InlineData(1f, 32, 1)]
+    public void CreateSphere_RejectsInvalidValues(float radius, int segments, int rings)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreateSphere(radius, segments, rings));
+    }
+
+    [Fact]
     public void CreateGrid_HasTheExpectedNumberOfLines()
     {
         MeshData grid = Primitives.CreateGrid();

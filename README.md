@@ -7,10 +7,11 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.5.1, Fase 5B completada. Primera demostración:** un editor con barra de menús y paneles acoplables (Dear
-ImGui). El panel **Escena** muestra un cubo 3D sobre una cuadrícula, con una cámara orbital, y el panel **Estadísticas**
-informa en directo. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Todavía no hay objetos editables: llegan en
-la Fase 6. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.6.0, Fase 6A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
+y esferas, se eligen en el panel **Jerarquía** y se cambian en el **Inspector**: nombre, posición, rotación y escala. El panel
+**Escena** los muestra sobre una cuadrícula, con una cámara orbital. La guía para enseñarlo está en
+[docs/DEMO.md](docs/DEMO.md). Todavía no se guarda nada: llega en la Fase 8. Consulta el plan completo en
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -43,8 +44,8 @@ dotnet test --solution GVXMotor.slnx
 dotnet run --project src/GVX.Editor
 ```
 
-En el editor, **Esc** o el botón de cerrar terminan la aplicación. La consola muestra el registro:
-versión de OpenGL, GPU y cualquier error que informe el driver.
+En el editor, **Esc** (si no se está escribiendo en un campo) o el botón de cerrar terminan la aplicación. La consola
+muestra el registro: versión de OpenGL, GPU, cómo queda la escena al cerrar y cualquier error que informe el driver.
 
 ### Controles de la cámara
 
@@ -53,10 +54,20 @@ versión de OpenGL, GPU y cualquier error que informe el driver.
 | Orbitar | Arrastrar con el **botón derecho** |
 | Desplazar | Arrastrar con el **botón central**, o **Mayús + botón derecho** |
 | Acercar o alejar | **Rueda** |
-| Encuadrar de nuevo el cubo | Tecla **F** (conserva el ángulo de la vista) |
+| Encuadrar lo seleccionado | Tecla **F** (conserva el ángulo de la vista; sin selección, vuelve al centro inicial) |
 
 La cámara solo reacciona a lo que empieza sobre el panel **Escena**. Un arrastre que empieza ahí sigue moviendo la cámara
 aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
+
+### Objetos
+
+| Acción | Control |
+|---|---|
+| Crear | Menú **Crear**: cubo, plano o esfera. Aparece junto a lo que se está mirando, sin quedar dentro de otro objeto |
+| Seleccionar | Clic en su fila de la **Jerarquía**; clic en la zona vacía de la lista para no seleccionar nada |
+| Cambiar el nombre | Campo **Nombre** del Inspector; se aplica con Intro o al hacer clic en otro sitio, y Esc lo cancela |
+| Cambiar posición, rotación o escala | Arrastrar el número, o doble clic para escribirlo |
+| Eliminar | Tecla **Supr**, o **Editar → Eliminar** |
 
 ### Paneles
 
@@ -68,7 +79,9 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 | Menú | Opción |
 |---|---|
 | Archivo | Salir |
-| Ver | Estadísticas (muestra u oculta el panel) |
+| Editar | Eliminar |
+| Crear | Cubo, Plano, Esfera |
+| Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
 | Ayuda | Acerca de |
 
 ### Pruebas automáticas de la ventana
@@ -78,11 +91,12 @@ dotnet run --project src/GVX.Editor -- --smoke-test
 dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 ```
 
-`--smoke-test` dibuja 30 fotogramas y comprueba la imagen en dos pasos. En la escena: el píxel central debe ser una cara
-del cubo, los ejes deben verse donde la cámara dice, el tramo de eje que queda debajo del cubo no debe verse, y una esquina y
-una celda vacía deben tener el color de fondo. En la ventana: la barra de menús con sus letras, los paneles acoplados
-y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. `--exit-after-frames N` dibuja N fotogramas y
-se cierra sola. El código de salida indica el resultado:
+`--smoke-test` crea unos objetos de prueba, dibuja 30 fotogramas y comprueba la imagen en dos pasos. En la escena: el píxel
+central debe ser una cara del cubo, los objetos creados deben verse con su transformación, los ejes deben verse donde la cámara
+dice, el tramo de eje que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
+la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, y el panel
+Escena mostrando esa misma imagen, sin moverla ni invertirla. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El
+código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|

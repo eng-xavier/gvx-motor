@@ -36,6 +36,33 @@ public class TransformTests
     }
 
     [Fact]
+    public void RotationDegrees_ChangesTheRotation()
+    {
+        var transform = new Transform { RotationDegrees = new Vector3(0f, 90f, 0f) };
+
+        TestMath.AssertClose(-Vector3.UnitZ, Vector3.Transform(Vector3.UnitX, transform.LocalMatrix));
+    }
+
+    [Fact]
+    public void RotationDegrees_KeepsWhatWasWritten()
+    {
+        // 200 grados equivalen a -160, pero el campo del Inspector no debe cambiar el número a quien lo edita.
+        var transform = new Transform { RotationDegrees = new Vector3(0f, 200f, 0f) };
+
+        Assert.Equal(new Vector3(0f, 200f, 0f), transform.RotationDegrees);
+    }
+
+    [Fact]
+    public void SettingRotation_UpdatesTheDegrees()
+    {
+        var transform = new Transform { RotationDegrees = new Vector3(0f, 200f, 0f) };
+
+        transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 4f);
+
+        TestMath.AssertClose(new Vector3(45f, 0f, 0f), transform.RotationDegrees, tolerance: 0.01f);
+    }
+
+    [Fact]
     public void LocalMatrix_ScalesThenRotatesThenTranslates()
     {
         var transform = new Transform

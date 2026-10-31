@@ -361,3 +361,34 @@ mismas operaciones por código: dividir el nodo raíz a la derecha, y colocar un
 
 Como una pestaña oculta no se ve, ImGui avisa con `Begin` devolviendo falso. El editor aprovecha ese aviso para no dibujar la escena
 mientras nadie la está mirando.
+
+## 32. Objetos y componentes (Fase 6A)
+
+Un objeto de la escena no sabe hacer casi nada por sí mismo: tiene un nombre y una posición. Lo que puede hacer lo aportan sus
+**componentes**. Un objeto con `MeshRenderer` se ve; más adelante, uno con una luz iluminará y otro con un cuerpo físico caerá. Es
+más flexible que una jerarquía de clases como `CuboQueCae`, porque las capacidades se combinan sin escribir una clase para cada mezcla.
+
+Varios objetos pueden compartir una misma malla. La malla dice qué forma tiene, y cada `Transform` dice dónde está y a qué tamaño.
+Por eso cien cubos ocupan en la GPU lo mismo que uno.
+
+## 33. Ángulos de Euler y cuaterniones (Fase 6A)
+
+Una persona entiende "gira 30 grados en Y", pero combinar giros así da problemas: si el giro en X llega a 90 grados, los ejes Y y Z pasan
+a actuar sobre el mismo eje y se pierde una dirección de giro. Es el **bloqueo de cardán**. El **cuaternión** son cuatro números que
+describen un giro sin ese problema, pero nadie los lee con facilidad.
+
+Por eso el motor calcula con cuaterniones y muestra grados. Un mismo giro admite varias escrituras (200 y −160 grados giran igual), así que
+convertir ida y vuelta puede cambiar los números aunque el giro sea idéntico.
+
+## 34. Tecla o carácter (Fase 6A)
+
+Pulsar una tecla produce dos cosas distintas. La **tecla** dice qué se pulsó físicamente, y sirve para los atajos. El **carácter** dice qué
+letra resulta, y depende de la distribución del teclado, de Mayús y de los acentos: para escribir "é" hacen falta dos teclas y sale un
+carácter. Por eso los atajos escuchan teclas, y los campos de texto, caracteres.
+
+## 35. Interfaz inmediata: cuándo llega un valor (Fase 6A)
+
+Con ImGui, la interfaz se vuelve a declarar en cada fotograma, en el orden del código. Eso tiene una consecuencia poco evidente: si un clic
+cambia algo que otro panel usa más abajo, ese panel ya lo ve cambiado en este mismo fotograma. El clic que elige otro objeto es
+también el que termina de escribir el nombre del anterior, y el nombre se aplica justo entonces. Si la selección ya ha cambiado, el nombre
+acaba en el objeto equivocado. La solución es dejar los cambios de selección para el final del fotograma.

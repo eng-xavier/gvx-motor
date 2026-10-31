@@ -1,0 +1,88 @@
+using System.Numerics;
+
+namespace GVX.Engine.Scene;
+
+/// <summary>
+/// El conjunto de objetos de un mundo. Se llama así y no "Scene" porque ese es el nombre del espacio de nombres, y
+/// C# los confundiría.
+/// </summary>
+public sealed class GameScene
+{
+    private readonly List<GameObject> _objects = [];
+    private int _nextId = 1;
+
+    /// <summary>Los objetos, en el orden en que se crearon.</summary>
+    public IReadOnlyList<GameObject> Objects => _objects;
+
+    /// <summary>Crea un objeto vacío en el origen.</summary>
+    /// <exception cref="ArgumentException">Si el nombre está vacío o solo tiene espacios.</exception>
+    public GameObject CreateObject(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        var gameObject = new GameObject(this, _nextId++, name);
+        _objects.Add(gameObject);
+        return gameObject;
+    }
+
+    /// <summary>Quita un objeto de la escena.</summary>
+    /// <returns><c>true</c> si estaba en ella.</returns>
+    public bool Remove(GameObject gameObject)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+
+        if (!_objects.Remove(gameObject))
+        {
+            return false;
+        }
+
+        gameObject.Scene = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Un nombre que aún no se usa, a partir del indicado: "Cubo", "Cubo 2", "Cubo 3"... Solo es una comodidad: el
+    /// nombre no identifica al objeto, y después se puede cambiar por uno repetido.
+    /// </summary>
+    public string CreateUniqueName(string baseName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseName);
+
+        string candidate = baseName;
+        for (int number = 2; _objects.Exists(o => o.Name == candidate); number++)
+        {
+            candidate = $"{baseName} {number}";
+        }
+
+        return candidate;
+    }
+
+    /// <summary>
+    /// El primer punto libre partiendo de <paramref name="start"/> y avanzando de <paramref name="step"/> en
+    /// <paramref name="step"/>: uno que no tenga ningún objeto a menos de esa distancia. Así, lo que se acaba de crear
+    /// no aparece dentro de otro objeto, donde no se vería.
+    /// </summary>
+    /// <param name="start">Primer punto que se prueba.</param>
+    /// <param name="step">Desplazamiento entre un punto y el siguiente; no puede ser cero.</param>
+    /// <exception cref="ArgumentException">Si el desplazamiento es cero.</exception>
+    public Vector3 FindFreeSpot(Vector3 start, Vector3 step)
+    {
+        float spacing = step.Length();
+        if (spacing <= 0f)
+        {
+            throw new ArgumentException("El desplazamiento no puede ser cero.", nameof(step));
+        }
+
+        Vector3 spot = start;
+        while (_objects.Exists(o => Vector3.Distance(o.Transform.Position, spot) < spacing))
+        {
+            spot += step;
+        }
+
+        return spot;
+    }
+
+    /// <summary>Total de triángulos de todo lo que se dibuja en la escena.</summary>
+    public int CountTriangles() =>
+        _objects.Sum(o => o.GetComponent<MeshRenderer>()?.Mesh.TriangleCount ?? 0);
+}

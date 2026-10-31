@@ -81,6 +81,39 @@ public class RendererTests
     }
 
     [Fact]
+    public void PlaneColor_IsDistinguishableFromTheBackgroundTheGridAndTheCube()
+    {
+        // La prueba de humo reconoce el plano por su color.
+        Assert.False(Renderer.IsBackgroundColor(Primitives.PlaneColor));
+        Assert.False(Renderer.ColorsMatch(Primitives.PlaneColor, Primitives.GridLineColor));
+        Assert.DoesNotContain(Primitives.CubeFaceColors, face => Renderer.ColorsMatch(Primitives.PlaneColor, face));
+    }
+
+    [Theory]
+    [InlineData(1f, 1f, 1f, false)]
+    [InlineData(2f, 3f, 4f, false)]
+    [InlineData(-1f, 1f, 1f, true)]
+    [InlineData(1f, -1f, 1f, true)]
+    [InlineData(1f, 1f, -1f, true)]
+    [InlineData(-1f, -1f, 1f, false)]
+    [InlineData(-1f, -1f, -1f, true)]
+    [InlineData(0f, 1f, 1f, false)]
+    public void IsMirrored_DependsOnHowManyScalesAreNegative(float x, float y, float z, bool expected)
+    {
+        Assert.Equal(expected, Renderer.IsMirrored(Matrix4x4.CreateScale(x, y, z)));
+    }
+
+    [Fact]
+    public void IsMirrored_DoesNotChangeWithRotationOrPosition()
+    {
+        Matrix4x4 model = Matrix4x4.CreateScale(-1f, 1f, 1f) *
+            Matrix4x4.CreateRotationY(1f) *
+            Matrix4x4.CreateTranslation(3f, 4f, 5f);
+
+        Assert.True(Renderer.IsMirrored(model));
+    }
+
+    [Fact]
     public void RequiredUniforms_AreTheThreeMatrices()
     {
         Assert.Equal(new[] { "u_Model", "u_View", "u_Projection" }, Renderer.RequiredUniforms);

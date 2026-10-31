@@ -414,3 +414,63 @@ repositorio. Salvaguardas:
 
 **Solo con permiso expreso.** Si el usuario está trabajando en el equipo, se siguen usando mensajes a la ventana (D-031, D-042). El
 permiso no cambia las demás reglas: no se instala nada ni se tocan configuraciones globales u otros proyectos.
+
+## D-049 · Modelo de escena: `GameScene`, `GameObject` y `Component` (2026-10-31)
+
+Se sigue el modelo de D-005 (al estilo de Unity): un objeto tiene nombre, `Transform` y componentes. El primer componente,
+`MeshRenderer`, dice qué malla se dibuja.
+
+- **`GameScene`, no `Scene`:** el espacio de nombres ya se llama `GVX.Engine.Scene`. Una clase igual obligaría a escribir
+  `Scene.Scene`, y desde `GVX.Tests.Engine.Scene` el nombre apuntaría al espacio de nombres de las pruebas.
+- **Cada objeto tiene un `Id`:** los nombres se pueden repetir, así que la interfaz distingue las filas por ese número.
+- **La cuadrícula no es un objeto.** Es una ayuda del editor: no se selecciona, no se guarda y un juego no la tendría.
+
+## D-050 · `SceneEditor`: un solo camino para crear, seleccionar y eliminar (2026-10-31)
+
+El menú, la tecla Supr y la prueba de humo usan la misma clase, que está en el Engine por la misma razón que `OrbitCameraInput`:
+así se puede probar sin ventana. No registra mensajes, porque los tests comparten la consola; eso lo hace la interfaz.
+
+- **Lo nuevo no nace dentro de otro objeto.** `FindFreeSpot` avanza desde el punto que se está mirando hasta encontrar sitio. Si no,
+  crear una esfera en el centro de un cubo parecería no hacer nada.
+- **Una malla por forma:** `SceneEditor` guarda una `MeshData` de cada forma y `SceneRenderer` sube cada una a la GPU la primera vez
+  que hace falta. Eliminar objetos no libera mallas: son tres, y se liberan al cerrar.
+- **Limitación conocida:** como solo se avanza en X, tras varios objetos el siguiente queda fuera de la vista. Se selecciona en la
+  jerarquía y se pulsa F.
+
+## D-051 · Los cambios de selección esperan al final del fotograma (2026-10-31)
+
+ImGui da por terminado el campo del nombre con el mismo clic que elige otro objeto, y es en ese fotograma cuando el nombre se aplica.
+La jerarquía se dibuja antes que el inspector: si la selección cambiara al instante, el nombre escrito para el objeto A acabaría en
+el objeto B. Por eso el clic deja la selección pendiente y se aplica al terminar de declarar la interfaz. Un error provocado y la
+prueba `nombre-y-cambiar-de-fila` lo comprueban.
+
+Los números de posición, rotación y escala no tienen ese riesgo: se aplican con cada tecla, y la pulsación en otra fila termina
+el campo antes de que se dibuje el inspector. La prueba `posicion-y-cambiar-de-fila` lo confirma, y pasa también con ese error provocado.
+
+## D-052 · Rotación en grados en `Transform` (2026-10-31)
+
+El cuaternión sigue siendo la verdad; `RotationDegrees` es la forma de editarlo. El orden de los giros es Z, luego X y luego Y, el de
+`CreateFromYawPitchRoll`, que deja Y como giro alrededor de la vertical.
+
+**Se conserva lo escrito.** Convertir a grados en cada fotograma haría que un 200 se volviera −160 mientras se edita. Por eso `Transform`
+guarda los grados tal como llegaron, y solo los recalcula si alguien cambia directamente el cuaternión.
+
+## D-053 · Escala negativa: se invierte el sentido de las caras (2026-10-31)
+
+El Inspector admite escalas negativas, y un número impar de ellas refleja el objeto: sus triángulos pasan a verse en sentido
+contrario y el descarte de caras eliminaría justo las delanteras. `Renderer.Draw` lo detecta con el signo del determinante y cambia
+`glFrontFace`. La prueba de humo dibuja un plano reflejado, que no se vería sin esto. Una escala 0 se admite: el objeto se aplana.
+
+## D-054 · Teclado en la interfaz (2026-10-31)
+
+Cierra la limitación de D-039, porque el campo del nombre lo necesita. `OnKeyDown` y `OnKeyUp` entregan las teclas a ImGui, y
+`OnTextInput`, los caracteres, que son cosas distintas: una tecla no dice qué letra sale con cada distribución de teclado.
+
+- **Mientras se escribe, el teclado es del campo** (`WantTextInput`): Esc cancela el texto en lugar de cerrar, F es una letra y Supr borra
+  caracteres.
+- **El nombre se aplica al terminar:** un nombre a medias no aparece en la jerarquía, y uno vacío se descarta.
+- **`%` en los nombres:** `TreeNodeEx` trata el texto como un formato de printf, y "50%d" podría hacerlo fallar. Se duplica cada `%`.
+- **Portapapeles:** no se comprobó Ctrl+C ni Ctrl+V, porque probarlo sobrescribiría el portapapeles del usuario. Es una prueba manual.
+
+**Esc sigue cerrando el editor** cuando no se está escribiendo. Sin nada que guardar aún no hay riesgo real de perder trabajo, pero habrá
+que revisarlo en la Fase 8.

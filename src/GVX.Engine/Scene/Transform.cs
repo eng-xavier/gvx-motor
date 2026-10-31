@@ -7,10 +7,36 @@ namespace GVX.Engine.Scene;
 /// </summary>
 public sealed class Transform
 {
+    private Quaternion _rotation = Quaternion.Identity;
+    private Vector3 _rotationDegrees = Vector3.Zero;
+
     public Vector3 Position { get; set; } = Vector3.Zero;
 
     /// <summary>Rotación como cuaternión: evita los bloqueos de los ángulos de Euler.</summary>
-    public Quaternion Rotation { get; set; } = Quaternion.Identity;
+    public Quaternion Rotation
+    {
+        get => _rotation;
+        set
+        {
+            _rotation = value;
+            _rotationDegrees = EulerAngles.FromQuaternion(value);
+        }
+    }
+
+    /// <summary>
+    /// La misma rotación en grados, para mostrarla y editarla (ver <see cref="EulerAngles"/>). Devuelve lo que se
+    /// escribió, sin convertirlo: un mismo giro admite varios números (200 y -160 grados giran igual), y un campo
+    /// de la interfaz no debe cambiar el número mientras se edita.
+    /// </summary>
+    public Vector3 RotationDegrees
+    {
+        get => _rotationDegrees;
+        set
+        {
+            _rotationDegrees = value;
+            _rotation = EulerAngles.ToQuaternion(value);
+        }
+    }
 
     public Vector3 Scale { get; set; } = Vector3.One;
 

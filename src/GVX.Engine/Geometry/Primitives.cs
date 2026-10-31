@@ -19,6 +19,9 @@ public static class Primitives
         new(0.61f, 0.35f, 0.71f), // -Z: morado
     ];
 
+    /// <summary>Color del plano: gris claro, para que se distinga del fondo y de la cuadrícula.</summary>
+    public static Vector3 PlaneColor { get; } = new(0.70f, 0.72f, 0.75f);
+
     /// <summary>Color de las líneas normales de la cuadrícula: gris.</summary>
     public static Vector3 GridLineColor { get; } = new(0.36f, 0.38f, 0.44f);
 
@@ -97,6 +100,90 @@ public static class Primitives
         }
 
         return new MeshData(vertices, indices);
+    }
+
+    /// <summary>
+    /// Plano horizontal (XZ, con Y = 0) centrado en el origen y de un solo color. Mira hacia +Y: por debajo no se
+    /// ve, igual que las caras traseras de cualquier otra malla.
+    /// </summary>
+    /// <param name="size">Longitud de cada lado.</param>
+    public static MeshData CreatePlane(float size = 1f)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+
+        float half = size / 2f;
+        Vertex[] vertices =
+        [
+            new(new Vector3(-half, 0f, half), PlaneColor),
+            new(new Vector3(half, 0f, half), PlaneColor),
+            new(new Vector3(half, 0f, -half), PlaneColor),
+            new(new Vector3(-half, 0f, -half), PlaneColor),
+        ];
+
+        uint[] indices = [0, 1, 2, 0, 2, 3];
+
+        return new MeshData(vertices, indices);
+    }
+
+    /// <summary>
+    /// Esfera centrada en el origen, hecha de anillos paralelos entre dos polos. Sin luces, un solo color la haría
+    /// parecer un círculo: el color de cada vértice sale de su dirección (+X rojizo, +Y verdoso, +Z azulado).
+    /// </summary>
+    /// <param name="radius">Radio.</param>
+    /// <param name="segments">Divisiones alrededor de la esfera; al menos 3.</param>
+    /// <param name="rings">Divisiones de polo a polo; al menos 2.</param>
+    public static MeshData CreateSphere(float radius = 0.5f, int segments = 32, int rings = 16)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(radius);
+        ArgumentOutOfRangeException.ThrowIfLessThan(segments, 3);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rings, 2);
+
+        static Vertex CreateVertex(Vector3 direction, float radius) =>
+            new(direction * radius, (direction + Vector3.One) / 2f);
+
+        // Polo norte, los anillos intermedios y polo sur.
+        var vertices = new Vertex[2 + ((rings - 1) * segments)];
+        vertices[0] = CreateVertex(Vector3.UnitY, radius);
+        for (int ring = 1; ring < rings; ring++)
+        {
+            float polar = MathF.PI * ring / rings;
+            for (int segment = 0; segment < segments; segment++)
+            {
+                float around = 2f * MathF.PI * segment / segments;
+                var direction = new Vector3(
+                    MathF.Sin(polar) * MathF.Sin(around),
+                    MathF.Cos(polar),
+                    MathF.Sin(polar) * MathF.Cos(around));
+                vertices[1 + ((ring - 1) * segments) + segment] = CreateVertex(direction, radius);
+            }
+        }
+
+        uint southPole = (uint)(vertices.Length - 1);
+        vertices[southPole] = CreateVertex(-Vector3.UnitY, radius);
+
+        uint RingVertex(int ring, int segment) =>
+            (uint)(1 + ((ring - 1) * segments) + (segment % segments));
+
+        // Vista desde fuera, la esfera avanza hacia la derecha al subir "segment": así los triángulos quedan en
+        // sentido antihorario. Un casquete de un triángulo por segmento en cada polo y dos por segmento en el resto.
+        var indices = new List<uint>(6 * segments * (rings - 1));
+        for (int segment = 0; segment < segments; segment++)
+        {
+            indices.AddRange([0, RingVertex(1, segment), RingVertex(1, segment + 1)]);
+
+            for (int ring = 1; ring < rings - 1; ring++)
+            {
+                uint upperLeft = RingVertex(ring, segment);
+                uint upperRight = RingVertex(ring, segment + 1);
+                uint lowerLeft = RingVertex(ring + 1, segment);
+                uint lowerRight = RingVertex(ring + 1, segment + 1);
+                indices.AddRange([upperLeft, lowerLeft, lowerRight, upperLeft, lowerRight, upperRight]);
+            }
+
+            indices.AddRange([RingVertex(rings - 1, segment), southPole, RingVertex(rings - 1, segment + 1)]);
+        }
+
+        return new MeshData(vertices, [.. indices]);
     }
 
     /// <summary>

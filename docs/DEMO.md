@@ -1,6 +1,6 @@
-# Primera demostración de GVX Motor
+# Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 5 minutos. Corresponde a la versión 0.5.1 (Fase 5B).
+Guía para enseñar el editor en unos 7 minutos. Corresponde a la versión 0.6.0 (Fase 6A).
 
 ## Antes de empezar
 
@@ -21,23 +21,37 @@ dotnet run --project src/GVX.Editor
 
 ### 1. Qué se ve (30 segundos)
 
-La escena ocupa el panel de la izquierda: un cubo con un color por cara sobre una cuadrícula, con el eje X en rojo y el
-eje Z en azul. A la derecha, el panel **Estadísticas** se actualiza en directo.
+La escena ocupa el centro: un cubo con un color por cara sobre una cuadrícula, con el eje X en rojo y el eje Z en azul. A la
+izquierda, la **Jerarquía** lista los objetos. A la derecha, el **Inspector** muestra el objeto elegido, y **Estadísticas** se
+actualiza en directo.
 
 > Idea que contar: todo está hecho sobre OpenGL 4.5, sin ningún motor por debajo. La interfaz usa Dear ImGui, pero quien
 > dibuja sus triángulos es el propio motor.
 
-### 2. La cámara (1 minuto)
+### 2. Objetos (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
-| Arrastra con el **botón derecho** | La vista gira alrededor del cubo y cambian el azimut y la elevación del panel |
+| **Crear → Esfera** y **Crear → Plano** | Aparecen junto al cubo, sin quedar dentro de él, y queda seleccionado el último |
+| Haz clic en la fila **Cubo** | Se resalta y el Inspector muestra su nombre, posición, rotación y escala |
+| Arrastra el primer número de **Posición** | El cubo se mueve en directo |
+| Haz doble clic en el segundo número de **Rotación**, escribe 200 e Intro | Gira, y el campo sigue diciendo 200 |
+| Escribe −1 en el primer número de **Escala** | El cubo queda reflejado, como en un espejo, y sigue viéndose bien |
+| Cambia el **Nombre** y pulsa Intro | La fila cambia. Prueba con acentos y **ñ** |
+| Escribe algo en el nombre y pulsa **Esc** | Se cancela el texto y el editor no se cierra |
+| Selecciona un objeto y pulsa **Supr** | Desaparece de la escena y de la lista |
+
+### 3. La cámara (1 minuto)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Arrastra con el **botón derecho** | La vista gira y cambian el azimut y la elevación del panel |
 | Sigue arrastrando hacia abajo y hacia arriba | Se detiene al llegar encima y debajo: nunca se da la vuelta |
 | Arrastra con el **botón central** o **Mayús + derecho** | La escena se desplaza siguiendo exactamente al cursor |
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
-| Pulsa **F** | El cubo vuelve al centro sin cambiar el ángulo de la vista |
+| Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 3. Ratón compartido (30 segundos)
+### 4. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -45,40 +59,43 @@ eje Z en azul. A la derecha, el panel **Estadísticas** se actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 4. Paneles acoplables (2 minutos)
+### 5. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
-| Arrastra el **divisor** entre los dos paneles | La escena cambia de tamaño y el cubo nunca se deforma; mira "Imagen" en el panel |
-| Arrastra la pestaña **Estadísticas** hacia la escena | El panel pasa a flotar y la escena ocupa todo el ancho |
+| Arrastra el **divisor** entre la escena y la columna derecha | La escena cambia de tamaño y nada se deforma; mira "Imagen" en el panel |
+| Arrastra la pestaña **Estadísticas** hacia la escena | El panel pasa a flotar |
 | Suelta el título del panel sobre la **diana central** | Se convierte en una pestaña junto a la escena. "Imagen: 0 x 0": la escena no se dibuja mientras no se ve |
-| Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en la **diana derecha** | Vuelve a su sitio |
-| **Ver → Estadísticas** dos veces | El panel se oculta y reaparece en el mismo lugar |
+| Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
+| **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 5. Cierre (30 segundos)
+### 6. Cierre (30 segundos)
 
-**Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** y enseña la consola:
+**Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** y enseña la consola: dice cómo quedó cada objeto, y
+al final:
 
 ```
-Recursos de GPU: 15 creados, 15 liberados.
+Recursos de GPU: 21 creados, 21 liberados.
 GVX Motor se cerró correctamente.
 ```
 
 > Idea que contar: cada objeto que se crea en la tarjeta gráfica se cuenta y se libera. Si alguno quedara sin liberar,
-> el editor lo diría y saldría con un código de error.
+> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 15 con solo el cubo, y 3 más por
+> cada forma distinta.
 
 ## Si alguien pregunta
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Se puede editar el cubo? | Todavía no. Jerarquía, inspector y selección llegan en la Fase 6, y mover, rotar y escalar, en la 7 |
-| ¿Se guarda la disposición de los paneles? | No: cada arranque empieza igual. Guardar llega con la Fase 8 |
-| ¿Hay luces o texturas? | Todavía no: cada cara tiene un color fijo. Llegan en la Fase 9 |
-| ¿Ya se pueden crear juegos? | Todavía no: faltan objetos, física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
-| ¿Cómo se sabe que funciona? | 200 pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
+| ¿Se pueden mover los objetos con flechas en la escena? | Todavía no: mover, rotar y escalar con herramientas llega en la Fase 7, junto con deshacer |
+| ¿Se guarda algo? | No: ni la escena ni la disposición de los paneles. Guardar llega con la Fase 8 |
+| ¿Hay luces o texturas? | Todavía no: los colores son fijos. Llegan en la Fase 9 |
+| ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
+| ¿Cómo se sabe que funciona? | Pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
 
 ## Si algo sale mal
 
 - **Los paneles quedaron desordenados:** cierra y vuelve a abrir el editor. La disposición inicial se crea en cada arranque.
-- **Un panel se perdió:** si es Estadísticas, recupéralo desde **Ver**. Escena no se puede cerrar.
+- **Un panel se perdió:** recupéralo desde **Ver**. Escena no se puede cerrar.
+- **Un objeto nuevo no se ve:** puede haber quedado fuera de la vista. Selecciónalo en la Jerarquía y pulsa **F**.
 - **La ventana no abre:** ejecuta `--smoke-test` y mira el `[ERROR]` de la consola y el código de salida (ver README).

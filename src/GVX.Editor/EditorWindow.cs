@@ -15,33 +15,33 @@ using Vector2i = OpenTK.Mathematics.Vector2i;
 namespace GVX.Editor;
 
 /// <summary>
-/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el ratón, el teclado y la escena de
-/// prueba; el dibujo lo delega en <see cref="Renderer"/> y la interfaz, en <see cref="EditorUi"/>.
+/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el ratón, el teclado y la escena;
+/// el dibujo lo delega en <see cref="Renderer"/> y la interfaz, en <see cref="EditorUi"/>.
 /// </summary>
 internal sealed class EditorWindow : GameWindow
 {
-    // El cubo (de arista 1) se apoya sobre la cuadrícula: su centro queda a media arista por encima del origen.
+    // El cubo inicial (de arista 1) se apoya sobre la cuadrícula: su centro queda a media arista por encima del origen.
     private static readonly Vector3 CubePosition = new(0f, 0.5f, 0f);
 
-    // Vista inicial: mira al centro del cubo desde arriba y en diagonal. F vuelve a este punto y esta distancia.
+    // Vista inicial: mira al centro del cubo desde arriba y en diagonal. F usa esta distancia.
     private const float HomeDistance = 6f;
     private const float HomeAzimuthDegrees = 35f;
     private const float HomeElevationDegrees = 25f;
 
     private readonly int? _exitAfterFrames;
     private readonly bool _smokeTest;
-    private readonly Transform _cubeTransform = new() { Position = CubePosition };
+    private readonly SceneEditor _sceneEditor = new();
     private readonly OrbitCamera _orbitCamera = new(CubePosition, HomeDistance, HomeAzimuthDegrees, HomeElevationDegrees);
     private readonly OrbitCameraInput _cameraInput = new();
     private readonly EditorUi _editorUi = new();
     private readonly FrameStats _frameStats = new();
     private Renderer? _renderer;
     private Shader? _shader;
-    private GpuMesh? _cube;
+    private SceneRenderer? _sceneRenderer;
     private GpuMesh? _grid;
     private Framebuffer? _sceneFramebuffer;
     private ImGuiController? _imGui;
-    private int _sceneTriangles;
+    private EditorSmokeTest? _smokeTestRun;
     private int _sceneLines;
     private int _framesRendered;
 
@@ -50,6 +50,10 @@ internal sealed class EditorWindow : GameWindow
     {
         _exitAfterFrames = options.ExitAfterFrames;
         _smokeTest = options.SmokeTest;
+
+        // El editor arranca con un cubo y sin nada seleccionado.
+        _sceneEditor.CreatePrimitive(PrimitiveShape.Cube, CubePosition);
+        _sceneEditor.Select(null);
     }
 
     /// <summary>Resultado de la prueba de humo; <c>null</c> si no llegó a ejecutarse.</summary>
@@ -124,15 +128,19 @@ internal sealed class EditorWindow : GameWindow
 
         Log.Info($"Interfaz: Dear ImGui {ImGuiController.Version}");
 
-        MeshData cube = Primitives.CreateCube();
-        _cube = new GpuMesh(cube);
+        _sceneRenderer = new SceneRenderer(_renderer, _shader);
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
-        _sceneTriangles = cube.TriangleCount;
         _sceneLines = grid.LineCount;
-        Log.Info($"Escena: cubo de {cube.VertexCount} vértices y {cube.TriangleCount} triángulos; " +
+        Log.Info($"Escena: {_sceneEditor.Scene.Objects.Count} objeto(s) y {_sceneEditor.Scene.CountTriangles()} triángulos; " +
                  $"cuadrícula de {grid.LineCount} líneas.");
         Log.Info($"Cámara inicial: {DescribeCamera()}");
+
+        if (_smokeTest)
+        {
+            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer);
+            _smokeTestRun.PrepareScene();
+        }
 
         VSync = VSyncMode.On;
         Log.Info($"Ventana lista: {ClientSize.X}x{ClientSize.Y}, sincronización vertical activada.");
@@ -143,17 +151,53 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnUpdateFrame(args);
 
+        // Mientras se escribe en un campo, el teclado es de ese campo: Esc cancela el texto y F es una letra más.
+        if (_imGui is { WantsTextInput: true })
+        {
+            return;
+        }
+
         if (KeyboardState.IsKeyPressed(Keys.Escape))
         {
             Log.Info("Tecla Esc: cerrando el editor.");
             Close();
         }
 
-        // F encuadra de nuevo el cubo sin cambiar el ángulo de la vista.
+        // F encuadra lo seleccionado (o, si no hay nada, el centro de la vista inicial) sin cambiar el ángulo.
         if (!_smokeTest && KeyboardState.IsKeyPressed(Keys.F))
         {
-            _orbitCamera.Frame(CubePosition, HomeDistance);
+            _orbitCamera.Frame(_sceneEditor.Selected?.Transform.Position ?? CubePosition, HomeDistance);
             Log.Info($"Tecla F: {DescribeCamera()}");
+        }
+    }
+
+    protected override void OnKeyDown(KeyboardKeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (!_smokeTest)
+        {
+            _imGui?.KeyChanged(e.Key, isDown: true, e.Control, e.Shift, e.Alt);
+        }
+    }
+
+    protected override void OnKeyUp(KeyboardKeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+
+        if (!_smokeTest)
+        {
+            _imGui?.KeyChanged(e.Key, isDown: false, e.Control, e.Shift, e.Alt);
+        }
+    }
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+
+        if (!_smokeTest)
+        {
+            _imGui?.TextEntered(e.Unicode);
         }
     }
 
@@ -259,7 +303,7 @@ internal sealed class EditorWindow : GameWindow
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || _shader is null || _cube is null || _grid is null || _imGui is null ||
+        if (_renderer is null || _shader is null || _sceneRenderer is null || _grid is null || _imGui is null ||
             _sceneFramebuffer is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
@@ -275,11 +319,11 @@ internal sealed class EditorWindow : GameWindow
         _editorUi.Build(new EditorUiData(
             _frameStats,
             _orbitCamera,
+            _sceneEditor,
             _sceneFramebuffer.ColorTextureHandle,
             _renderer.Info.Renderer,
             _renderer.Info.VersionText,
             GLResources.Alive,
-            _sceneTriangles,
             _sceneLines));
 
         if (_editorUi.ExitRequested)
@@ -289,12 +333,10 @@ internal sealed class EditorWindow : GameWindow
         }
 
         bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
-        EditorSmokeTest? smokeTest = isLastFrame && _smokeTest
-            ? new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi)
-            : null;
+        EditorSmokeTest? smokeTest = isLastFrame ? _smokeTestRun : null;
 
         // Primero la escena, en su textura. La lectura de píxeles usa el destino activo, que aún es su framebuffer.
-        if (TryDrawScene(_renderer, _shader, _cube, _grid, _sceneFramebuffer))
+        if (TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _sceneFramebuffer))
         {
             smokeTest?.CheckScene(_sceneFramebuffer.Width, _sceneFramebuffer.Height);
         }
@@ -325,12 +367,13 @@ internal sealed class EditorWindow : GameWindow
         Log.Info($"Cámara al cerrar: {DescribeCamera()}");
         SceneViewport viewport = _editorUi.SceneViewport;
         Log.Info($"Imagen de la escena al cerrar: {viewport.PixelWidth}x{viewport.PixelHeight} píxeles.");
+        LogScene();
 
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
         _imGui?.Dispose();
         _sceneFramebuffer?.Dispose();
         _grid?.Dispose();
-        _cube?.Dispose();
+        _sceneRenderer?.Dispose();
         _shader?.Dispose();
         base.OnUnload();
     }
@@ -339,7 +382,7 @@ internal sealed class EditorWindow : GameWindow
     /// Dibuja la escena en su framebuffer, adaptándolo antes al tamaño del panel. Si el panel no se ve, no dibuja.
     /// </summary>
     /// <returns><c>true</c> si la escena se dibujó y su framebuffer sigue activo.</returns>
-    private bool TryDrawScene(Renderer renderer, Shader shader, GpuMesh cube, GpuMesh grid, Framebuffer framebuffer)
+    private bool TryDrawScene(Renderer renderer, Shader shader, SceneRenderer sceneRenderer, GpuMesh grid, Framebuffer framebuffer)
     {
         SceneViewport viewport = _editorUi.SceneViewport;
         if (viewport.IsEmpty)
@@ -367,12 +410,29 @@ internal sealed class EditorWindow : GameWindow
         framebuffer.Bind();
         renderer.BeginPass();
 
-        // La cuadrícula va después del cubo a propósito: si la profundidad fallara, sus líneas se verían encima
-        // de él y la prueba de humo lo detectaría.
-        renderer.Draw(cube, shader, _cubeTransform.LocalMatrix, _orbitCamera.Camera);
+        // La cuadrícula va después de los objetos a propósito: si la profundidad fallara, sus líneas se verían encima
+        // de ellos y la prueba de humo lo detectaría.
+        sceneRenderer.Draw(_sceneEditor.Scene, _orbitCamera.Camera);
         renderer.Draw(grid, shader, Matrix4x4.Identity, _orbitCamera.Camera);
         return true;
     }
+
+    /// <summary>Deja en el registro cómo quedó la escena: lo que hay y con qué valores.</summary>
+    private void LogScene()
+    {
+        string selected = _sceneEditor.Selected is GameObject gameObject ? $"'{gameObject.Name}'" : "nada";
+        Log.Info($"Escena al cerrar: {_sceneEditor.Scene.Objects.Count} objeto(s), {_sceneEditor.Scene.CountTriangles()} triángulos; seleccionado: {selected}.");
+
+        foreach (GameObject item in _sceneEditor.Scene.Objects)
+        {
+            Transform transform = item.Transform;
+            Log.Info($"  '{item.Name}': posición {DescribeVector(transform.Position)}, " +
+                     $"rotación {DescribeVector(transform.RotationDegrees)}, escala {DescribeVector(transform.Scale)}.");
+        }
+    }
+
+    private static string DescribeVector(Vector3 value) =>
+        FormattableString.Invariant($"({value.X:0.00}, {value.Y:0.00}, {value.Z:0.00})");
 
     private static CameraButton? ToCameraButton(MouseButton button) => button switch
     {

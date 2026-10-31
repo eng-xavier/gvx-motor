@@ -9,9 +9,9 @@ namespace GVX.Editor;
 /// Sirve para comprobar automáticamente que la ventana abre y cierra bien.
 /// </param>
 /// <param name="SmokeTest">
-/// Si es verdadero, en el último fotograma se leen píxeles de la imagen para comprobar que la escena
-/// se dibujó de verdad (cubo en el centro, ejes de la cuadrícula en su sitio y fondo donde no hay nada).
-/// Mientras dura, el ratón y el teclado no mueven la cámara: el resultado es siempre el mismo.
+/// Si es verdadero, se crean unos objetos de prueba y en el último fotograma se leen píxeles de la imagen para
+/// comprobar que la escena se dibujó de verdad (cubo en el centro, objetos y ejes en su sitio y fondo donde no hay nada).
+/// Mientras dura, el ratón y el teclado no llegan a la interfaz ni a la cámara: el resultado es siempre el mismo.
 /// </param>
 internal sealed record EditorOptions(int? ExitAfterFrames, bool SmokeTest)
 {

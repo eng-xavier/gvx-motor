@@ -9,7 +9,7 @@ using OpenTK.Windowing.GraphicsLibraryFramework;
 namespace GVX.Editor.ImGuiBackend;
 
 /// <summary>
-/// Une ImGui con el resto del editor: le entrega el ratón y el tamaño de la ventana, y traduce lo que quiere
+/// Une ImGui con el resto del editor: le entrega el ratón, el teclado y el tamaño de la ventana, y traduce lo que quiere
 /// dibujar a llamadas a <see cref="UiRenderer"/>. Es el único punto donde ImGui y Rendering se encuentran.
 /// </summary>
 internal sealed class ImGuiController : IDisposable
@@ -59,6 +59,25 @@ internal sealed class ImGuiController : IDisposable
 
     /// <summary>Versión de Dear ImGui que trae la biblioteca nativa.</summary>
     public static string Version => ImGui.GetVersion();
+
+    /// <summary>Indica si hay un campo de texto activo: el teclado es de quien escribe, no de los atajos del editor.</summary>
+    public bool WantsTextInput => ImGui.GetIO().WantTextInput;
+
+    public void KeyChanged(Keys key, bool isDown, bool control, bool shift, bool alt)
+    {
+        ImGuiIOPtr io = ImGui.GetIO();
+        io.AddKeyEvent(ImGuiKey.ModCtrl, control);
+        io.AddKeyEvent(ImGuiKey.ModShift, shift);
+        io.AddKeyEvent(ImGuiKey.ModAlt, alt);
+
+        ImGuiKey imGuiKey = ToImGuiKey(key);
+        if (imGuiKey != ImGuiKey.None)
+        {
+            io.AddKeyEvent(imGuiKey, isDown);
+        }
+    }
+
+    public void TextEntered(int unicode) => ImGui.GetIO().AddInputCharacter((uint)unicode);
 
     public void MouseMoved(float x, float y) => ImGui.GetIO().AddMousePosEvent(x, y);
 
@@ -143,6 +162,30 @@ internal sealed class ImGuiController : IDisposable
         ImGui.DestroyContext(_context);
         _disposed = true;
     }
+
+    // Solo las teclas que usa un campo de texto y los atajos del editor: las letras y los números que se escriben
+    // llegan aparte, como caracteres. A-Z hacen falta para Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z y Ctrl+Y.
+    private static ImGuiKey ToImGuiKey(Keys key) => key switch
+    {
+        Keys.Tab => ImGuiKey.Tab,
+        Keys.Left => ImGuiKey.LeftArrow,
+        Keys.Right => ImGuiKey.RightArrow,
+        Keys.Up => ImGuiKey.UpArrow,
+        Keys.Down => ImGuiKey.DownArrow,
+        Keys.PageUp => ImGuiKey.PageUp,
+        Keys.PageDown => ImGuiKey.PageDown,
+        Keys.Home => ImGuiKey.Home,
+        Keys.End => ImGuiKey.End,
+        Keys.Insert => ImGuiKey.Insert,
+        Keys.Delete => ImGuiKey.Delete,
+        Keys.Backspace => ImGuiKey.Backspace,
+        Keys.Space => ImGuiKey.Space,
+        Keys.Enter => ImGuiKey.Enter,
+        Keys.KeyPadEnter => ImGuiKey.KeypadEnter,
+        Keys.Escape => ImGuiKey.Escape,
+        >= Keys.A and <= Keys.Z => ImGuiKey.A + (key - Keys.A),
+        _ => ImGuiKey.None,
+    };
 
     private static void EnsureVertexLayoutMatches()
     {

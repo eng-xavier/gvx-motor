@@ -174,3 +174,35 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. La 
 - Recursos de GPU: 15 creados y 15 liberados.
 - 45 s de actividad y 30 s en reposo en Release: memoria 125 → 153 → 129 MB, identificadores estables.
 - 17 errores provocados a propósito, todos detectados (la lista está en [ROADMAP.md](ROADMAP.md)).
+
+> Desde la Fase 6A hay cuatro paneles: Jerarquía a la izquierda, Escena en el centro, e Inspector y Estadísticas a la derecha.
+
+## Fase 6A: objetos en la escena
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 6A.1 | Arrancar el editor | Cuatro paneles; **Jerarquía** con una fila, "Cubo"; **Inspector** con "No hay nada seleccionado." | 🖱️ Con ratón real |
+| 6A.2 | **Crear → Cubo**, **Plano** y **Esfera** | Cada objeto aparece junto a los anteriores, sin quedar dentro de otro, con su fila seleccionada y nombres "Cubo 2", "Plano", "Esfera" | 🖱️ Con ratón real |
+| 6A.3 | Hacer clic en una fila y después en la zona vacía de la lista | La fila se resalta y el Inspector muestra sus datos; con la zona vacía, se deselecciona | 🖱️ Con ratón real |
+| 6A.4 | Cambiar el nombre y pulsar Intro | La fila cambia. Con acentos y **ñ**, se ven bien | 🖱️ Con ratón real |
+| 6A.5 | Escribir en el nombre y pulsar Esc | Vuelve al nombre anterior y el editor **no** se cierra. Otro Esc, ya sin escribir, sí lo cierra | 🖱️ Con ratón real |
+| 6A.6 | Escribir una F en el nombre | Es una letra más: la cámara no se mueve | 🖱️ Con ratón real |
+| 6A.7 | Borrar todo el nombre y pulsar Intro | El objeto conserva el nombre que tenía | 🖱️ Con ratón real |
+| 6A.8 | Arrastrar **Posición** y hacer doble clic para escribir un número | El objeto se mueve y la cámara no | 🖱️ Con ratón real |
+| 6A.9 | Rotación Y = 200 | El cubo gira y el campo sigue diciendo 200 | 🖱️ Con ratón real |
+| 6A.10 | Escala X = −1 | El cubo se ve reflejado (cara naranja a la derecha), no del revés | 🖱️ Con ratón real |
+| 6A.11 | Editar un campo de un objeto y, sin pulsar Intro, hacer clic en otra fila | El valor queda en el primer objeto y el segundo no cambia | 🖱️ Con ratón real |
+| 6A.12 | Con un objeto seleccionado, pulsar **Supr** y usar **Editar → Eliminar** | El objeto desaparece. Sin selección, la opción está en gris y Supr no hace nada | 🖱️ Con ratón real |
+| 6A.13 | Pulsar **F** con un objeto seleccionado y sin selección | Encuadra el objeto; sin selección, el centro de la vista inicial | 🖱️ Con ratón real |
+| 6A.14 | Crear 40 objetos, girar la rueda sobre la lista y hacer clic en una fila | La lista se desplaza, la cámara no, y la fila correcta se selecciona | 🖱️ Con ratón real |
+| 6A.15 | En el nombre: seleccionar texto, **Ctrl+C**, **Ctrl+V** | Copia y pega. **No probado:** habría sobrescrito tu portapapeles | ⬜ Pendiente |
+| 6A.16 | Crear y editar objetos un rato | Se entiende sin explicaciones, y las velocidades de arrastre resultan cómodas | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: objetos creados en su sitio con su transformación, plano reflejado, objeto eliminado que ya no se
+  ve, cuatro paneles en su lugar, filas, inspector y resaltado. Código 0.
+- Recursos de GPU: 21 creados y 21 liberados en la prueba de humo; 3 mallas para 4 objetos.
+- La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).

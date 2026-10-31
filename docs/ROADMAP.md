@@ -19,7 +19,8 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ✅ Completada |
 | 5A | Primera interfaz con ImGui sobre la escena: dependencia `ImGui.NET`, `UiRenderer`, menús, panel de estadísticas y ratón compartido con la cámara | ✅ Completada |
 | 5B | Escena dentro de un panel y paneles acoplables. **Primera demostración** ([DEMO.md](DEMO.md)) | ✅ Completada |
-| 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
+| 6A | Objetos en la escena: `GameScene`, `GameObject`, `MeshRenderer`; paneles Jerarquía e Inspector; crear plano, esfera y cubo; eliminar; teclado en la interfaz | ✅ Completada |
+| 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ⏳ Pendiente |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
 | 8 | Guardar y cargar escenas | ⏳ Pendiente |
 | 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
@@ -27,6 +28,23 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
+
+## Lo que este plan no incluye
+
+Solo queda apuntado: no hay nada decidido ni fechas. Terminar el plan permitiría hacer juegos 3D pequeños o medianos de estilo
+*low-poly*, pero estas piezas limitan lo que se puede hacer y hoy no están en ninguna fase. Cuándo añadirlas, y si se añaden, lo decide
+el usuario. Está en orden de cuánto limita su ausencia:
+
+| Pieza | Sin ella |
+|---|---|
+| Animación por huesos | No hay personajes animados, y los protagonistas tienen que ser objetos rígidos |
+| Interfaz de juego | No hay menús, marcadores ni textos dentro del juego |
+| Sprites y cámara ortográfica | No hay juegos en 2D |
+| Partículas | No hay humo, fuego ni explosiones |
+| Navegación e inteligencia artificial | Los enemigos no saben encontrar un camino |
+| Dibujo por instancias y niveles de detalle | Las escenas con muchos objetos se vuelven lentas |
+| Terreno y carga por zonas | No hay mundos grandes |
+| Red | No hay juego en línea |
 
 ## Fase 1: resultado verificado (2026-10-23)
 
@@ -190,3 +208,39 @@ Cada fase empieza solo después de aprobarla explícitamente.
 - Limitaciones conocidas: la disposición de los paneles no se guarda; el búfer de profundidad de la ventana ya no se
   usa, pero se conserva por ahora (ver D-044).
 - Pendiente de ver por una persona: la fluidez y la comodidad de la cámara, marcadas en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 6A: resultado verificado (2026-10-31)
+
+- Sin dependencias nuevas. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 275 de 275 pruebas correctas (75 nuevas): grados y cuaterniones, incluido el bloqueo de
+  cardán; `GameObject`, `GameScene` y `SceneEditor`; plano y esfera (orientados hacia fuera, esfera cerrada); objetos reflejados.
+- `--smoke-test` en Debug y Release: escena de 727×682. Se crean un cubo estirado y girado, una esfera y un plano reflejado por el mismo
+  camino que el menú, y se ven donde deben; un plano eliminado ya no se ve; cuatro paneles en su sitio; filas, inspector y
+  resaltado correctos; 9 de 9 píxeles iguales en el panel. Código 0.
+- Recursos de GPU: 21 creados y 21 liberados en la prueba de humo (3 mallas para 4 objetos); 15 y 15 solo con el cubo inicial.
+  120 fotogramas: código 0. Argumento no válido: código 3. No aparece ningún `imgui.ini`.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase: 59 sesiones en Debug y 59 en Release, sin
+  problemas ni reintentos en la pasada final. Cubren crear, seleccionar, eliminar, cambiar el nombre (con acentos, `%` y `##`), escribir y
+  arrastrar valores, escala negativa y cero, cambiar de objeto en mitad de una edición, Esc, F y Supr mientras se escribe, la cámara con la
+  nueva disposición, cerrar y recuperar paneles, flotantes, 41 objetos, y ventanas de 640×400, 180×70 y maximizada.
+- Resistencia en Release: 45 s creando, editando y eliminando objetos y 30 s en reposo. Memoria privada 124 → 142 → 136 MB e
+  identificadores estables (497 → 500). No hay indicios de fugas, aunque una prueba tan corta no las descarta del todo.
+- Errores provocados temporalmente y retirados después; los 30 se detectan:
+  - la escena sin transformaciones, los grados sin llegar a la rotación, X e Y cambiados, eliminar sin quitar el objeto, una malla por objeto,
+    esfera del revés, reflejo calculado al revés, reflejados sin cambiar el sentido, jerarquía sin filas o sin resaltar, inspector vacío y
+    disposición cambiada → prueba de humo fallida, código 4 (varios fallan también tests);
+  - malla nueva en cada dibujo o mallas sin liberar → "Quedaron 360 recurso(s)" o "Quedaron 9 recurso(s) de GPU sin liberar", código 2;
+  - signo mal en la conversión a grados, eliminar sin avisar al objeto, punto libre fijo, nombres sin numerar, crear sin seleccionar,
+    plano boca abajo y crear encima de otro objeto → fallan tests;
+  - Esc, F o Supr que actúan mientras se escribe, selección que cambia al instante, campos sin límite, y teclas o caracteres que no
+    llegan → lo detecta la prueba con el ratón real;
+  - nombre sin escapar el `%` → el proceso termina con `0xC0000409`; nombre vacío aceptado → termina con una excepción (`0xE0434352`).
+    Se detectan, pero de forma brusca: por eso esos dos casos están protegidos.
+- Defecto corregido gracias a las pruebas: entre las filas de la jerarquía quedaban 4 píxeles donde un clic no hacía nada. Ahora son contiguas.
+- Errores míos, no del motor: en el script, una variable con el mismo nombre que un parámetro desvió los clics del campo Nombre; dos valores
+  esperados de la cámara estaban calculados para otra altura de panel; un error provocado no compilaba; y otro estaba mal planteado,
+  porque comprobaba los campos numéricos en lugar del nombre, que es donde está el riesgo (ver D-051).
+- Limitaciones conocidas: los objetos nuevos avanzan solo en X y acaban fuera de la vista (D-050); en una ventana muy pequeña, la Escena
+  se queda estrecha hasta que se mueve un divisor; Esc cierra el editor sin preguntar, y habrá que revisarlo cuando se pueda guardar (D-054).
+- Pendiente de una persona: 6A.15 (portapapeles, que no se probó para no sobrescribir el del usuario) y 6A.16 (comodidad), en
+  [MANUAL_TESTS.md](MANUAL_TESTS.md).

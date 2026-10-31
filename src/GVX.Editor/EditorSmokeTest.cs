@@ -10,8 +10,9 @@ using ImGuiNET;
 namespace GVX.Editor;
 
 /// <summary>
-/// La prueba de humo: comprueba la imagen dibujada en dos pasos. Primero la escena, leyendo directamente de su
-/// framebuffer; después, la ventana ya compuesta, con la interfaz y el panel que muestra esa escena.
+/// La prueba de humo: prepara una escena con objetos creados por el mismo camino que el menú y comprueba la imagen
+/// en dos pasos. Primero la escena, leyendo directamente de su framebuffer; después, la ventana ya compuesta, con la
+/// interfaz y el panel que muestra esa escena.
 /// </summary>
 internal sealed class EditorSmokeTest
 {
@@ -23,6 +24,21 @@ internal sealed class EditorSmokeTest
     // Tramo del eje X que queda debajo del cubo: desde arriba, el cubo debe taparlo.
     private static readonly Vector3 HiddenAxisPoint = new(0.25f, 0f, 0f);
 
+    // Objetos creados por la prueba, en lugares que no tapan a ninguno de los puntos anteriores.
+    private static readonly Vector3 CreatedCubePosition = new(-2.5f, 1f, 0f);
+    private static readonly Vector3 CreatedCubeScale = new(1f, 2f, 1f);
+    private static readonly Vector3 CreatedCubeRotationDegrees = new(0f, 90f, 0f);
+    private static readonly Vector3 CreatedSpherePosition = new(-1.5f, 0.5f, 2.5f);
+    private static readonly Vector3 CreatedPlanePosition = new(1.5f, 0f, -2.5f);
+
+    // 4 objetos al final (el inicial, cubo, esfera y plano) y 3 mallas distintas: los cubos comparten la suya.
+    private const int ExpectedObjectCount = 4;
+    private const int ExpectedMeshCount = 3;
+
+    // Índices de Primitives.CubeFaceColors.
+    private const int CubeFaceMinusX = 1;
+    private const int CubeFacePlusY = 2;
+
     // Una línea mide un píxel y el redondeo de la GPU puede moverla un poco: se busca alrededor del punto calculado.
     private const int LineSearchRadius = 2;
 
@@ -32,28 +48,59 @@ internal sealed class EditorSmokeTest
     // Diferencia admitida entre la proporción de la cámara y la del panel.
     private const float AspectRatioTolerance = 0.001f;
 
+    // El color de la esfera se interpola entre vértices, así que solo se parece al exacto de ese punto.
+    private const float SphereColorTolerance = 0.03f;
+
     // Mismo orden que Primitives.CubeFaceColors.
     private static readonly string[] CubeFaceNames = ["+X rojo", "-X naranja", "+Y verde", "-Y amarillo", "+Z azul", "-Z morado"];
 
     private readonly Renderer _renderer;
     private readonly Camera _camera;
     private readonly EditorUi _ui;
+    private readonly SceneEditor _editor;
+    private readonly SceneRenderer _sceneRenderer;
 
     // Píxeles de la escena que después deben verse iguales en el panel.
     private readonly List<(int X, int Y, Vector3 Color)> _sceneSamples = [];
+    private GameObject? _createdCube;
     private bool _sceneIsCorrect;
 
-    public EditorSmokeTest(Renderer renderer, Camera camera, EditorUi ui)
+    public EditorSmokeTest(Renderer renderer, Camera camera, EditorUi ui, SceneEditor editor, SceneRenderer sceneRenderer)
     {
         _renderer = renderer;
         _camera = camera;
         _ui = ui;
+        _editor = editor;
+        _sceneRenderer = sceneRenderer;
+    }
+
+    /// <summary>
+    /// Crea un objeto de cada forma con <see cref="SceneEditor"/>, como el menú. El cubo se estira y se gira, para
+    /// comprobar que su transformación llega a la imagen. El plano tiene una escala negativa: si no se tuviera en
+    /// cuenta que queda reflejado, se descartaría su cara y no se vería. Otro plano se crea y se elimina justo sobre la
+    /// celda que debe verse vacía: si eliminarlo no lo quitara de la imagen, la prueba lo vería.
+    /// </summary>
+    public void PrepareScene()
+    {
+        _createdCube = _editor.CreatePrimitive(PrimitiveShape.Cube, CreatedCubePosition);
+        _createdCube.Transform.Scale = CreatedCubeScale;
+        _createdCube.Transform.RotationDegrees = CreatedCubeRotationDegrees;
+
+        _editor.CreatePrimitive(PrimitiveShape.Sphere, CreatedSpherePosition);
+
+        GameObject plane = _editor.CreatePrimitive(PrimitiveShape.Plane, CreatedPlanePosition);
+        plane.Transform.Scale = new Vector3(-1f, 1f, 1f);
+
+        _editor.CreatePrimitive(PrimitiveShape.Plane, EmptyCellPoint);
+        _editor.DeleteSelected();
+
+        _editor.Select(_createdCube);
     }
 
     /// <summary>
     /// Comprueba la escena con su framebuffer activo, usando la cámara para saber en qué píxel debe verse cada
     /// cosa: en el centro, exactamente el color de una cara del cubo; en los ejes, una línea de su color; bajo el
-    /// cubo, nada de eje; y en una esquina y en una celda vacía, el color de fondo.
+    /// cubo, nada de eje; en una esquina y en una celda vacía, el color de fondo; y los objetos creados, en su sitio.
     /// </summary>
     public void CheckScene(int width, int height)
     {
@@ -84,8 +131,10 @@ internal sealed class EditorSmokeTest
         bool axisZ = FindLine(AxisZPoint, Primitives.GridAxisZColor, width, height);
         bool hiddenAxisVisible = FindLine(HiddenAxisPoint, Primitives.GridAxisXColor, width, height);
         bool aspectIsCorrect = MathF.Abs(_camera.AspectRatio - ((float)width / height)) <= AspectRatioTolerance;
+        bool createdAreCorrect = CheckCreatedObjects(width, height);
 
-        _sceneIsCorrect = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible && aspectIsCorrect;
+        _sceneIsCorrect = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
+            aspectIsCorrect && createdAreCorrect;
 
         string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
         Log.Info($"Prueba de humo, escena de {width}x{height}: centro {Describe(center)} -> {centerResult}; " +
@@ -98,17 +147,56 @@ internal sealed class EditorSmokeTest
     }
 
     /// <summary>
-    /// Comprueba la ventana ya compuesta: la interfaz, que los paneles estén acoplados en su sitio y que el panel
-    /// muestre la escena sin moverla ni invertirla.
+    /// Comprueba la ventana ya compuesta: la interfaz, que los paneles estén acoplados en su sitio, que la lista y el
+    /// inspector muestren el objeto seleccionado y que el panel muestre la escena sin moverla ni invertirla.
     /// </summary>
     /// <returns>El resultado de toda la prueba, escena incluida.</returns>
     public bool CheckWindow(int windowWidth, int framebufferHeight)
     {
         bool interfaceIsCorrect = CheckInterface(windowWidth, framebufferHeight);
         bool panelsAreDocked = CheckDocking();
+        bool selectionIsShown = CheckSelection(framebufferHeight);
         bool panelShowsScene = CheckScenePanel(framebufferHeight);
 
-        return _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && panelShowsScene;
+        return _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene;
+    }
+
+    /// <summary>
+    /// Cada objeto creado debe verse donde dicen su transformación y la cámara. El cubo está girado 90 grados sobre Y:
+    /// hacia +Z, donde sin girar estaría su cara azul, debe mirar su cara -X naranja.
+    /// </summary>
+    private bool CheckCreatedObjects(int width, int height)
+    {
+        Vector3 cubeTopPoint = CreatedCubePosition + new Vector3(0f, CreatedCubeScale.Y / 2f, 0f);
+        bool cubeTop = CheckPoint("cubo creado, arriba", cubeTopPoint, Primitives.CubeFaceColors[CubeFacePlusY], width, height);
+
+        Vector3 cubeSidePoint = CreatedCubePosition + new Vector3(0f, 0f, CreatedCubeScale.Z / 2f);
+        bool cubeSide = CheckPoint("cubo creado, de frente", cubeSidePoint, Primitives.CubeFaceColors[CubeFaceMinusX], width, height);
+
+        bool plane = CheckPoint("plano creado", CreatedPlanePosition, Primitives.PlaneColor, width, height);
+
+        // El punto de la esfera más cercano a la cámara: su color sale de su dirección desde el centro.
+        Vector3 direction = Vector3.Normalize(_camera.Position - CreatedSpherePosition);
+        Vector3 spherePoint = CreatedSpherePosition + (direction * 0.5f);
+        Vector2 spherePixel = _camera.WorldToPixel(spherePoint, width, height);
+        Vector3 sphereColor = _renderer.ReadPixel((int)spherePixel.X, (int)spherePixel.Y);
+        Vector3 sphereDifference = Vector3.Abs(sphereColor - ((direction + Vector3.One) / 2f));
+        bool sphere = sphereDifference.X <= SphereColorTolerance && sphereDifference.Y <= SphereColorTolerance && sphereDifference.Z <= SphereColorTolerance;
+        _sceneSamples.Add(((int)spherePixel.X, (int)spherePixel.Y, sphereColor));
+        Log.Info($"Prueba de humo, esfera creada: {Describe(sphereColor)} -> {(sphere ? "correcta" : "NO es su color")}.");
+
+        return cubeTop && cubeSide && plane && sphere;
+    }
+
+    private bool CheckPoint(string name, Vector3 point, Vector3 expected, int width, int height)
+    {
+        Vector2 pixel = _camera.WorldToPixel(point, width, height);
+        Vector3 color = _renderer.ReadPixel((int)pixel.X, (int)pixel.Y);
+        _sceneSamples.Add(((int)pixel.X, (int)pixel.Y, color));
+
+        bool isCorrect = Renderer.ColorsMatch(color, expected);
+        Log.Info($"Prueba de humo, {name}: {Describe(color)} -> {(isCorrect ? "correcto" : $"NO es {Describe(expected)}")}.");
+        return isCorrect;
     }
 
     /// <summary>La barra de menú con su color, letras de verdad en el primer menú y el fondo del panel.</summary>
@@ -117,7 +205,6 @@ internal sealed class EditorSmokeTest
         ImGuiStylePtr style = ImGui.GetStyle();
         Vector3 barColor = ToRgb(style.Colors[(int)ImGuiCol.MenuBarBg]);
         Vector3 textColor = ToRgb(style.Colors[(int)ImGuiCol.Text]);
-        Vector3 panelColor = ToRgb(style.Colors[(int)ImGuiCol.WindowBg]);
 
         // El extremo derecho de la barra: ahí no hay ningún menú.
         Vector3 bar = ReadWindowPixel(new Vector2(windowWidth - 10, 4), framebufferHeight);
@@ -143,10 +230,10 @@ internal sealed class EditorSmokeTest
         // Dentro del margen izquierdo del panel, a media altura: ahí no hay texto.
         bool panelIsCorrect = false;
         string panelResult = "NO está visible";
-        if (_ui.StatsPanelRect is (Vector2 panelPosition, Vector2 panelSize))
+        if (_ui.Stats is PanelState stats)
         {
-            Vector3 panel = ReadWindowPixel(panelPosition + new Vector2(3f, panelSize.Y / 2f), framebufferHeight);
-            panelIsCorrect = Renderer.ColorsMatch(panel, panelColor);
+            Vector3 panel = ReadPanelBackground(stats, framebufferHeight);
+            panelIsCorrect = Renderer.ColorsMatch(panel, PanelBackgroundColor());
             panelResult = $"{Describe(panel)} -> {(panelIsCorrect ? "correcto" : "NO es su fondo")}";
         }
 
@@ -157,19 +244,54 @@ internal sealed class EditorSmokeTest
         return barIsCorrect && textIsCorrect && panelIsCorrect;
     }
 
-    /// <summary>Disposición inicial: los dos paneles acoplados, con las estadísticas a la derecha de la escena.</summary>
+    /// <summary>
+    /// Disposición inicial: los cuatro paneles acoplados, con la jerarquía a la izquierda de la escena y el inspector y
+    /// las estadísticas a su derecha, uno encima del otro.
+    /// </summary>
     private bool CheckDocking()
     {
         SceneViewport scene = _ui.SceneViewport;
-        bool statsOnTheRight = _ui.StatsPanelRect is (Vector2 position, Vector2 _) &&
-            position.X >= scene.WindowPosition.X + scene.WindowSize.X - 1f;
-        bool isCorrect = _ui.ScenePanelDocked && _ui.StatsPanelDocked && statsOnTheRight;
+        float sceneLeft = scene.WindowPosition.X;
+        float sceneRight = sceneLeft + scene.WindowSize.X;
 
-        Log.Info($"Prueba de humo, paneles: escena {(_ui.ScenePanelDocked ? "acoplada" : "NO acoplada")}; " +
-                 $"estadísticas {(_ui.StatsPanelDocked ? "acopladas" : "NO acopladas")} " +
-                 $"{(statsOnTheRight ? "a su derecha" : "y NO a su derecha")}.");
+        bool allDocked = _ui.ScenePanelDocked && _ui.Hierarchy is { Docked: true } && _ui.Inspector is { Docked: true } && _ui.Stats is { Docked: true };
+        bool hierarchyOnTheLeft = _ui.Hierarchy is PanelState hierarchy && hierarchy.Position.X + hierarchy.Size.X <= sceneLeft + 1f;
+        bool inspectorOnTheRight = _ui.Inspector is PanelState inspector && inspector.Position.X >= sceneRight - 1f;
+        bool statsBelowInspector = _ui.Stats is PanelState stats && _ui.Inspector is PanelState above &&
+            stats.Position.X >= sceneRight - 1f && stats.Position.Y >= above.Position.Y + above.Size.Y - 1f;
 
-        return isCorrect;
+        Log.Info($"Prueba de humo, paneles: {(allDocked ? "los cuatro acoplados" : "alguno NO acoplado")}; " +
+                 $"jerarquía {(hierarchyOnTheLeft ? "a la izquierda" : "NO a la izquierda")}; " +
+                 $"inspector {(inspectorOnTheRight ? "a la derecha" : "NO a la derecha")}; " +
+                 $"estadísticas {(statsBelowInspector ? "debajo" : "NO debajo")}.");
+
+        return allDocked && hierarchyOnTheLeft && inspectorOnTheRight && statsBelowInspector;
+    }
+
+    /// <summary>
+    /// La escena y la interfaz coinciden en lo que hay: tantas filas como objetos, una malla por forma y el objeto
+    /// seleccionado en el inspector y resaltado en su fila.
+    /// </summary>
+    private bool CheckSelection(int framebufferHeight)
+    {
+        int objects = _editor.Scene.Objects.Count;
+        bool countsAreCorrect = objects == ExpectedObjectCount && _ui.HierarchyRowCount == objects && _sceneRenderer.MeshCount == ExpectedMeshCount;
+        bool inspectorIsCorrect = _createdCube is not null && ReferenceEquals(_editor.Selected, _createdCube) && ReferenceEquals(_ui.InspectedObject, _createdCube);
+
+        // Al final de la fila, donde no llega el texto: el resaltado debe distinguirse del fondo del panel.
+        bool rowIsHighlighted = false;
+        if (_ui.SelectedRowRect is (Vector2 position, Vector2 size))
+        {
+            Vector3 row = ReadWindowPixel(position + new Vector2(size.X - 4f, size.Y / 2f), framebufferHeight);
+            rowIsHighlighted = !Renderer.ColorsMatch(row, PanelBackgroundColor());
+        }
+
+        Log.Info($"Prueba de humo, selección: {objects} objetos, {_ui.HierarchyRowCount} filas y {_sceneRenderer.MeshCount} mallas -> " +
+                 $"{(countsAreCorrect ? "correcto" : "NO coinciden")}; " +
+                 $"inspector {(inspectorIsCorrect ? "muestra el objeto" : "NO muestra el objeto")}; " +
+                 $"fila {(rowIsHighlighted ? "resaltada" : "NO resaltada")}.");
+
+        return countsAreCorrect && inspectorIsCorrect && rowIsHighlighted;
     }
 
     /// <summary>Cada píxel leído de la escena debe verse igual en el lugar del panel que le corresponde.</summary>
@@ -214,6 +336,11 @@ internal sealed class EditorSmokeTest
 
         return false;
     }
+
+    private Vector3 ReadPanelBackground(PanelState panel, int framebufferHeight) =>
+        ReadWindowPixel(panel.Position + new Vector2(3f, panel.Size.Y / 2f), framebufferHeight);
+
+    private static Vector3 PanelBackgroundColor() => ToRgb(ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg]);
 
     /// <summary>Lee un píxel de la ventana a partir de una posición con el origen arriba a la izquierda.</summary>
     private Vector3 ReadWindowPixel(Vector2 position, int framebufferHeight)
