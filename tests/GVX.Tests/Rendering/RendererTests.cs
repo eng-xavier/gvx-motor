@@ -60,6 +60,27 @@ public class RendererTests
     }
 
     [Fact]
+    public void GridColors_AreDistinguishableFromEachOtherTheBackgroundAndTheCube()
+    {
+        // La prueba de humo reconoce los ejes por su color: una cara del cubo no puede pasar por un eje.
+        Vector3[] gridColors = [Primitives.GridLineColor, Primitives.GridAxisXColor, Primitives.GridAxisZColor];
+
+        for (int i = 0; i < gridColors.Length; i++)
+        {
+            Assert.False(Renderer.IsBackgroundColor(gridColors[i]), $"El color {i} se confunde con el fondo.");
+            for (int j = i + 1; j < gridColors.Length; j++)
+            {
+                Assert.False(Renderer.ColorsMatch(gridColors[i], gridColors[j]), $"Los colores {i} y {j} se confunden.");
+            }
+
+            foreach (Vector3 face in Primitives.CubeFaceColors)
+            {
+                Assert.False(Renderer.ColorsMatch(gridColors[i], face), $"El color {i} se confunde con una cara del cubo.");
+            }
+        }
+    }
+
+    [Fact]
     public void RequiredUniforms_AreTheThreeMatrices()
     {
         Assert.Equal(new[] { "u_Model", "u_View", "u_Projection" }, Renderer.RequiredUniforms);

@@ -175,3 +175,72 @@ de fotogramas. Así gira igual de rápido en un monitor de 60 Hz que en uno de 1
 En `--smoke-test` el tiempo avanza un paso fijo de 1/60 s por fotograma: el resultado es siempre el mismo y la
 prueba puede exigir que el centro tenga **exactamente** el color de una cara. En el equipo de desarrollo, el
 fotograma 30 muestra la cara +Z azul, `RGB(51, 153, 219)`, tanto en Debug como en Release.
+
+Desde la Fase 4 el cubo está quieto y este paso fijo ya no existe, pero la idea sigue siendo válida para cualquier
+animación futura.
+
+## 14. Coordenadas esféricas: la cámara que orbita (Fase 4)
+
+Para girar alrededor de un punto, en lugar de guardar la posición de la cámara se guardan tres números: la **distancia**
+al objetivo, el **azimut** (ángulo horizontal) y la **elevación** (ángulo vertical). La posición se calcula con ellos:
+
+```
+x = objetivo.x + distancia × cos(elevación) × sen(azimut)
+y = objetivo.y + distancia × sen(elevación)
+z = objetivo.z + distancia × cos(elevación) × cos(azimut)
+```
+
+Con azimut y elevación 0, la cámara queda en el lado +Z del objetivo. Es la misma idea que latitud y longitud en un
+globo terráqueo: te mueves por la superficie de una esfera cuyo radio es la distancia, así que orbitar nunca te acerca
+ni te aleja, por muchas vueltas que des.
+
+## 15. Por qué 89° y no 90° (Fase 4)
+
+Para construir la matriz de vista hace falta saber qué dirección es "arriba" (+Y). Si la cámara mirase justo hacia
+abajo, su dirección de vista coincidiría con esa referencia, su producto vectorial daría cero y la "derecha" de la
+cámara quedaría sin definir. Más allá de 90°, además, la imagen se daría la vuelta. Limitar la elevación a ±89° evita
+ambos problemas a cambio de un grado que no se nota.
+
+## 16. Desplazamiento: que la escena siga al cursor (Fase 4)
+
+Al arrastrar, lo ideal es que el punto "agarrado" siga exactamente al cursor. Para eso hay que saber cuánto mundo cabe
+en un píxel a la distancia del objetivo:
+
+```
+altura visible   = 2 × distancia × tan(campo de visión / 2)
+mundo por píxel  = altura visible / altura de la ventana en píxeles
+```
+
+La cámara y su objetivo se mueven por sus ejes derecha y arriba, en sentido contrario al arrastre: para que la escena
+vaya a la derecha, la cámara va a la izquierda. Como depende de la distancia, de lejos un arrastre recorre mucho mundo
+y de cerca, poco, pero en pantalla siempre se ve igual. El test
+`PanByPixels_APointAtTheTargetDistanceFollowsTheCursor` lo comprueba midiendo en píxeles.
+
+## 17. Zoom proporcional (Fase 4)
+
+Cada paso de la rueda multiplica la distancia por 0,9 en lugar de restarle una cantidad fija. Si restara, de lejos
+apenas se notaría y de cerca se atravesaría el objeto de golpe. Multiplicando, cada paso se percibe igual a cualquier
+distancia.
+
+## 18. Líneas en OpenGL (Fase 4)
+
+Una malla de líneas usa los mismos VBO, EBO, VAO y shaders que una de triángulos: solo cambia cómo se agrupan los
+índices, `GL_LINES` en vez de `GL_TRIANGLES`, de 2 en 2 en lugar de 3 en 3. Las líneas no tienen cara delantera ni
+trasera, así que el descarte de caras no las afecta. Miden un píxel de grosor sea cual sea la distancia y, sin
+suavizado, de lejos se ven dentadas.
+
+## 19. Z-fighting y `glPolygonOffset` (Fase 4)
+
+Cuando dos cosas ocupan el mismo plano, sus profundidades son casi iguales y el redondeo decide en cada píxel cuál
+queda delante. El resultado es un dibujo punteado o que parpadea: se llama *z-fighting*, "pelea por la profundidad".
+
+En GVX Motor apareció al mirar el cubo desde abajo: la base del cubo y los ejes de la cuadrícula están en Y = 0.
+`glPolygonOffset` suma un pequeño desplazamiento a la profundidad de las caras rellenas, y las líneas siempre quedan
+por delante. No mueve nada en el mundo: solo cambia el número que se compara en el búfer de profundidad.
+
+## 20. Del mundo al píxel (Fase 4)
+
+`Camera.WorldToPixel` hace en C# el mismo camino que la GPU: vista, proyección, división de perspectiva y paso de
+coordenadas normalizadas (−1 a 1) a píxeles. La prueba de humo lo usa para saber dónde debe aparecer cada eje. Es una
+comprobación cruzada: si las matrices en C# y lo que dibuja la GPU no coincidieran, la línea roja no estaría donde se
+calculó. Más adelante, la misma cuenta al revés servirá para seleccionar objetos con el ratón.

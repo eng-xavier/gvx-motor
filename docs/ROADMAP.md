@@ -16,7 +16,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 2 | Ventana "GVX Motor" con OpenGL 4.5 Core: comprobación de la versión al iniciar, depuración de OpenGL activa y cierre limpio | ✅ Completada |
 | 3A | Primer triángulo: `Vertex`, `MeshData`, shaders embebidos, `Shader`, `GpuMesh` (VBO/EBO/VAO), control de recursos de GPU y prueba automática `--smoke-test` | ✅ Completada |
 | 3B | Primer cubo: `Transform`, `Camera`, matrices modelo-vista-proyección, `glClipControl` (profundidad 0..1), búfer de profundidad, descarte de caras traseras, cubo girando | ✅ Completada |
-| 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ⏳ Pendiente |
+| 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ✅ Completada |
 | 5 | Interfaz inicial con ImGui: menús, paneles acoplables, estadísticas y escena dentro de un panel. **Primera demostración** | ⏳ Pendiente |
 | 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
@@ -87,3 +87,31 @@ Cada fase empieza solo después de aprobarla explícitamente.
   hizo que una ejecución usara binarios antiguos. Se detectó, se corrigió y desde entonces los scripts de verificación
   se detienen si la compilación falla.
 - Pendiente de revisión manual: pruebas 3B.1 a 3B.5 de [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 4: resultado verificado (2026-10-31)
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 143 de 143 pruebas correctas (58 nuevas): `OrbitCamera` (órbita, límites,
+  el punto bajo el cursor sigue al ratón, zoom proporcional, encuadre), `Camera.WorldToPixel`, mallas de líneas,
+  cuadrícula (simétrica, ejes de su color) y colores distinguibles.
+- `--smoke-test` en Debug y Release: centro `RGB(51, 153, 219)` (cara +Z azul), esquina y celda vacía `RGB(28, 31, 38)`
+  (fondo), eje X en rojo y eje Z en azul en los píxeles que calcula la cámara. Código 0.
+- Recursos de GPU: 7 creados y 7 liberados. 120 fotogramas en tiempo real: código 0.
+- Controles comprobados de extremo a extremo enviando mensajes de ratón y teclado **solo a la ventana** (sin mover el
+  cursor real) y leyendo la cámara final en el registro: órbita, límite de ±89°, botón central, rueda con sus dos
+  límites, tecla F y ventana casi cuadrada. Capturas revisadas desde arriba, desde abajo y con zoom máximo y mínimo.
+- **No comprobado automáticamente:** Mayús + botón derecho. GLFW consulta el estado físico de Mayús y la suelta si no
+  está pulsada de verdad, y comprobarlo pulsaría la tecla real del usuario. Es la prueba manual 4.5.
+- Errores provocados temporalmente y retirados después:
+  - sin límite del ángulo vertical, zoom sin límites, y desplazamiento u órbita con el signo invertido → fallan tests;
+  - ejes con los colores cambiados → fallan tests y la prueba de humo (código 4);
+  - líneas dibujadas como triángulos y cuadrícula sin dibujar → prueba de humo fallida, código 4;
+  - cuadrícula sin liberar → "Quedaron 3 recurso(s) de GPU sin liberar", código 2.
+- Defectos encontrados y corregidos durante la verificación:
+  - la prueba de humo falló porque el punto de "celda vacía" elegido caía fuera de la imagen; se cambió por uno visible;
+  - en la vista desde abajo, los ejes se veían punteados sobre la base del cubo (*z-fighting*); se corrigió con
+    `glPolygonOffset` (ver D-034);
+  - `MouseState.Delta` lee la posición real del cursor y no se podía comprobar sin moverlo; el ratón pasó a
+    leerse por eventos (ver D-031).
+- Limitación conocida: las líneas miden un píxel y no tienen suavizado, así que de lejos se ven dentadas o con cortes.
+- Pendiente de revisión manual: pruebas 4.1 a 4.11 de [MANUAL_TESTS.md](MANUAL_TESTS.md).

@@ -47,4 +47,17 @@ public sealed class Camera
     /// </summary>
     public Matrix4x4 ProjectionMatrix => Matrix4x4.CreatePerspectiveFieldOfView(
         float.DegreesToRadians(FieldOfViewDegrees), AspectRatio, NearPlane, FarPlane);
+
+    /// <summary>
+    /// Calcula en qué lugar de la imagen se ve un punto del mundo que esté delante de la cámara. Hace lo mismo
+    /// que la GPU: vista, proyección y división de perspectiva. Como en OpenGL, el origen (0, 0) es la esquina
+    /// inferior izquierda.
+    /// </summary>
+    public Vector2 WorldToPixel(Vector3 point, int width, int height)
+    {
+        Vector4 clip = Vector4.Transform(new Vector4(point, 1f), ViewMatrix * ProjectionMatrix);
+        return new Vector2(
+            ((clip.X / clip.W) + 1f) * 0.5f * width,
+            ((clip.Y / clip.W) + 1f) * 0.5f * height);
+    }
 }

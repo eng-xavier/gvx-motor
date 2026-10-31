@@ -99,4 +99,33 @@ public class CameraTests
         Assert.Equal(0f, ndc.Y, 1e-5f);
         Assert.InRange(ndc.Z, 0f, 1f);
     }
+
+    [Fact]
+    public void WorldToPixel_PutsTheTargetAtTheCenterOfTheImage()
+    {
+        Camera camera = CreateCamera();
+        camera.SetViewportSize(1280, 720);
+
+        Vector2 pixel = camera.WorldToPixel(camera.Target, 1280, 720);
+
+        Assert.Equal(640f, pixel.X, 1e-2f);
+        Assert.Equal(360f, pixel.Y, 1e-2f);
+    }
+
+    [Fact]
+    public void WorldToPixel_HasItsOriginAtTheBottomLeftCorner()
+    {
+        var camera = new Camera { Position = new Vector3(0f, 0f, 5f), Target = Vector3.Zero };
+        camera.SetViewportSize(1280, 720);
+        float top = 5f * MathF.Tan(float.DegreesToRadians(camera.FieldOfViewDegrees) / 2f);
+        float right = top * (1280f / 720f);
+
+        Vector2 topRight = camera.WorldToPixel(new Vector3(right, top, 0f), 1280, 720);
+        Vector2 bottomLeft = camera.WorldToPixel(new Vector3(-right, -top, 0f), 1280, 720);
+
+        Assert.Equal(1280f, topRight.X, 1e-2f);
+        Assert.Equal(720f, topRight.Y, 1e-2f);
+        Assert.Equal(0f, bottomLeft.X, 1e-2f);
+        Assert.Equal(0f, bottomLeft.Y, 1e-2f);
+    }
 }

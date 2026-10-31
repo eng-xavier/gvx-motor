@@ -7,9 +7,9 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.3.1, Fase 3B completada:** la ventana muestra un cubo 3D con un color por cara que gira
-despacio, con cámara en perspectiva, búfer de profundidad y descarte de caras traseras. La cuadrícula y la
-cámara orbital llegan en la Fase 4. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.4.0, Fase 4 completada:** la ventana muestra un cubo 3D apoyado sobre una cuadrícula, con el eje X
+en rojo y el eje Z en azul, y una cámara orbital que se maneja con el ratón. La interfaz con paneles llega en la
+Fase 5. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -45,6 +45,15 @@ dotnet run --project src/GVX.Editor
 En el editor, **Esc** o el botón de cerrar terminan la aplicación. La consola muestra el registro:
 versión de OpenGL, GPU y cualquier error que informe el driver.
 
+### Controles de la cámara
+
+| Acción | Control |
+|---|---|
+| Orbitar | Arrastrar con el **botón derecho** |
+| Desplazar | Arrastrar con el **botón central**, o **Mayús + botón derecho** |
+| Acercar o alejar | **Rueda** |
+| Encuadrar de nuevo el cubo | Tecla **F** (conserva el ángulo de la vista) |
+
 ### Pruebas automáticas de la ventana
 
 ```powershell
@@ -52,9 +61,9 @@ dotnet run --project src/GVX.Editor -- --smoke-test
 dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 ```
 
-`--smoke-test` dibuja 30 fotogramas y comprueba la imagen: el píxel central debe mostrar la escena y la
-esquina, el color de fondo. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El código de
-salida indica el resultado:
+`--smoke-test` dibuja 30 fotogramas y comprueba la imagen: el píxel central debe ser una cara del cubo, los ejes
+deben verse donde la cámara dice y una esquina y una celda vacía deben tener el color de fondo.
+`--exit-after-frames N` dibuja N fotogramas y se cierra sola. El código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|

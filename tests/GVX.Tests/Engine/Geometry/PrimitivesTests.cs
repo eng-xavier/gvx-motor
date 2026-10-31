@@ -121,6 +121,110 @@ public class PrimitivesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreateCube(size));
     }
 
+    [Fact]
+    public void CreateGrid_HasTheExpectedNumberOfLines()
+    {
+        MeshData grid = Primitives.CreateGrid();
+
+        // 21 líneas en cada dirección para cubrir 20 x 20 celdas.
+        Assert.Equal(MeshTopology.Lines, grid.Topology);
+        Assert.Equal(42, grid.LineCount);
+        Assert.Equal(84, grid.VertexCount);
+        Assert.Equal(0, grid.TriangleCount);
+    }
+
+    [Fact]
+    public void CreateGrid_LiesOnTheFloorAndReachesTheEdges()
+    {
+        Vertex[] vertices = Primitives.CreateGrid().Vertices.ToArray();
+
+        Assert.All(vertices, v => Assert.Equal(0f, v.Position.Y));
+        Assert.Equal(-10f, vertices.Min(v => v.Position.X));
+        Assert.Equal(10f, vertices.Max(v => v.Position.X));
+        Assert.Equal(-10f, vertices.Min(v => v.Position.Z));
+        Assert.Equal(10f, vertices.Max(v => v.Position.Z));
+    }
+
+    [Fact]
+    public void CreateGrid_IsSymmetric()
+    {
+        HashSet<Vector3> positions = Primitives.CreateGrid().Vertices.ToArray().Select(v => v.Position).ToHashSet();
+
+        foreach (Vector3 position in positions)
+        {
+            Assert.Contains(new Vector3(-position.X, 0f, position.Z), positions);
+            Assert.Contains(new Vector3(position.X, 0f, -position.Z), positions);
+        }
+    }
+
+    [Fact]
+    public void CreateGrid_EachAxisIsOneLineOfItsOwnColor()
+    {
+        List<(Vector3 From, Vector3 To, Vector3 Color)> lines = GridLines(Primitives.CreateGrid());
+
+        (Vector3 from, Vector3 to, _) = Assert.Single(lines, l => l.Color == Primitives.GridAxisXColor);
+        Assert.Equal(new Vector3(-10f, 0f, 0f), from);
+        Assert.Equal(new Vector3(10f, 0f, 0f), to);
+
+        (from, to, _) = Assert.Single(lines, l => l.Color == Primitives.GridAxisZColor);
+        Assert.Equal(new Vector3(0f, 0f, -10f), from);
+        Assert.Equal(new Vector3(0f, 0f, 10f), to);
+    }
+
+    [Fact]
+    public void CreateGrid_EveryOtherLineIsGray()
+    {
+        List<(Vector3 From, Vector3 To, Vector3 Color)> lines = GridLines(Primitives.CreateGrid());
+
+        Assert.Equal(40, lines.Count(l => l.Color == Primitives.GridLineColor));
+    }
+
+    [Fact]
+    public void CreateGrid_PutsTheAxesFirst()
+    {
+        List<(Vector3 From, Vector3 To, Vector3 Color)> lines = GridLines(Primitives.CreateGrid());
+
+        Assert.Equal(Primitives.GridAxisXColor, lines[0].Color);
+        Assert.Equal(Primitives.GridAxisZColor, lines[1].Color);
+    }
+
+    [Fact]
+    public void CreateGrid_UsesTheSizeAndSpacing()
+    {
+        MeshData grid = Primitives.CreateGrid(halfSize: 2, spacing: 0.5f);
+        float[] coordinates = grid.Vertices.ToArray().Select(v => v.Position.X).Distinct().Order().ToArray();
+
+        Assert.Equal(10, grid.LineCount);
+        Assert.Equal(new[] { -1f, -0.5f, 0f, 0.5f, 1f }, coordinates);
+    }
+
+    [Theory]
+    [InlineData(0, 1f)]
+    [InlineData(-1, 1f)]
+    [InlineData(10, 0f)]
+    [InlineData(10, -1f)]
+    public void CreateGrid_RejectsNonPositiveValues(int halfSize, float spacing)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreateGrid(halfSize, spacing));
+    }
+
+    private static List<(Vector3 From, Vector3 To, Vector3 Color)> GridLines(MeshData grid)
+    {
+        ReadOnlySpan<Vertex> v = grid.Vertices;
+        ReadOnlySpan<uint> idx = grid.Indices;
+        var lines = new List<(Vector3, Vector3, Vector3)>();
+
+        for (int line = 0; line < grid.LineCount; line++)
+        {
+            Vertex from = v[(int)idx[line * 2]];
+            Vertex to = v[(int)idx[(line * 2) + 1]];
+            Assert.Equal(from.Color, to.Color);
+            lines.Add((from.Position, to.Position, from.Color));
+        }
+
+        return lines;
+    }
+
     private static (Vector2 A, Vector2 B, Vector2 C) TrianglePoints(MeshData mesh)
     {
         ReadOnlySpan<Vertex> v = mesh.Vertices;

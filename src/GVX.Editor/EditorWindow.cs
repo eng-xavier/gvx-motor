@@ -13,29 +13,38 @@ using Vector2i = OpenTK.Mathematics.Vector2i;
 namespace GVX.Editor;
 
 /// <summary>
-/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el teclado y la escena de prueba;
-/// todo el dibujo lo delega en <see cref="Renderer"/>.
+/// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el ratón, el teclado y la escena de
+/// prueba; todo el dibujo lo delega en <see cref="Renderer"/>.
 /// </summary>
 internal sealed class EditorWindow : GameWindow
 {
-    // El cubo gira alrededor de un eje inclinado para que se vean varias caras, incluida la de arriba.
-    private static readonly Vector3 RotationAxis = Vector3.Normalize(new Vector3(0.3f, 1f, 0.1f));
-    private const float RotationSpeed = 0.6f; // radianes por segundo (unos 34 grados)
+    // El cubo (de arista 1) se apoya sobre la cuadrícula: su centro queda a media arista por encima del origen.
+    private static readonly Vector3 CubePosition = new(0f, 0.5f, 0f);
 
-    // En la prueba de humo el tiempo avanza un paso fijo por fotograma: el resultado es siempre el mismo.
-    private const double SmokeTestTimeStep = 1.0 / 60.0;
+    // Vista inicial: mira al centro del cubo desde arriba y en diagonal. F vuelve a este punto y esta distancia.
+    private const float HomeDistance = 6f;
+    private const float HomeAzimuthDegrees = 35f;
+    private const float HomeElevationDegrees = 25f;
+
+    // Puntos del suelo que comprueba la prueba de humo. Están a media celda: ahí no los cruza otra línea.
+    private static readonly Vector3 SmokeAxisXPoint = new(2.5f, 0f, 0f);
+    private static readonly Vector3 SmokeAxisZPoint = new(0f, 0f, 2.5f);
+    private static readonly Vector3 SmokeEmptyCellPoint = new(2.5f, 0f, -0.5f);
+
+    // Una línea mide un píxel y el redondeo de la GPU puede moverla un poco: se busca alrededor del punto calculado.
+    private const int SmokeLineSearchRadius = 2;
 
     // Mismo orden que Primitives.CubeFaceColors.
     private static readonly string[] CubeFaceNames = ["+X rojo", "-X naranja", "+Y verde", "-Y amarillo", "+Z azul", "-Z morado"];
 
     private readonly int? _exitAfterFrames;
     private readonly bool _smokeTest;
-    private readonly Transform _cubeTransform = new();
-    private readonly Camera _camera = new() { Position = new Vector3(2.4f, 1.8f, 3.2f), Target = Vector3.Zero };
+    private readonly Transform _cubeTransform = new() { Position = CubePosition };
+    private readonly OrbitCamera _orbitCamera = new(CubePosition, HomeDistance, HomeAzimuthDegrees, HomeElevationDegrees);
     private Renderer? _renderer;
     private Shader? _shader;
     private GpuMesh? _cube;
-    private float _rotationAngle;
+    private GpuMesh? _grid;
     private int _framesRendered;
 
     public EditorWindow(EditorOptions options)
@@ -79,7 +88,7 @@ internal sealed class EditorWindow : GameWindow
 
         _renderer = new Renderer(info);
         _renderer.Resize(FramebufferSize.X, FramebufferSize.Y);
-        _camera.SetViewportSize(FramebufferSize.X, FramebufferSize.Y);
+        _orbitCamera.Camera.SetViewportSize(FramebufferSize.X, FramebufferSize.Y);
 
         try
         {
@@ -101,11 +110,11 @@ internal sealed class EditorWindow : GameWindow
 
         MeshData cube = Primitives.CreateCube();
         _cube = new GpuMesh(cube);
-        // Invariante: punto decimal siempre, para que no se confunda con las comas que separan las coordenadas.
-        Vector3 eye = _camera.Position;
-        string cameraPosition = FormattableString.Invariant($"({eye.X}, {eye.Y}, {eye.Z})");
+        MeshData grid = Primitives.CreateGrid();
+        _grid = new GpuMesh(grid);
         Log.Info($"Escena: cubo de {cube.VertexCount} vértices y {cube.TriangleCount} triángulos; " +
-                 $"cámara en {cameraPosition} mirando al origen.");
+                 $"cuadrícula de {grid.LineCount} líneas.");
+        Log.Info($"Cámara inicial: {DescribeCamera()}");
 
         VSync = VSyncMode.On;
         Log.Info($"Ventana lista: {ClientSize.X}x{ClientSize.Y}, sincronización vertical activada.");
@@ -122,9 +131,46 @@ internal sealed class EditorWindow : GameWindow
             Close();
         }
 
-        double elapsed = _smokeTest ? SmokeTestTimeStep : args.Time;
-        _rotationAngle += (float)(RotationSpeed * elapsed);
-        _cubeTransform.Rotation = Quaternion.CreateFromAxisAngle(RotationAxis, _rotationAngle);
+        // F encuadra de nuevo el cubo sin cambiar el ángulo de la vista.
+        if (!_smokeTest && KeyboardState.IsKeyPressed(Keys.F))
+        {
+            _orbitCamera.Frame(CubePosition, HomeDistance);
+            Log.Info($"Tecla F: {DescribeCamera()}");
+        }
+    }
+
+    /// <summary>Arrastrar con el botón derecho: orbitar. Con el central o con Mayús + derecho: desplazar.</summary>
+    protected override void OnMouseMove(MouseMoveEventArgs e)
+    {
+        base.OnMouseMove(e);
+
+        if (_smokeTest)
+        {
+            return;
+        }
+
+        bool rightButton = MouseState.IsButtonDown(MouseButton.Right);
+        bool shift = KeyboardState.IsKeyDown(Keys.LeftShift) || KeyboardState.IsKeyDown(Keys.RightShift);
+
+        if (MouseState.IsButtonDown(MouseButton.Middle) || (rightButton && shift))
+        {
+            _orbitCamera.PanByPixels(e.DeltaX, e.DeltaY, ClientSize.Y);
+        }
+        else if (rightButton)
+        {
+            _orbitCamera.OrbitByPixels(e.DeltaX, e.DeltaY);
+        }
+    }
+
+    /// <summary>Rueda: acercar o alejar.</summary>
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+
+        if (!_smokeTest)
+        {
+            _orbitCamera.Zoom(e.OffsetY);
+        }
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -132,14 +178,15 @@ internal sealed class EditorWindow : GameWindow
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || _shader is null || _cube is null || WindowState == WindowState.Minimized)
+        if (_renderer is null || _shader is null || _cube is null || _grid is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
         }
 
         _renderer.BeginFrame();
-        _renderer.Draw(_cube, _shader, _cubeTransform.LocalMatrix, _camera);
+        _renderer.Draw(_grid, _shader, Matrix4x4.Identity, _orbitCamera.Camera);
+        _renderer.Draw(_cube, _shader, _cubeTransform.LocalMatrix, _orbitCamera.Camera);
 
         bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
 
@@ -163,26 +210,35 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnFramebufferResize(e);
         _renderer?.Resize(e.Width, e.Height);
-        _camera.SetViewportSize(e.Width, e.Height);
+        _orbitCamera.Camera.SetViewportSize(e.Width, e.Height);
     }
 
     protected override void OnUnload()
     {
+        Log.Info($"Cámara al cerrar: {DescribeCamera()}");
+
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
+        _grid?.Dispose();
         _cube?.Dispose();
         _shader?.Dispose();
         base.OnUnload();
     }
 
     /// <summary>
-    /// Comprueba la imagen dibujada: el centro debe tener exactamente el color de una cara del cubo
-    /// (cada cara es de un solo color) y la esquina, el color de fondo.
+    /// Comprueba la imagen dibujada, usando la cámara para saber en qué píxel debe verse cada cosa:
+    /// en el centro, exactamente el color de una cara del cubo (cada cara es de un solo color); en los ejes, una
+    /// línea de su color; y en una esquina y en una celda de la cuadrícula, el color de fondo.
     /// </summary>
     private void RunSmokeTest(Renderer renderer)
     {
         Vector2i size = FramebufferSize;
         Vector3 center = renderer.ReadPixel(size.X / 2, size.Y / 2);
-        Vector3 corner = renderer.ReadPixel(4, 4);
+
+        // Una esquina superior: la vista queda por encima del horizonte y ahí nunca hay cuadrícula.
+        Vector3 corner = renderer.ReadPixel(4, size.Y - 5);
+
+        Vector2 cellPixel = _orbitCamera.Camera.WorldToPixel(SmokeEmptyCellPoint, size.X, size.Y);
+        Vector3 cell = renderer.ReadPixel((int)cellPixel.X, (int)cellPixel.Y);
 
         int face = -1;
         for (int i = 0; i < Primitives.CubeFaceColors.Count; i++)
@@ -195,11 +251,46 @@ internal sealed class EditorWindow : GameWindow
         }
 
         bool cornerIsBackground = Renderer.IsBackgroundColor(corner);
-        SmokeTestPassed = face >= 0 && cornerIsBackground;
+        bool cellIsBackground = Renderer.IsBackgroundColor(cell);
+        bool axisX = IsLineNear(renderer, SmokeAxisXPoint, Primitives.GridAxisXColor);
+        bool axisZ = IsLineNear(renderer, SmokeAxisZPoint, Primitives.GridAxisZColor);
+        SmokeTestPassed = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ;
 
         string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
         Log.Info($"Prueba de humo: centro {Describe(center)} -> {centerResult}; " +
                  $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}.");
+        Log.Info($"Prueba de humo: eje X {(axisX ? "en rojo" : "NO encontrado")}; " +
+                 $"eje Z {(axisZ ? "en azul" : "NO encontrado")}; " +
+                 $"celda vacía {Describe(cell)} -> {(cellIsBackground ? "fondo" : "NO es el fondo")}.");
+    }
+
+    /// <summary>Busca una línea del color indicado alrededor del píxel donde la cámara dice que se ve el punto.</summary>
+    private bool IsLineNear(Renderer renderer, Vector3 point, Vector3 color)
+    {
+        Vector2 pixel = _orbitCamera.Camera.WorldToPixel(point, FramebufferSize.X, FramebufferSize.Y);
+
+        for (int y = -SmokeLineSearchRadius; y <= SmokeLineSearchRadius; y++)
+        {
+            for (int x = -SmokeLineSearchRadius; x <= SmokeLineSearchRadius; x++)
+            {
+                if (Renderer.ColorsMatch(renderer.ReadPixel((int)pixel.X + x, (int)pixel.Y + y), color))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Invariante: punto decimal siempre, para que no se confunda con las comas que separan las coordenadas.
+    private string DescribeCamera()
+    {
+        Vector3 target = _orbitCamera.Target;
+        return FormattableString.Invariant(
+            $"azimut {_orbitCamera.AzimuthDegrees:0.0}, elevación {_orbitCamera.ElevationDegrees:0.0}, ") +
+            FormattableString.Invariant(
+            $"distancia {_orbitCamera.Distance:0.00}, objetivo ({target.X:0.00}, {target.Y:0.00}, {target.Z:0.00}).");
     }
 
     private static string Describe(Vector3 color) =>

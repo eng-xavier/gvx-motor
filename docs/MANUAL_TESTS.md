@@ -65,6 +65,10 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 ## Fase 3B: el cubo 3D
 
+> Desde la Fase 4 el cubo está quieto, así que 3B.1 y 3B.3 solo se pueden hacer tal cual con la versión de la Fase 3B
+> (`git checkout 2705b46`, y después `git checkout main` para volver). Las pruebas de la Fase 4 cubren lo mismo con la
+> cámara. En 3B.4, el recuento de recursos en la versión actual es de 7.
+
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
@@ -81,3 +85,29 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 - Orden de vértices invertido: lo detecta el test de orientación; la prueba de humo no (ve el cubo por dentro).
 - Uniform con otro nombre en GLSL: mensaje claro y código 1, sin mostrar la ventana.
 - Cámara mirando hacia otro lado: prueba de humo fallida, código 4.
+
+## Fase 4: cuadrícula y cámara orbital
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 4.1 | Arrancar el editor | Un cubo quieto, con un color por cara, apoyado sobre una cuadrícula gris; una línea roja (eje X) y una azul (eje Z) se cruzan debajo de él | ⬜ Pendiente |
+| 4.2 | Arrastrar con el **botón derecho** | La vista gira alrededor del cubo, que sigue en el centro, y la escena acompaña a la mano. Al soltar, se detiene | ⬜ Pendiente |
+| 4.3 | Sin soltar, arrastrar mucho hacia abajo y después mucho hacia arriba | La cámara llega encima y debajo del cubo y se detiene ahí: nunca se da la vuelta | ⬜ Pendiente |
+| 4.4 | Arrastrar con el **botón central** (pulsando la rueda) | La escena se desplaza siguiendo al cursor, sin girar | ⬜ Pendiente |
+| 4.5 | Mantener **Mayús** y arrastrar con el botón derecho | Igual que 4.4: desplaza, no gira. **Es la única prueba de los controles que no se pudo automatizar** | ⬜ Pendiente |
+| 4.6 | Girar la **rueda** en ambos sentidos hasta el final | Se acerca y se aleja de forma suave y se detiene en los dos extremos; de cerca no se entra en el cubo | ⬜ Pendiente |
+| 4.7 | Moverse, orbitar y pulsar **F** | El cubo vuelve al centro y a la distancia inicial, y el ángulo de la vista no cambia | ⬜ Pendiente |
+| 4.8 | Estrechar, ensanchar y maximizar la ventana, y desplazar la escena | El cubo no se deforma y el desplazamiento sigue al cursor en cualquier tamaño | ⬜ Pendiente |
+| 4.9 | Orbitar hasta mirar el cubo desde abajo | Base amarilla, con los ejes rojo y azul como líneas continuas, no punteadas | ⬜ Pendiente |
+| 4.10 | Cerrar con **Esc** y mirar la consola | `Recursos de GPU: 7 creados, 7 liberados.` y "se cerró correctamente", sin `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
+| 4.11 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "eje X en rojo; eje Z en azul", "Prueba de humo superada" y código de salida 0 | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: centro `RGB(51, 153, 219)`, ejes en su sitio y fondo donde no hay nada; código 0.
+- Mensajes enviados solo a la ventana, sin mover el cursor real: órbita (azimut 355°, elevación 45°), límites de ±89°,
+  botón central, rueda (distancias 4,37; 1 y 60), tecla F y ventana casi cuadrada.
+- Errores provocados a propósito: límites quitados y signos invertidos (fallan tests), ejes cambiados (fallan tests y
+  prueba de humo), líneas como triángulos y cuadrícula sin dibujar (código 4), cuadrícula sin liberar (código 2).

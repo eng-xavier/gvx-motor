@@ -57,4 +57,45 @@ public class MeshDataTests
         Assert.Equal(Vector3.Zero, mesh.Vertices[0].Position);
         Assert.Equal(0u, mesh.Indices[0]);
     }
+
+    [Fact]
+    public void Constructor_UsesTrianglesByDefault()
+    {
+        var mesh = new MeshData(ThreeVertices, [0, 1, 2]);
+
+        Assert.Equal(MeshTopology.Triangles, mesh.Topology);
+        Assert.Equal(0, mesh.LineCount);
+    }
+
+    [Fact]
+    public void Constructor_AcceptsValidLines()
+    {
+        var mesh = new MeshData(ThreeVertices, [0, 1, 1, 2], MeshTopology.Lines);
+
+        Assert.Equal(MeshTopology.Lines, mesh.Topology);
+        Assert.Equal(2, mesh.LineCount);
+        Assert.Equal(0, mesh.TriangleCount);
+    }
+
+    [Theory]
+    [InlineData(new uint[0])]
+    [InlineData(new uint[] { 0 })]
+    [InlineData(new uint[] { 0, 1, 2 })]
+    public void Constructor_RejectsLinesWithIndexCountNotMultipleOfTwo(uint[] indices)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new MeshData(ThreeVertices, indices, MeshTopology.Lines));
+        Assert.Contains("múltiplo de 2", ex.Message);
+    }
+
+    [Fact]
+    public void Constructor_RejectsLineIndexOutOfRange()
+    {
+        Assert.Throws<ArgumentException>(() => new MeshData(ThreeVertices, [0, 3], MeshTopology.Lines));
+    }
+
+    [Fact]
+    public void Constructor_RejectsUnknownTopology()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MeshData(ThreeVertices, [0, 1, 2], (MeshTopology)99));
+    }
 }

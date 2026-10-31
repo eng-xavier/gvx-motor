@@ -7,7 +7,7 @@ namespace GVX.Rendering.OpenGL;
 /// Una malla subida a la GPU. Usa tres objetos de OpenGL:
 /// <list type="bullet">
 ///   <item><b>VBO</b> (Vertex Buffer Object): los bytes de los vértices.</item>
-///   <item><b>EBO</b> (Element Buffer Object): los índices que forman los triángulos.</item>
+///   <item><b>EBO</b> (Element Buffer Object): los índices que forman los triángulos o las líneas.</item>
 ///   <item><b>VAO</b> (Vertex Array Object): la "receta" para leer el VBO y qué EBO usar.</item>
 /// </list>
 /// </summary>
@@ -20,11 +20,14 @@ public sealed class GpuMesh : IDisposable
     private readonly int _vertexArray;
     private readonly int _vertexBuffer;
     private readonly int _elementBuffer;
+    private readonly PrimitiveType _primitiveType;
     private bool _disposed;
 
     public GpuMesh(MeshData mesh)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+
+        _primitiveType = ToPrimitiveType(mesh.Topology);
 
         // El VAO activo "graba" la configuración que se hace a continuación.
         _vertexArray = GL.GenVertexArray();
@@ -62,12 +65,20 @@ public sealed class GpuMesh : IDisposable
 
     public int IndexCount { get; }
 
+    /// <summary>Traduce el tipo de malla del motor al tipo de figura que entiende OpenGL.</summary>
+    public static PrimitiveType ToPrimitiveType(MeshTopology topology) => topology switch
+    {
+        MeshTopology.Triangles => PrimitiveType.Triangles,
+        MeshTopology.Lines => PrimitiveType.Lines,
+        _ => throw new ArgumentOutOfRangeException(nameof(topology), topology, "Tipo de malla desconocido."),
+    };
+
     /// <summary>Dibuja la malla con el programa de shaders que esté activo.</summary>
     public void Draw()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         GL.BindVertexArray(_vertexArray);
-        GL.DrawElements(PrimitiveType.Triangles, IndexCount, DrawElementsType.UnsignedInt, 0);
+        GL.DrawElements(_primitiveType, IndexCount, DrawElementsType.UnsignedInt, 0);
     }
 
     public void Dispose()

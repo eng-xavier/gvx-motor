@@ -43,6 +43,11 @@ public sealed class Renderer
         GL.Enable(EnableCap.CullFace);
         GL.CullFace(TriangleFace.Back);
         GL.FrontFace(FrontFaceDirection.Ccw);
+
+        // Las caras rellenas se retiran un poco en profundidad. Donde una línea y una cara coinciden (la base del
+        // cubo sobre la cuadrícula) gana siempre la línea; sin esto, se pelean y la línea se ve punteada.
+        GL.Enable(EnableCap.PolygonOffsetFill);
+        GL.PolygonOffset(1f, 1f);
     }
 
     public GLInfo Info { get; }

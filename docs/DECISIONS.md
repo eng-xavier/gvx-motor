@@ -157,6 +157,8 @@ fondo, con una tolerancia de 2/255 por el redondeo a bytes). Si falla, el editor
 **Limitación.** Si otra ventana tapara la de GVX Motor durante la prueba, los píxeles leídos podrían no ser
 fiables. Con la composición de escritorio de Windows esto no ha ocurrido en las pruebas.
 
+**Actualización (Fase 4).** Desde la Fase 4 la esquina que se comprueba es una superior, ver D-035.
+
 ## D-023 · Versión 0.&lt;fase&gt;.&lt;subfase&gt; (2026-10-24)
 
 La Fase 3A es la versión 0.3.0 y la 3B será la 0.3.1. Las fases sin subfases mantienen el formato 0.&lt;fase&gt;.0.
@@ -177,6 +179,7 @@ copia el contenido de la ventana de GVX Motor y nunca el resto de la pantalla.
 más del documento existente `docs/informes/GVX-Motor-Fase-3A.docx`, que pasa a titularse "Informe de desarrollo".
 La Fase 3B es la Parte II; la Parte I (Fase 3A) conserva su contenido. La exportación de verificación a PDF se hace
 en un proceso aparte con límite de tiempo, porque una vez Word se atascó al exportar (no se pudo reproducir).
+La Fase 4 es la Parte III.
 
 ## D-025 · Búfer de profundidad de 24 bits, comprobado al arrancar (2026-10-24)
 
@@ -198,7 +201,72 @@ central debe coincidir **exactamente** con el color de una cara del cubo, no sol
 **Limitación conocida.** Si el orden de los vértices se invierte, se ve el cubo por dentro y la prueba sigue pasando.
 Ese error lo cubre el test unitario de orientación (ver CONCEPTS.md, sección 12).
 
+**Actualización (Fase 4).** El cubo ya no gira, así que el paso de tiempo fijo desapareció: la imagen es reproducible
+porque la escena está quieta y la prueba ignora el ratón y el teclado (ver D-035).
+
 ## D-028 · Números con punto decimal en el registro (2026-10-24)
 
 Las coordenadas del registro se formatean con la cultura invariante (`FormattableString.Invariant`). Con la
 configuración regional del equipo, "2,4" usaría coma decimal y se confundiría con las comas que separan coordenadas.
+
+## D-029 · Cámara orbital con ángulos y distancia, sobre `Camera` (2026-10-31)
+
+`OrbitCamera` guarda un objetivo, una distancia y dos ángulos, y calcula con ellos la posición de una `Camera` que
+contiene. Así orbitar no puede cambiar la distancia ni acumular errores de redondeo, y el ángulo vertical se limita
+con una sola comparación. `Camera` sigue siendo una cámara general: `Renderer` no sabe cómo se mueve.
+
+**Límites.** Ángulo vertical de ±89° (a 90° la vista no está definida) y distancia de 1 a 60. Un test comprueba que
+con esos valores el cubo no atraviesa el plano cercano ni la cuadrícula el lejano.
+
+**Consecuencia.** El cubo deja de girar: en un editor los objetos están quietos y es la cámara la que se mueve.
+
+## D-030 · De píxeles a movimiento en el Engine (2026-10-31)
+
+`OrbitByPixels` y `PanByPixels` están en `OrbitCamera`, no en la ventana, aunque el arrastre venga del ratón. Reciben
+números, así que el Engine sigue sin depender de la ventana, y los tests pueden comprobar lo que de verdad importa: que
+la escena sigue a la mano y que un punto a la distancia del objetivo se mueve en pantalla justo lo que se movió el
+cursor. La ventana solo decide qué botón hace qué.
+
+## D-031 · El ratón se lee por eventos (2026-10-31)
+
+La ventana usa `OnMouseMove` y `OnMouseWheel` en lugar de leer `MouseState` en cada fotograma. Ambos son correctos en
+uso normal, pero `MouseState.Delta` lee la posición real del cursor del sistema, y comprobarlo obligaría a mover el
+cursor del usuario. Por eventos, una prueba puede enviar mensajes solo a la ventana del editor con `PostMessage`.
+
+**Cómo se prueba.** Cada arrastre se envía como una ráfaga. Si no, las posiciones enviadas se mezclan con las del cursor
+real, que Windows entrega mientras la ventana tiene el ratón capturado, y aparecen saltos que en uso real no existen.
+
+**Limitación.** Mayús + botón derecho no se puede probar así: GLFW consulta el estado físico de la tecla en cada ciclo
+y la suelta si no está pulsada de verdad. Queda como prueba manual (4.5).
+
+## D-032 · La tecla F encuadra el centro del cubo y conserva el ángulo (2026-10-31)
+
+Como en Unity, encuadrar cambia el objetivo y la distancia, pero no el ángulo de la vista: el usuario no pierde la
+orientación. El punto encuadrado es el centro del cubo, (0; 0,5; 0), que está justo encima del origen, y no el origen
+exacto: así se orbita alrededor del objeto y la distancia mínima de 1 impide entrar en el cubo con la rueda. La
+propuesta de la fase hablaba de "encuadrar el origen"; este matiz se decidió al implementarla.
+
+## D-033 · Mallas de líneas con `MeshTopology` (2026-10-31)
+
+`MeshData` acepta triángulos o líneas, valida que los índices vengan de 3 en 3 o de 2 en 2, y `GpuMesh` elige el tipo
+de dibujo. La cuadrícula usa el mismo shader que el cubo, porque cada vértice ya lleva su color. Las líneas miden un
+píxel: el perfil Core no garantiza otros grosores con `glLineWidth`. De lejos se ven dentadas porque aún no hay
+suavizado.
+
+## D-034 · `glPolygonOffset` para líneas sobre caras (2026-10-31)
+
+La base del cubo y la cuadrícula están en el mismo plano. Mirando desde abajo, sus profundidades casi coinciden y el
+redondeo decide píxel a píxel cuál gana, de modo que los ejes se veían punteados. `Renderer` activa
+`GL_POLYGON_OFFSET_FILL` con `glPolygonOffset(1, 1)`, que retira un poco las caras rellenas y no afecta a las líneas.
+Desde abajo, la cuadrícula está de verdad delante de la base, así que es la imagen correcta.
+
+## D-035 · La prueba de humo usa la cámara para saber dónde mirar (2026-10-31)
+
+Además del centro, `--smoke-test` calcula con `Camera.WorldToPixel` dónde debe verse cada punto: busca una línea roja
+en (2,5; 0; 0), una azul en (0; 0; 2,5) y el fondo en la celda vacía (2,5; 0; −0,5). Así comprueba a la vez la
+cuadrícula y las matrices, porque el cálculo en C# debe coincidir con lo que dibuja la GPU.
+
+- **Búsqueda en un cuadrado de 5×5 píxeles:** la línea mide un píxel y el redondeo de la GPU puede desplazarla.
+- **Esquina superior en lugar de inferior:** desde esta vista el borde superior queda por encima del horizonte y nunca
+  tiene cuadrícula. La inferior ya no es fiable.
+- **Sin ratón ni teclado durante la prueba:** así el usuario no puede alterar el resultado sin querer.

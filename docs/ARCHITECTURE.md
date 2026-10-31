@@ -41,26 +41,28 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 3B)
+## Contenido actual (Fase 4)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
 | `GVX.Engine` | `EngineInfo` | Nombre y versión oficiales. |
 | `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR). |
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
-| `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (triángulos completos, índices dentro de rango). |
-| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba y cubo con un color por cara. |
+| `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
+| `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (figuras completas, índices dentro de rango). |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara y cuadrícula con los ejes destacados. |
 | `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
-| `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1) y proporción de la ventana. |
-| `GVX.Rendering` | `Renderer` | Estado de dibujo (profundidad, `glClipControl`, descarte de caras), limpieza, dibujo con matrices y lectura de píxeles. |
+| `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1), proporción de la ventana y conversión de un punto del mundo a su píxel. |
+| `GVX.Engine` | `Scene/OrbitCamera` | Maneja una `Camera` con un objetivo, una distancia y dos ángulos: órbita, desplazamiento, zoom y encuadre, con sus límites. Recibe números, no eventos de ratón. |
+| `GVX.Rendering` | `Renderer` | Estado de dibujo (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), limpieza, dibujo con matrices y lectura de píxeles. |
 | `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
 | `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace, errores del driver legibles, uniforms validados y envío de matrices. |
-| `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo. |
+| `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo como triángulos o líneas. |
 | `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados. |
 | `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU, versión del contexto OpenGL y bits de profundidad de la ventana. |
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
-| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, teclado, redimensionado, bucle de fotogramas y prueba de humo. |
+| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (traducidos a `OrbitCamera`), redimensionado, bucle de fotogramas y prueba de humo. |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
@@ -79,8 +81,9 @@ y todo el dibujo pasa por `Renderer`.
    a mostrar la ventana.
 5. Crear el `Renderer` (profundidad, `glClipControl`, descarte de caras) y compilar los shaders. Si un shader no
    compila o le falta un uniform, salir con código 1 mostrando el motivo.
-6. Subir el cubo a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle: en cada
-   actualización gira el cubo según el tiempo (paso fijo en `--smoke-test`) y en cada fotograma lo dibuja.
+6. Subir el cubo y la cuadrícula a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el
+   bucle: los eventos de ratón y teclado mueven la cámara (se ignoran en `--smoke-test`) y en cada fotograma se dibuja
+   primero la cuadrícula y después el cubo.
 7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
    código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;
    0 si todo fue correcto.
