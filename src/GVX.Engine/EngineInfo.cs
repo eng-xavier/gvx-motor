@@ -10,7 +10,7 @@ public static class EngineInfo
     public const string Name = "GVX Motor";
 
     /// <summary>
-    /// Versión actual del motor: 0.&lt;fase&gt;.&lt;subfase&gt; (la Fase 3B es 0.3.1, la 4 es 0.4.0 y la 5A es 0.5.0).
+    /// Versión actual del motor: 0.&lt;fase&gt;.&lt;subfase&gt; (la Fase 4 es 0.4.0, la 5A es 0.5.0 y la 5B es 0.5.1).
     /// </summary>
-    public const string Version = "0.5.0";
+    public const string Version = "0.5.1";
 }

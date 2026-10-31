@@ -7,10 +7,10 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.5.0, Fase 5A completada:** la ventana muestra un cubo 3D sobre una cuadrícula, con una cámara orbital,
-y encima, la primera interfaz del editor (Dear ImGui): barra de menús, panel de estadísticas y ventana "Acerca de".
-La escena dentro de un panel y los paneles acoplables llegan en la Fase 5B. Consulta el plan completo en
-[docs/ROADMAP.md](docs/ROADMAP.md).
+**Versión 0.5.1, Fase 5B completada. Primera demostración:** un editor con barra de menús y paneles acoplables (Dear
+ImGui). El panel **Escena** muestra un cubo 3D sobre una cuadrícula, con una cámara orbital, y el panel **Estadísticas**
+informa en directo. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Todavía no hay objetos editables: llegan en
+la Fase 6. Consulta el plan completo en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -55,8 +55,13 @@ versión de OpenGL, GPU y cualquier error que informe el driver.
 | Acercar o alejar | **Rueda** |
 | Encuadrar de nuevo el cubo | Tecla **F** (conserva el ángulo de la vista) |
 
-Si el cursor está sobre un menú o un panel, el ratón es para la interfaz y la cámara no se mueve. Un arrastre que
-empieza en la escena sigue moviendo la cámara aunque pase por encima de un panel.
+La cámara solo reacciona a lo que empieza sobre el panel **Escena**. Un arrastre que empieza ahí sigue moviendo la cámara
+aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
+
+### Paneles
+
+Arrastra una pestaña para sacar un panel, y suéltalo en una diana para acoplarlo. El divisor entre paneles cambia su
+tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 
 ### Menús
 
@@ -73,16 +78,17 @@ dotnet run --project src/GVX.Editor -- --smoke-test
 dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 ```
 
-`--smoke-test` dibuja 30 fotogramas y comprueba la imagen: el píxel central debe ser una cara del cubo, los ejes
-deben verse donde la cámara dice, el tramo de eje que queda debajo del cubo no debe verse, una esquina y una celda vacía
-deben tener el color de fondo, y deben estar la barra de menús con sus letras y el panel de estadísticas.
-`--exit-after-frames N` dibuja N fotogramas y se cierra sola. El código de salida indica el resultado:
+`--smoke-test` dibuja 30 fotogramas y comprueba la imagen en dos pasos. En la escena: el píxel central debe ser una cara
+del cubo, los ejes deben verse donde la cámara dice, el tramo de eje que queda debajo del cubo no debe verse, y una esquina y
+una celda vacía deben tener el color de fondo. En la ventana: la barra de menús con sus letras, los paneles acoplados
+y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. `--exit-after-frames N` dibuja N fotogramas y
+se cierra sola. El código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|
 | 0 | Todo correcto |
 | 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5, un shader no compiló o no se pudo iniciar la interfaz |
-| 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug) o recursos de GPU sin liberar |
+| 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug), recursos de GPU sin liberar o un framebuffer que dejó de ser válido |
 | 3 | Argumentos de la línea de comandos no válidos |
 | 4 | La prueba de humo no encontró la imagen esperada |
 
@@ -103,6 +109,7 @@ GVXMotor/
 ## Documentación
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): módulos, dependencias y reglas de diseño.
+- [docs/DEMO.md](docs/DEMO.md): guía de la primera demostración, paso a paso.
 - [docs/CONCEPTS.md](docs/CONCEPTS.md): conceptos de gráficos explicados (shaders, VBO/VAO, interpolación…).
 - [docs/informes/GVX-Motor-Fase-3A.docx](docs/informes/GVX-Motor-Fase-3A.docx): informe de desarrollo en Word
   (un único documento; cada fase se añade como una parte nueva, desde la 3A).

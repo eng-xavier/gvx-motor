@@ -3,6 +3,12 @@
 Comprobaciones que no se pueden automatizar del todo: ventanas, imagen, interacción con el ratón.
 Cada fase añade su lista. Una prueba solo se marca como superada cuando alguien la ha visto funcionar.
 
+| Estado | Significado |
+|---|---|
+| ✅ Superada | La ha visto funcionar una persona |
+| 🖱️ Con ratón real | La hizo un script con el ratón y el teclado reales, revisando el registro y capturas de la ventana (ver D-048). Sobre el código actual, salvo lo que se indique. No sustituye a mirarla: la fluidez y la comodidad no se pueden medir así |
+| ⬜ Pendiente | Nadie la ha hecho todavía |
+
 ## Fase 1: entorno de desarrollo
 
 | # | Prueba | Resultado esperado | Estado |
@@ -27,13 +33,13 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 2.1 | Arrancar el editor | Se abre una ventana de 1280×720 titulada **GVX Motor**, con fondo gris azulado oscuro | ⬜ Pendiente |
-| 2.2 | Mirar la consola al arrancar | Líneas `[INFO]` con la versión de OpenGL (4.5), la GPU y GLSL, sin ningún `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
-| 2.3 | Redimensionar la ventana arrastrando un borde y maximizarla | El fondo llena siempre toda la ventana, sin franjas negras ni parpadeos | ⬜ Pendiente |
-| 2.4 | Minimizar unos segundos y restaurar | La ventana vuelve igual; en el Administrador de tareas, GVX.Editor no consume una CPU alta mientras está minimizada | ⬜ Pendiente |
-| 2.5 | Pulsar **Esc** | La ventana se cierra y la consola muestra "se cerró correctamente" | ⬜ Pendiente |
-| 2.6 | Arrancar de nuevo y cerrar con el botón **X** | Igual que con Esc | ⬜ Pendiente |
-| 2.7 | Tras cerrar, buscar GVX.Editor en el Administrador de tareas | No queda ningún proceso | ⬜ Pendiente |
+| 2.1 | Arrancar el editor | Se abre una ventana de 1280×720 titulada **GVX Motor**, con fondo gris azulado oscuro | 🖱️ Con ratón real |
+| 2.2 | Mirar la consola al arrancar | Líneas `[INFO]` con la versión de OpenGL (4.5), la GPU y GLSL, sin ningún `[ERROR]` ni `[AVISO]` | 🖱️ Con ratón real |
+| 2.3 | Redimensionar la ventana arrastrando un borde y maximizarla | El fondo llena siempre toda la ventana, sin franjas negras ni parpadeos | 🖱️ Con ratón real |
+| 2.4 | Minimizar unos segundos y restaurar | La ventana vuelve igual; en el Administrador de tareas, GVX.Editor no consume una CPU alta mientras está minimizada | 🖱️ Con ratón real |
+| 2.5 | Pulsar **Esc** | La ventana se cierra y la consola muestra "se cerró correctamente" | 🖱️ Con ratón real |
+| 2.6 | Arrancar de nuevo y cerrar con el botón **X** | Igual que con Esc | 🖱️ Con ratón real |
+| 2.7 | Tras cerrar, buscar GVX.Editor en el Administrador de tareas | No queda ningún proceso | 🖱️ Con ratón real |
 
 ### Comprobaciones automáticas ya verificadas
 
@@ -67,17 +73,17 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 > Desde la Fase 4 el cubo está quieto, así que 3B.1 y 3B.3 solo se pueden hacer tal cual con la versión de la Fase 3B
 > (`git checkout 2705b46`, y después `git checkout main` para volver). Las pruebas de la Fase 4 cubren lo mismo con la
-> cámara. En 3B.4, el recuento de recursos en la versión actual es de 7.
+> cámara. En 3B.4, el recuento de recursos en la versión actual es de 15.
 
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
 | 3B.1 | Arrancar el editor y observar unos segundos | Un cubo en el centro gira despacio y de forma fluida; cada cara tiene un color propio (rojo, naranja, verde, amarillo, azul, morado) | ⬜ Pendiente |
-| 3B.2 | Estrechar y ensanchar la ventana, y maximizarla | El cubo **no** se deforma: sigue pareciendo un cubo en cualquier proporción (a diferencia del triángulo de la 3A) | ⬜ Pendiente |
+| 3B.2 | Estrechar y ensanchar la ventana, y maximizarla | El cubo **no** se deforma: sigue pareciendo un cubo en cualquier proporción (a diferencia del triángulo de la 3A) | 🖱️ Con ratón real |
 | 3B.3 | Mirar el cubo mientras gira | Nunca se ve una cara "a través" de otra: las caras delanteras siempre tapan a las traseras | ⬜ Pendiente |
-| 3B.4 | Mirar la consola al arrancar y al cerrar con Esc | `Búfer de profundidad: 24 bits`, `Recursos de GPU: 4 creados, 4 liberados.` y ningún `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
-| 3B.5 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "cara +Z azul del cubo", "Prueba de humo superada" y código de salida 0 | ⬜ Pendiente |
+| 3B.4 | Mirar la consola al arrancar y al cerrar con Esc | `Búfer de profundidad: 24 bits`, `Recursos de GPU: 4 creados, 4 liberados.` y ningún `[ERROR]` ni `[AVISO]` | 🖱️ Con ratón real |
+| 3B.5 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "cara +Z azul del cubo", "Prueba de humo superada" y código de salida 0 | 🖱️ Con ratón real |
 
 ### Comprobaciones automáticas ya verificadas
 
@@ -88,24 +94,24 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 ## Fase 4: cuadrícula y cámara orbital
 
-> Desde la Fase 5A, el recuento de recursos de la prueba 4.10 es de 12, y el mensaje de 4.11 incluye además "eje bajo el
-> cubo oculto".
+> Desde la Fase 5B, el recuento de recursos de la prueba 4.10 es de 15, y el mensaje de 4.11 está dividido en "escena",
+> "interfaz", "paneles" y "panel Escena".
 
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 4.1 | Arrancar el editor | Un cubo quieto, con un color por cara, apoyado sobre una cuadrícula gris; una línea roja (eje X) y una azul (eje Z) se cruzan debajo de él | ⬜ Pendiente |
-| 4.2 | Arrastrar con el **botón derecho** | La vista gira alrededor del cubo, que sigue en el centro, y la escena acompaña a la mano. Al soltar, se detiene | ⬜ Pendiente |
-| 4.3 | Sin soltar, arrastrar mucho hacia abajo y después mucho hacia arriba | La cámara llega encima y debajo del cubo y se detiene ahí: nunca se da la vuelta | ⬜ Pendiente |
-| 4.4 | Arrastrar con el **botón central** (pulsando la rueda) | La escena se desplaza siguiendo al cursor, sin girar | ⬜ Pendiente |
-| 4.5 | Mantener **Mayús** y arrastrar con el botón derecho | Igual que 4.4: desplaza, no gira. **Es la única prueba de los controles que no se pudo automatizar** | ⬜ Pendiente |
-| 4.6 | Girar la **rueda** en ambos sentidos hasta el final | Se acerca y se aleja de forma suave y se detiene en los dos extremos; de cerca no se entra en el cubo | ⬜ Pendiente |
-| 4.7 | Moverse, orbitar y pulsar **F** | El cubo vuelve al centro y a la distancia inicial, y el ángulo de la vista no cambia | ⬜ Pendiente |
-| 4.8 | Estrechar, ensanchar y maximizar la ventana, y desplazar la escena | El cubo no se deforma y el desplazamiento sigue al cursor en cualquier tamaño | ⬜ Pendiente |
-| 4.9 | Orbitar hasta mirar el cubo desde abajo | Base amarilla, con los ejes rojo y azul como líneas continuas, no punteadas | ⬜ Pendiente |
-| 4.10 | Cerrar con **Esc** y mirar la consola | `Recursos de GPU: 7 creados, 7 liberados.` y "se cerró correctamente", sin `[ERROR]` ni `[AVISO]` | ⬜ Pendiente |
-| 4.11 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "eje X en rojo; eje Z en azul", "Prueba de humo superada" y código de salida 0 | ⬜ Pendiente |
+| 4.1 | Arrancar el editor | Un cubo quieto, con un color por cara, apoyado sobre una cuadrícula gris; una línea roja (eje X) y una azul (eje Z) se cruzan debajo de él | 🖱️ Con ratón real |
+| 4.2 | Arrastrar con el **botón derecho** | La vista gira alrededor del cubo, que sigue en el centro, y la escena acompaña a la mano. Al soltar, se detiene | 🖱️ Con ratón real |
+| 4.3 | Sin soltar, arrastrar mucho hacia abajo y después mucho hacia arriba | La cámara llega encima y debajo del cubo y se detiene ahí: nunca se da la vuelta | 🖱️ Con ratón real |
+| 4.4 | Arrastrar con el **botón central** (pulsando la rueda) | La escena se desplaza siguiendo al cursor, sin girar | 🖱️ Con ratón real |
+| 4.5 | Mantener **Mayús** y arrastrar con el botón derecho | Igual que 4.4: desplaza, no gira. **Es la única prueba de los controles que no se pudo automatizar** | 🖱️ Con ratón real |
+| 4.6 | Girar la **rueda** en ambos sentidos hasta el final | Se acerca y se aleja de forma suave y se detiene en los dos extremos; de cerca no se entra en el cubo | 🖱️ Con ratón real |
+| 4.7 | Moverse, orbitar y pulsar **F** | El cubo vuelve al centro y a la distancia inicial, y el ángulo de la vista no cambia | 🖱️ Con ratón real |
+| 4.8 | Estrechar, ensanchar y maximizar la ventana, y desplazar la escena | El cubo no se deforma y el desplazamiento sigue al cursor en cualquier tamaño | 🖱️ Con ratón real |
+| 4.9 | Orbitar hasta mirar el cubo desde abajo | Base amarilla, con los ejes rojo y azul como líneas continuas, no punteadas | 🖱️ Con ratón real |
+| 4.10 | Cerrar con **Esc** y mirar la consola | `Recursos de GPU: 7 creados, 7 liberados.` y "se cerró correctamente", sin `[ERROR]` ni `[AVISO]` | 🖱️ Con ratón real |
+| 4.11 | Ejecutar `dotnet run --project src/GVX.Editor -- --smoke-test` | "eje X en rojo; eje Z en azul", "Prueba de humo superada" y código de salida 0 | 🖱️ Con ratón real |
 
 ### Comprobaciones automáticas ya verificadas
 
@@ -121,18 +127,18 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 5A.1 | Arrancar el editor | Arriba, una barra con **Archivo**, **Ver** y **Ayuda**; a la izquierda, el panel **Estadísticas** con los acentos bien escritos; detrás, la escena de siempre | ⬜ Pendiente |
-| 5A.2 | Pasar el ratón por los menús y hacer clic en cada uno | Se resaltan al pasar y se abren al hacer clic | ⬜ Pendiente |
-| 5A.3 | **Ver → Estadísticas** dos veces | El panel se oculta y vuelve a aparecer | ⬜ Pendiente |
-| 5A.4 | Cerrar el panel con su **X** y recuperarlo desde **Ver** | Se cierra, y la marca de **Ver → Estadísticas** desaparece | ⬜ Pendiente |
-| 5A.5 | **Ayuda → Acerca de** | Una ventana centrada con la versión 0.5.0, OpenGL, la GPU y Dear ImGui; se cierra con su X | ⬜ Pendiente |
-| 5A.6 | Arrastrar el panel por su título con el botón izquierdo | El panel se mueve y la cámara no | ⬜ Pendiente |
-| 5A.7 | Con el cursor sobre el panel, girar la rueda | La distancia del panel no cambia: no hay zoom | ⬜ Pendiente |
-| 5A.8 | Empezar a arrastrar con el botón derecho o el central **sobre el panel** | La cámara no se mueve, ni siquiera al salir del panel sin soltar | ⬜ Pendiente |
-| 5A.9 | Empezar a arrastrar con el botón derecho **en la escena** y cruzar el panel sin soltar | La cámara sigue girando todo el tiempo | ⬜ Pendiente |
-| 5A.10 | Orbitar, desplazar y hacer zoom mirando el panel | Azimut, elevación, distancia y objetivo cambian en directo; los FPS rondan la frecuencia del monitor | ⬜ Pendiente |
-| 5A.11 | Maximizar y restaurar la ventana, y usar los menús | La barra ocupa todo el ancho, nada se recorta y los clics aciertan | ⬜ Pendiente |
-| 5A.12 | Salir con **Archivo → Salir** y mirar la consola y la carpeta del repositorio | "Menú Archivo > Salir", `Recursos de GPU: 12 creados, 12 liberados.`, código 0, sin `[ERROR]` ni `[AVISO]` y sin ningún `imgui.ini` nuevo | ⬜ Pendiente |
+| 5A.1 | Arrancar el editor | Arriba, una barra con **Archivo**, **Ver** y **Ayuda**; a la izquierda, el panel **Estadísticas** con los acentos bien escritos; detrás, la escena de siempre | 🖱️ Con ratón real |
+| 5A.2 | Pasar el ratón por los menús y hacer clic en cada uno | Se resaltan al pasar y se abren al hacer clic | 🖱️ Con ratón real |
+| 5A.3 | **Ver → Estadísticas** dos veces | El panel se oculta y vuelve a aparecer | 🖱️ Con ratón real |
+| 5A.4 | Cerrar el panel con su **X** y recuperarlo desde **Ver** | Se cierra, y la marca de **Ver → Estadísticas** desaparece | 🖱️ Con ratón real |
+| 5A.5 | **Ayuda → Acerca de** | Una ventana centrada con la versión 0.5.0, OpenGL, la GPU y Dear ImGui; se cierra con su X | 🖱️ Con ratón real |
+| 5A.6 | Arrastrar el panel por su título con el botón izquierdo | El panel se mueve y la cámara no | 🖱️ Con ratón real |
+| 5A.7 | Con el cursor sobre el panel, girar la rueda | La distancia del panel no cambia: no hay zoom | 🖱️ Con ratón real |
+| 5A.8 | Empezar a arrastrar con el botón derecho o el central **sobre el panel** | La cámara no se mueve, ni siquiera al salir del panel sin soltar | 🖱️ Con ratón real |
+| 5A.9 | Empezar a arrastrar con el botón derecho **en la escena** y cruzar el panel sin soltar | La cámara sigue girando todo el tiempo | 🖱️ Con ratón real |
+| 5A.10 | Orbitar, desplazar y hacer zoom mirando el panel | Azimut, elevación, distancia y objetivo cambian en directo; los FPS rondan la frecuencia del monitor | 🖱️ Con ratón real |
+| 5A.11 | Maximizar y restaurar la ventana, y usar los menús | La barra ocupa todo el ancho, nada se recorta y los clics aciertan | 🖱️ Con ratón real |
+| 5A.12 | Salir con **Archivo → Salir** y mirar la consola y la carpeta del repositorio | "Menú Archivo > Salir", `Recursos de GPU: 12 creados, 12 liberados.`, código 0, sin `[ERROR]` ni `[AVISO]` y sin ningún `imgui.ini` nuevo | 🖱️ Con ratón real |
 
 ### Comprobaciones automáticas ya verificadas
 
@@ -141,3 +147,30 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
   D-042): Salir, ocultar el panel, cerrarlo con su X, Acerca de, moverlo, rueda y arrastres sobre el panel, y arrastre que
   lo cruza.
 - 13 errores provocados a propósito, todos detectados (la lista está en [ROADMAP.md](ROADMAP.md)).
+
+> Desde la Fase 5B, los paneles están acoplados: en 5A.6, arrastrar la pestaña saca el panel a una ventana flotante, y en 5A.12
+> el recuento es de 15. En 5A.7 a 5A.9, las estadísticas están a la derecha de la escena.
+
+## Fase 5B: la escena en un panel
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. La guía [DEMO.md](DEMO.md) recorre casi todas.
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 5B.1 | Arrancar el editor | Pestaña **Escena** a la izquierda y **Estadísticas** a la derecha, ocupando toda la ventana bajo el menú | 🖱️ Con ratón real |
+| 5B.2 | Arrastrar el divisor entre los paneles | La escena cambia de tamaño sin deformar el cubo; "Imagen" cambia en el panel | 🖱️ Con ratón real |
+| 5B.3 | Arrastrar el divisor rápido, de un lado a otro | Sin parpadeos raros, y sin `[ERROR]` en la consola. **Hace falta mirarlo:** el script solo comprueba el registro | 🖱️ Con ratón real |
+| 5B.4 | Sacar **Estadísticas** arrastrando su pestaña | Queda flotando y la escena ocupa todo el ancho | 🖱️ Con ratón real |
+| 5B.5 | Con el panel flotando sobre la escena, girar la rueda y arrastrar con el derecho sobre él | La cámara no se mueve | 🖱️ Con ratón real |
+| 5B.6 | Soltar el panel en la diana central | Se convierte en pestaña; con ella delante, "Imagen: 0 x 0" y la rueda no hace nada | 🖱️ Con ratón real |
+| 5B.7 | Soltar el panel en la diana derecha | Vuelve a su sitio y la escena recupera su tamaño | 🖱️ Con ratón real |
+| 5B.8 | Sacar la pestaña **Escena** y usar la cámara en ella | Orbita y hace zoom; arrastrar con el izquierdo sobre la imagen no mueve la ventana | 🖱️ Con ratón real |
+| 5B.9 | Maximizar, restaurar y hacer la ventana muy pequeña | Sin fallos y el cubo no se deforma; la escena se recupera al agrandar | 🖱️ Con ratón real |
+| 5B.10 | Hacer la demostración completa de [DEMO.md](DEMO.md) | Todo responde con fluidez y la velocidad de la cámara resulta cómoda | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: escena de 958×682, interfaz, paneles acoplados y panel igual que la escena; código 0.
+- Recursos de GPU: 15 creados y 15 liberados.
+- 45 s de actividad y 30 s en reposo en Release: memoria 125 → 153 → 129 MB, identificadores estables.
+- 17 errores provocados a propósito, todos detectados (la lista está en [ROADMAP.md](ROADMAP.md)).

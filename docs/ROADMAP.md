@@ -18,7 +18,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 3B | Primer cubo: `Transform`, `Camera`, matrices modelo-vista-proyección, `glClipControl` (profundidad 0..1), búfer de profundidad, descarte de caras traseras, cubo girando | ✅ Completada |
 | 4 | Cuadrícula en el plano XZ y cámara orbital (órbita, paneo, zoom) | ✅ Completada |
 | 5A | Primera interfaz con ImGui sobre la escena: dependencia `ImGui.NET`, `UiRenderer`, menús, panel de estadísticas y ratón compartido con la cámara | ✅ Completada |
-| 5B | Escena dentro de un panel y paneles acoplables. **Primera demostración** | ⏳ Pendiente |
+| 5B | Escena dentro de un panel y paneles acoplables. **Primera demostración** ([DEMO.md](DEMO.md)) | ✅ Completada |
 | 6 | Jerarquía, inspector, selección y creación de primitivas | ⏳ Pendiente |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
 | 8 | Guardar y cargar escenas | ⏳ Pendiente |
@@ -151,3 +151,42 @@ Cada fase empieza solo después de aprobarla explícitamente.
   real en el equipo durante la prueba. No está demostrado que todos los anteriores tengan esa misma causa.
 - Limitación conocida: la interfaz aún no recibe el teclado, porque ningún elemento lo necesita (ver D-039).
 - Pendiente de revisión manual: pruebas 5A.1 a 5A.12 de [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 5B: resultado verificado (2026-10-31)
+
+- Sin dependencias nuevas. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 200 de 200 pruebas correctas (24 nuevas y 3 retiradas, de un método que dejó
+  de hacer falta): reglas del ratón (`OrbitCameraInput`), traducción de coordenadas (`SceneViewport`) y `Framebuffer`.
+- `--smoke-test` en Debug y Release: escena de 958×682 leída de su framebuffer (cara +Z azul, ejes en su sitio, eje oculto
+  bajo el cubo), interfaz correcta, paneles acoplados, y los píxeles de la escena se ven iguales en el panel. Código 0.
+- Recursos de GPU: 15 creados y 15 liberados. No aparece ningún `imgui.ini`.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario (ver D-048). Se resuelven así dos
+  limitaciones anteriores:
+  - **Mayús + botón derecho**, sin comprobar desde la Fase 4, funciona: da el mismo desplazamiento que el botón central;
+  - **la interfaz con el ratón real**, antes probada solo en una compilación temporal (D-042), funciona en la compilación normal.
+- Comprobado con entrada real: órbita y sus límites, desplazamiento, rueda y sus límites, F, Esc, la X de la ventana, los tres
+  menús, ocultar y recuperar el panel, cerrar con su X, ratón compartido, arrastrar el divisor, 40 cambios de tamaño
+  seguidos, sacar paneles, pestañas, volver a acoplar y escena flotante.
+- Pasada final sobre el código definitivo: 39 sesiones en Debug y 24 en Release, sin ningún problema ni reintento.
+- Tamaños de ventana: 640×400, 180×70 (sin fallos, y la escena se recupera), maximizada (escena de 1598×979, sin deformar) y
+  minimizada (como mucho, un 0,1 % de la CPU del equipo).
+- Resistencia en Release: 45 s de actividad continua y 30 s en reposo. Memoria privada 125 → 153 → 129 MB e identificadores
+  estables (497 → 499). No hay indicios de fugas, aunque una prueba tan corta no las descarta del todo.
+- Errores provocados temporalmente y retirados después; los 17 se detectan:
+  - framebuffer incompleto → "no está completo (estado del driver: FramebufferIncompleteAttachment)", código 1;
+  - framebuffer sin liberar → "Quedaron 3 recurso(s) de GPU sin liberar", código 2;
+  - imagen invertida, framebuffer sin profundidad, escena dibujada en la ventana, panel sin la imagen, framebuffer o
+    cámara que no siguen al panel, títulos sin UTF-8, función nativa inexistente y `SceneViewport` sin invertir → prueba de
+    humo fallida, código 4 (imagen invertida y `SceneViewport` también fallan tests);
+  - arrastre que no termina al soltar y Mayús ignorada → fallan tests (Mayús también, con el ratón real);
+  - pulsar fuera del panel, rueda que ignora el panel y desplazar con la altura de la ventana → lo detecta la prueba con
+    el ratón real;
+  - acople desactivado → el proceso termina con un acceso inválido dentro de `cimgui` (código `0xC0000005`). Se detecta, pero
+    de forma brusca. Solo puede ocurrir quitando esa línea del código, así que no se añadió ninguna protección.
+- Defecto corregido gracias a esos errores: sin disposición inicial, el panel Escena arrancaba diminuto, porque la imagen se
+  adapta al panel. Ahora tiene un tamaño inicial de 640×360.
+- Errores míos en los scripts de prueba, no en el motor: un valor esperado mal copiado y tres veces mala puntería al arrastrar
+  (la diana de acople y el título de un panel flotante). Las capturas lo aclararon en todos los casos.
+- Limitaciones conocidas: la disposición de los paneles no se guarda; el búfer de profundidad de la ventana ya no se
+  usa, pero se conserva por ahora (ver D-044).
+- Pendiente de ver por una persona: la fluidez y la comodidad de la cámara, marcadas en [MANUAL_TESTS.md](MANUAL_TESTS.md).

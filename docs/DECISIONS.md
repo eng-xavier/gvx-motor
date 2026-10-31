@@ -180,7 +180,7 @@ copia el contenido de la ventana de GVX Motor y nunca el resto de la pantalla.
 más del documento existente `docs/informes/GVX-Motor-Fase-3A.docx`, que pasa a titularse "Informe de desarrollo".
 La Fase 3B es la Parte II; la Parte I (Fase 3A) conserva su contenido. La exportación de verificación a PDF se hace
 en un proceso aparte con límite de tiempo, porque una vez Word se atascó al exportar (no se pudo reproducir).
-La Fase 4 es la Parte III y la 5A, la Parte IV.
+La Fase 4 es la Parte III, la 5A, la Parte IV y la 5B, la Parte V.
 
 ## D-025 · Búfer de profundidad de 24 bits, comprobado al arrancar (2026-10-24)
 
@@ -319,13 +319,16 @@ olvido en una pasada no puede estropear la otra. `BeginFrame` también apaga el 
 ImGui recuerda dónde empezó cada pulsación: un arrastre que empieza en la escena sigue siendo de la cámara aunque
 cruce un panel, y uno que empieza en un panel nunca mueve la cámara.
 
+**Actualización (Fase 5B).** Sustituida por D-045: ahora los paneles ocupan toda la ventana y `WantCaptureMouse` sería
+siempre verdadero.
+
 ## D-041 · La prueba de humo comprueba la interfaz y la profundidad (2026-10-31)
 
 - **Barra de menús:** su color exacto en el extremo derecho, donde no hay menús.
 - **Letras:** en el primer menú debe haber píxeles del color del texto, pero menos del 15 %. Con transparencia ocupan
   un 8 %; sin ella se ven los rectángulos enteros de cada letra, un 21 %.
 - **Panel:** el color de su fondo mezclado con el de la escena, en su margen izquierdo, donde no hay texto.
-- **Esquina:** ahora a la derecha y por debajo de la barra de menús.
+- **Esquina:** ahora a la derecha y por debajo de la barra de menús. Desde la 5B, una esquina superior del framebuffer.
 - **Profundidad:** la cuadrícula se dibuja después del cubo, y un tramo del eje X que queda debajo del cubo no debe verse.
   Antes, sin prueba de profundidad, la imagen salía igual: el cubo convexo, dibujado al final, lo tapaba todo. Se
   descubrió provocando ese error.
@@ -347,3 +350,67 @@ manuales 5A.2 a 5A.9. Que la salida sí funciona se vio de forma indirecta: con 
 
 La 5A pone la interfaz sobre la escena (versión 0.5.0). La 5B llevará la escena a un panel con paneles acoplables
 (versión 0.5.1), lo que exige dibujar en una textura. Se aprueban por separado.
+
+## D-044 · La escena se dibuja en un framebuffer (2026-10-31)
+
+Para mostrar la escena dentro de un panel hay que dibujarla en una textura. `Framebuffer` tiene una textura RGBA8 y un búfer
+de profundidad de 24 bits, y comprueba con `glCheckFramebufferStatus` que el driver los acepta: al arrancar sale con código 1,
+y si dejara de ser válido durante el uso, con código 2.
+
+- **Cambiar de tamaño conserva los objetos:** los recursos de GPU no cambian al mover el divisor, y el identificador de la
+  textura que ya tiene ImGui sigue siendo válido.
+- **Filtro sin suavizado:** cada píxel de la imagen ocupa un píxel del panel; así, además, la prueba de humo puede exigir el
+  color exacto.
+- **Si el panel no se ve, no se dibuja:** por ejemplo, cuando Estadísticas es la pestaña activa.
+- **Se invierte la V al mostrarla:** OpenGL empieza las texturas por abajo e ImGui dibuja desde arriba.
+
+**Consecuencia pendiente.** El búfer de profundidad de la ventana (D-025) ya no se usa, pero se sigue pidiendo y comprobando.
+No estorba, y quitarlo no aporta nada ahora mismo.
+
+## D-045 · La pulsación decide si el ratón es de la cámara (2026-10-31)
+
+Con los paneles ocupando toda la ventana, `WantCaptureMouse` sería siempre verdadero. `OrbitCameraInput` (Engine, sin
+dependencias y con tests) registra, para cada botón, si la pulsación empezó sobre la imagen de la escena: si es así, el
+arrastre es de la cámara hasta soltar, aunque salga del panel; si no, nunca lo es. La rueda solo actúa con el cursor sobre la
+imagen. "Sobre la imagen" lo dice `ImGui.IsItemHovered()`, que ya tiene en cuenta si otra ventana o un menú la tapa.
+
+**Desplazar usa la altura del panel,** no la de la ventana: si no, la escena no seguiría exactamente al cursor.
+
+**Los paneles flotantes solo se mueven por su título** (`ConfigWindowsMoveFromTitleBarOnly`): arrastrar sobre la escena flotante
+nunca debe mover su ventana.
+
+## D-046 · Disposición inicial con `DockBuilder` (2026-10-31)
+
+ImGui.NET ofrece el acople, pero no las funciones que crean una disposición por código, aunque sí están en `cimgui.dll`. Se
+declaran en `ImGuiBackend/DockBuilder.cs`.
+
+- **Títulos en UTF-8:** ImGui identifica las ventanas por los bytes de su título. Con otra codificación, "Estadísticas" no
+  coincide y el panel no se acopla. Un error provocado lo confirmó.
+- **Un valor interno:** `ImGuiDockNodeFlags_DockSpace` (`1 << 10`) no está en el enumerado público. Si cambiara al actualizar
+  ImGui.NET, la prueba de humo avisaría, porque comprueba que los paneles están acoplados y en su sitio.
+- **Si faltan las funciones:** aviso en el registro, y los paneles arrancan flotando.
+- **No se guarda:** cada arranque empieza igual y `imgui.ini` sigue desactivado hasta la Fase 8.
+- **Acople desactivado:** llamar a estas funciones sin `DockingEnable` hace fallar a `cimgui` con un acceso inválido. No se protege,
+  porque solo puede ocurrir quitando esa línea del código.
+
+## D-047 · Prueba de humo en dos pasos, en su propia clase (2026-10-31)
+
+`EditorSmokeTest` sale de `EditorWindow`, que crecía demasiado, y comprueba en dos momentos:
+
+1. **La escena, con su framebuffer activo:** lo de siempre, más que la proporción de la cámara coincida con la del panel. Ese error
+   no se ve en los píxeles, porque tanto el dibujo como el cálculo usan la misma cámara.
+2. **La ventana ya compuesta:** barra, letras y fondo del panel; paneles acoplados, con las estadísticas a la derecha; y que
+   cada píxel leído de la escena se vea igual en su lugar del panel. Así se detecta una imagen invertida, desplazada o ausente.
+
+## D-048 · Pruebas con el ratón y el teclado reales (2026-10-31)
+
+El usuario dejó su equipo a disposición para hacer pruebas ("utiliza mi pc"). Eso permitió usar `SetCursorPos`, `mouse_event` y
+`keybd_event` en lugar de mensajes a la ventana, y cerrar las limitaciones de D-031 y D-042. Los scripts no forman parte del
+repositorio. Salvaguardas:
+
+- Antes de cada pulsación comprueban que la ventana bajo el cursor es la del editor y que está en primer plano.
+- Si el cursor no está donde lo dejaron, se detienen: alguien más lo está usando.
+- Al terminar sueltan botones y teclas, cierran el editor y devuelven el cursor a su sitio.
+
+**Solo con permiso expreso.** Si el usuario está trabajando en el equipo, se siguen usando mensajes a la ventana (D-031, D-042). El
+permiso no cambia las demás reglas: no se instala nada ni se tocan configuraciones globales u otros proyectos.

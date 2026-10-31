@@ -81,27 +81,6 @@ public class RendererTests
     }
 
     [Fact]
-    public void BlendOverBackground_OpaqueColorHidesTheBackground()
-    {
-        TestMath.AssertClose(new Vector3(0.2f, 0.4f, 0.6f), Renderer.BlendOverBackground(new Vector4(0.2f, 0.4f, 0.6f, 1f)));
-    }
-
-    [Fact]
-    public void BlendOverBackground_TransparentColorLeavesTheBackground()
-    {
-        Assert.True(Renderer.IsBackgroundColor(Renderer.BlendOverBackground(new Vector4(0.2f, 0.4f, 0.6f, 0f))));
-    }
-
-    [Fact]
-    public void BlendOverBackground_MixesAccordingToTheOpacity()
-    {
-        // El fondo de las ventanas de ImGui: gris 0.06 con un 94 % de opacidad.
-        Vector3 blended = Renderer.BlendOverBackground(new Vector4(0.06f, 0.06f, 0.06f, 0.94f));
-
-        Assert.True(Renderer.ColorsMatch(blended, new Vector3(16f, 16f, 17f) / 255f), $"Se obtuvo {blended}.");
-    }
-
-    [Fact]
     public void RequiredUniforms_AreTheThreeMatrices()
     {
         Assert.Equal(new[] { "u_Model", "u_View", "u_Projection" }, Renderer.RequiredUniforms);

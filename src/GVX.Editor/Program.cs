@@ -31,6 +31,7 @@ catch (GLFWException ex)
 }
 
 bool? smokeTestPassed;
+bool openGLProblems;
 using (window)
 {
     if (!window.TryInitializeGraphics())
@@ -41,9 +42,8 @@ using (window)
     window.IsVisible = true;
     window.Run();
     smokeTestPassed = window.SmokeTestPassed;
+    openGLProblems = window.RenderingFailed;
 }
-
-bool openGLProblems = false;
 
 Log.Info($"Recursos de GPU: {GLResources.Created} creados, {GLResources.Released} liberados.");
 if (GLResources.Alive != 0)

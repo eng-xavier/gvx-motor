@@ -7,7 +7,6 @@ using GVX.Engine.Geometry;
 using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
-using ImGuiNET;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
@@ -29,33 +28,18 @@ internal sealed class EditorWindow : GameWindow
     private const float HomeAzimuthDegrees = 35f;
     private const float HomeElevationDegrees = 25f;
 
-    // Puntos del suelo que comprueba la prueba de humo. Están a media celda: ahí no los cruza otra línea.
-    private static readonly Vector3 SmokeAxisXPoint = new(2.5f, 0f, 0f);
-    private static readonly Vector3 SmokeAxisZPoint = new(0f, 0f, 2.5f);
-    private static readonly Vector3 SmokeEmptyCellPoint = new(2.5f, 0f, -0.5f);
-
-    // Una línea mide un píxel y el redondeo de la GPU puede moverla un poco: se busca alrededor del punto calculado.
-    private const int SmokeLineSearchRadius = 2;
-
-    // Tramo del eje X que queda debajo del cubo: desde arriba, el cubo debe taparlo.
-    private static readonly Vector3 SmokeHiddenAxisPoint = new(0.25f, 0f, 0f);
-
-    // Con transparencia, las letras ocupan alrededor del 8 % del menú; sin ella, sus rectángulos enteros, el 21 %.
-    private const double SmokeMaxTextShare = 0.15;
-
-    // Mismo orden que Primitives.CubeFaceColors.
-    private static readonly string[] CubeFaceNames = ["+X rojo", "-X naranja", "+Y verde", "-Y amarillo", "+Z azul", "-Z morado"];
-
     private readonly int? _exitAfterFrames;
     private readonly bool _smokeTest;
     private readonly Transform _cubeTransform = new() { Position = CubePosition };
     private readonly OrbitCamera _orbitCamera = new(CubePosition, HomeDistance, HomeAzimuthDegrees, HomeElevationDegrees);
+    private readonly OrbitCameraInput _cameraInput = new();
     private readonly EditorUi _editorUi = new();
     private readonly FrameStats _frameStats = new();
     private Renderer? _renderer;
     private Shader? _shader;
     private GpuMesh? _cube;
     private GpuMesh? _grid;
+    private Framebuffer? _sceneFramebuffer;
     private ImGuiController? _imGui;
     private int _sceneTriangles;
     private int _sceneLines;
@@ -70,6 +54,9 @@ internal sealed class EditorWindow : GameWindow
 
     /// <summary>Resultado de la prueba de humo; <c>null</c> si no llegó a ejecutarse.</summary>
     public bool? SmokeTestPassed { get; private set; }
+
+    /// <summary>Indica si hubo que cerrar el editor porque dejó de poder dibujar la escena.</summary>
+    public bool RenderingFailed { get; private set; }
 
     /// <summary>
     /// Comprueba OpenGL y prepara el renderizado. La ventana sigue oculta mientras tanto,
@@ -101,13 +88,14 @@ internal sealed class EditorWindow : GameWindow
         }
 
         _renderer = new Renderer(info);
-        _renderer.Resize(FramebufferSize.X, FramebufferSize.Y);
-        _orbitCamera.Camera.SetViewportSize(FramebufferSize.X, FramebufferSize.Y);
 
         try
         {
             _shader = Shader.FromLibrary("vertex_color");
             _shader.RequireUniforms([.. Renderer.RequiredUniforms]);
+
+            // Tamaño provisional: en cuanto se sabe el del panel, el framebuffer se adapta a él.
+            _sceneFramebuffer = new Framebuffer(1, 1);
             _imGui = new ImGuiController();
         }
         catch (ShaderCompilationException ex)
@@ -120,6 +108,11 @@ internal sealed class EditorWindow : GameWindow
             Log.Error(ex.Message);
             _shader?.Dispose();
             _shader = null;
+            return false;
+        }
+        catch (FramebufferException ex)
+        {
+            Log.Error(ex.Message);
             return false;
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or InvalidOperationException)
@@ -165,8 +158,8 @@ internal sealed class EditorWindow : GameWindow
     }
 
     /// <summary>
-    /// Arrastrar con el botón derecho: orbitar. Con el central o con Mayús + derecho: desplazar.
-    /// La interfaz recibe el ratón primero; si lo está usando, la cámara no reacciona.
+    /// La interfaz recibe siempre el ratón; la cámara se mueve si el arrastre empezó sobre la escena: con el botón
+    /// derecho orbita, y con el central o con Mayús + derecho se desplaza.
     /// </summary>
     protected override void OnMouseMove(MouseMoveEventArgs e)
     {
@@ -178,25 +171,21 @@ internal sealed class EditorWindow : GameWindow
         }
 
         _imGui.MouseMoved(e.X, e.Y);
-        if (_imGui.WantCaptureMouse)
-        {
-            return;
-        }
 
-        bool rightButton = MouseState.IsButtonDown(MouseButton.Right);
         bool shift = KeyboardState.IsKeyDown(Keys.LeftShift) || KeyboardState.IsKeyDown(Keys.RightShift);
-
-        if (MouseState.IsButtonDown(MouseButton.Middle) || (rightButton && shift))
+        switch (_cameraInput.GetMode(shift))
         {
-            _orbitCamera.PanByPixels(e.DeltaX, e.DeltaY, ClientSize.Y);
-        }
-        else if (rightButton)
-        {
-            _orbitCamera.OrbitByPixels(e.DeltaX, e.DeltaY);
+            case CameraDragMode.Orbit:
+                _orbitCamera.OrbitByPixels(e.DeltaX, e.DeltaY);
+                break;
+            case CameraDragMode.Pan:
+                // El ratón se mide en unidades de ventana, así que la altura también.
+                _orbitCamera.PanByPixels(e.DeltaX, e.DeltaY, (int)_editorUi.SceneViewport.WindowSize.Y);
+                break;
         }
     }
 
-    /// <summary>Rueda: acercar o alejar, salvo que el cursor esté sobre la interfaz.</summary>
+    /// <summary>Rueda: acercar o alejar, si el cursor está sobre la escena.</summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
@@ -207,7 +196,7 @@ internal sealed class EditorWindow : GameWindow
         }
 
         _imGui.MouseWheelMoved(e.OffsetX, e.OffsetY);
-        if (!_imGui.WantCaptureMouse)
+        if (_editorUi.SceneHovered)
         {
             _orbitCamera.Zoom(e.OffsetY);
         }
@@ -217,9 +206,15 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnMouseDown(e);
 
-        if (!_smokeTest)
+        if (_smokeTest)
         {
-            _imGui?.MouseButtonChanged(e.Button, isDown: true);
+            return;
+        }
+
+        _imGui?.MouseButtonChanged(e.Button, isDown: true);
+        if (ToCameraButton(e.Button) is CameraButton button)
+        {
+            _cameraInput.ButtonPressed(button, _editorUi.SceneHovered);
         }
     }
 
@@ -227,9 +222,15 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnMouseUp(e);
 
-        if (!_smokeTest)
+        if (_smokeTest)
         {
-            _imGui?.MouseButtonChanged(e.Button, isDown: false);
+            return;
+        }
+
+        _imGui?.MouseButtonChanged(e.Button, isDown: false);
+        if (ToCameraButton(e.Button) is CameraButton button)
+        {
+            _cameraInput.ButtonReleased(button);
         }
     }
 
@@ -259,7 +260,7 @@ internal sealed class EditorWindow : GameWindow
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
         if (_renderer is null || _shader is null || _cube is null || _grid is null || _imGui is null ||
-            WindowState == WindowState.Minimized)
+            _sceneFramebuffer is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
@@ -274,6 +275,7 @@ internal sealed class EditorWindow : GameWindow
         _editorUi.Build(new EditorUiData(
             _frameStats,
             _orbitCamera,
+            _sceneFramebuffer.ColorTextureHandle,
             _renderer.Info.Renderer,
             _renderer.Info.VersionText,
             GLResources.Alive,
@@ -286,19 +288,26 @@ internal sealed class EditorWindow : GameWindow
             Close();
         }
 
-        // La cuadrícula va después del cubo a propósito: si la profundidad fallara, sus líneas se verían encima
-        // de él y la prueba de humo lo detectaría.
-        _renderer.BeginFrame();
-        _renderer.Draw(_cube, _shader, _cubeTransform.LocalMatrix, _orbitCamera.Camera);
-        _renderer.Draw(_grid, _shader, Matrix4x4.Identity, _orbitCamera.Camera);
+        bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
+        EditorSmokeTest? smokeTest = isLastFrame && _smokeTest
+            ? new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi)
+            : null;
+
+        // Primero la escena, en su textura. La lectura de píxeles usa el destino activo, que aún es su framebuffer.
+        if (TryDrawScene(_renderer, _shader, _cube, _grid, _sceneFramebuffer))
+        {
+            smokeTest?.CheckScene(_sceneFramebuffer.Width, _sceneFramebuffer.Height);
+        }
+
+        // Después, la ventana: solo contiene la interfaz, y uno de sus paneles muestra esa textura.
+        Framebuffer.BindWindow(FramebufferSize.X, FramebufferSize.Y);
+        _renderer.BeginPass();
         _imGui.Render();
 
-        bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
-
         // Los píxeles se leen antes de SwapBuffers: después, la imagen oculta queda indefinida.
-        if (isLastFrame && _smokeTest)
+        if (smokeTest is not null)
         {
-            RunSmokeTest(_renderer);
+            SmokeTestPassed = smokeTest.CheckWindow(ClientSize.X, FramebufferSize.Y);
         }
 
         SwapBuffers();
@@ -311,19 +320,15 @@ internal sealed class EditorWindow : GameWindow
         }
     }
 
-    protected override void OnFramebufferResize(FramebufferResizeEventArgs e)
-    {
-        base.OnFramebufferResize(e);
-        _renderer?.Resize(e.Width, e.Height);
-        _orbitCamera.Camera.SetViewportSize(e.Width, e.Height);
-    }
-
     protected override void OnUnload()
     {
         Log.Info($"Cámara al cerrar: {DescribeCamera()}");
+        SceneViewport viewport = _editorUi.SceneViewport;
+        Log.Info($"Imagen de la escena al cerrar: {viewport.PixelWidth}x{viewport.PixelHeight} píxeles.");
 
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
         _imGui?.Dispose();
+        _sceneFramebuffer?.Dispose();
         _grid?.Dispose();
         _cube?.Dispose();
         _shader?.Dispose();
@@ -331,126 +336,50 @@ internal sealed class EditorWindow : GameWindow
     }
 
     /// <summary>
-    /// Comprueba la imagen dibujada, usando la cámara para saber en qué píxel debe verse cada cosa:
-    /// en el centro, exactamente el color de una cara del cubo (cada cara es de un solo color); en los ejes, una
-    /// línea de su color; y en una esquina y en una celda de la cuadrícula, el color de fondo. Después comprueba
-    /// la interfaz.
+    /// Dibuja la escena en su framebuffer, adaptándolo antes al tamaño del panel. Si el panel no se ve, no dibuja.
     /// </summary>
-    private void RunSmokeTest(Renderer renderer)
+    /// <returns><c>true</c> si la escena se dibujó y su framebuffer sigue activo.</returns>
+    private bool TryDrawScene(Renderer renderer, Shader shader, GpuMesh cube, GpuMesh grid, Framebuffer framebuffer)
     {
-        Vector2i size = FramebufferSize;
-        Vector3 center = renderer.ReadPixel(size.X / 2, size.Y / 2);
-
-        // A la derecha y justo debajo de la barra de menú: la vista queda por encima del horizonte y ahí nunca
-        // hay cuadrícula ni interfaz.
-        Vector3 corner = renderer.ReadPixel(size.X - 5, size.Y - 40);
-
-        Vector2 cellPixel = _orbitCamera.Camera.WorldToPixel(SmokeEmptyCellPoint, size.X, size.Y);
-        Vector3 cell = renderer.ReadPixel((int)cellPixel.X, (int)cellPixel.Y);
-
-        int face = -1;
-        for (int i = 0; i < Primitives.CubeFaceColors.Count; i++)
+        SceneViewport viewport = _editorUi.SceneViewport;
+        if (viewport.IsEmpty)
         {
-            if (Renderer.ColorsMatch(center, Primitives.CubeFaceColors[i]))
+            return false;
+        }
+
+        if (viewport.PixelWidth != framebuffer.Width || viewport.PixelHeight != framebuffer.Height)
+        {
+            try
             {
-                face = i;
-                break;
+                framebuffer.Resize(viewport.PixelWidth, viewport.PixelHeight);
             }
-        }
-
-        bool cornerIsBackground = Renderer.IsBackgroundColor(corner);
-        bool cellIsBackground = Renderer.IsBackgroundColor(cell);
-        bool axisX = IsLineNear(renderer, SmokeAxisXPoint, Primitives.GridAxisXColor);
-        bool axisZ = IsLineNear(renderer, SmokeAxisZPoint, Primitives.GridAxisZColor);
-        bool hiddenAxisVisible = IsLineNear(renderer, SmokeHiddenAxisPoint, Primitives.GridAxisXColor);
-        bool uiIsCorrect = CheckUiPixels(renderer);
-        SmokeTestPassed = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible && uiIsCorrect;
-
-        string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
-        Log.Info($"Prueba de humo: centro {Describe(center)} -> {centerResult}; " +
-                 $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}.");
-        Log.Info($"Prueba de humo: eje X {(axisX ? "en rojo" : "NO encontrado")}; " +
-                 $"eje Z {(axisZ ? "en azul" : "NO encontrado")}; " +
-                 $"eje bajo el cubo {(hiddenAxisVisible ? "VISIBLE, falla la profundidad" : "oculto")}; " +
-                 $"celda vacía {Describe(cell)} -> {(cellIsBackground ? "fondo" : "NO es el fondo")}.");
-    }
-
-    /// <summary>Busca una línea del color indicado alrededor del píxel donde la cámara dice que se ve el punto.</summary>
-    private bool IsLineNear(Renderer renderer, Vector3 point, Vector3 color)
-    {
-        Vector2 pixel = _orbitCamera.Camera.WorldToPixel(point, FramebufferSize.X, FramebufferSize.Y);
-
-        for (int y = -SmokeLineSearchRadius; y <= SmokeLineSearchRadius; y++)
-        {
-            for (int x = -SmokeLineSearchRadius; x <= SmokeLineSearchRadius; x++)
+            catch (FramebufferException ex)
             {
-                if (Renderer.ColorsMatch(renderer.ReadPixel((int)pixel.X + x, (int)pixel.Y + y), color))
-                {
-                    return true;
-                }
+                Log.Error(ex.Message);
+                RenderingFailed = true;
+                Close();
+                return false;
             }
+
+            _orbitCamera.Camera.SetViewportSize(viewport.PixelWidth, viewport.PixelHeight);
         }
 
-        return false;
+        framebuffer.Bind();
+        renderer.BeginPass();
+
+        // La cuadrícula va después del cubo a propósito: si la profundidad fallara, sus líneas se verían encima
+        // de él y la prueba de humo lo detectaría.
+        renderer.Draw(cube, shader, _cubeTransform.LocalMatrix, _orbitCamera.Camera);
+        renderer.Draw(grid, shader, Matrix4x4.Identity, _orbitCamera.Camera);
+        return true;
     }
 
-    /// <summary>
-    /// Comprueba la interfaz: la barra de menú con su color, letras de verdad en el primer menú (necesitan la
-    /// textura, el shader y la transparencia) y el panel de estadísticas con su fondo sobre la escena.
-    /// </summary>
-    private bool CheckUiPixels(Renderer renderer)
+    private static CameraButton? ToCameraButton(MouseButton button) => button switch
     {
-        ImGuiStylePtr style = ImGui.GetStyle();
-        Vector4 barStyle = style.Colors[(int)ImGuiCol.MenuBarBg];
-        Vector4 textStyle = style.Colors[(int)ImGuiCol.Text];
-        Vector4 panelStyle = style.Colors[(int)ImGuiCol.WindowBg];
-
-        // El extremo derecho de la barra: ahí no hay ningún menú.
-        Vector3 bar = ReadWindowPixel(renderer, new Vector2(ClientSize.X - 10, 4));
-        bool barIsCorrect = Renderer.ColorsMatch(bar, Renderer.BlendOverBackground(barStyle));
-
-        var textColor = new Vector3(textStyle.X, textStyle.Y, textStyle.Z);
-        (Vector2 menuPosition, Vector2 menuSize) = _editorUi.FirstMenuRect;
-        int menuPixels = 0;
-        int textPixels = 0;
-        for (int y = 0; y < (int)menuSize.Y; y++)
-        {
-            for (int x = 0; x < (int)menuSize.X; x++)
-            {
-                menuPixels++;
-                if (Renderer.ColorsMatch(ReadWindowPixel(renderer, menuPosition + new Vector2(x, y)), textColor))
-                {
-                    textPixels++;
-                }
-            }
-        }
-
-        bool textIsCorrect = textPixels > 0 && textPixels < menuPixels * SmokeMaxTextShare;
-
-        // Dentro del margen izquierdo del panel, a media altura: ahí no hay texto, y detrás solo hay fondo.
-        bool panelIsCorrect = false;
-        string panelResult = "NO está visible";
-        if (_editorUi.StatsPanelRect is (Vector2 panelPosition, Vector2 panelSize))
-        {
-            Vector3 panel = ReadWindowPixel(renderer, panelPosition + new Vector2(3f, panelSize.Y / 2f));
-            panelIsCorrect = Renderer.ColorsMatch(panel, Renderer.BlendOverBackground(panelStyle));
-            panelResult = $"{Describe(panel)} -> {(panelIsCorrect ? "correcto" : "NO es su fondo")}";
-        }
-
-        Log.Info($"Prueba de humo: barra de menú {Describe(bar)} -> {(barIsCorrect ? "correcta" : "NO es su color")}; " +
-                 $"letras del menú: {textPixels} de {menuPixels} píxeles -> {(textIsCorrect ? "correctas" : "NO son letras")}; " +
-                 $"panel {panelResult}.");
-
-        return barIsCorrect && textIsCorrect && panelIsCorrect;
-    }
-
-    /// <summary>Lee un píxel a partir de una posición de ventana, con el origen arriba a la izquierda.</summary>
-    private Vector3 ReadWindowPixel(Renderer renderer, Vector2 position)
-    {
-        float scaleX = (float)FramebufferSize.X / ClientSize.X;
-        float scaleY = (float)FramebufferSize.Y / ClientSize.Y;
-        return renderer.ReadPixel((int)(position.X * scaleX), FramebufferSize.Y - 1 - (int)(position.Y * scaleY));
-    }
+        MouseButton.Right => CameraButton.Right,
+        MouseButton.Middle => CameraButton.Middle,
+        _ => null,
+    };
 
     // Invariante: punto decimal siempre, para que no se confunda con las comas que separan las coordenadas.
     private string DescribeCamera()
@@ -461,9 +390,6 @@ internal sealed class EditorWindow : GameWindow
             FormattableString.Invariant(
             $"distancia {_orbitCamera.Distance:0.00}, objetivo ({target.X:0.00}, {target.Y:0.00}, {target.Z:0.00}).");
     }
-
-    private static string Describe(Vector3 color) =>
-        $"RGB({color.X * 255:0}, {color.Y * 255:0}, {color.Z * 255:0})";
 
     private static NativeWindowSettings CreateNativeWindowSettings() => new()
     {

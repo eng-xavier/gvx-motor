@@ -53,23 +53,10 @@ public sealed class Renderer
         ColorsMatch(color, new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z));
 
     /// <summary>
-    /// Color que resulta de pintar <paramref name="color"/> (con su alfa como opacidad) sobre el fondo del editor.
+    /// Empieza a dibujar en el destino activo (la ventana o un framebuffer), borrando su imagen y su profundidad.
+    /// El estado de dibujo se fija aquí cada vez porque lo que se dibuja después, como la interfaz, necesita otro.
     /// </summary>
-    public static Vector3 BlendOverBackground(Vector4 color)
-    {
-        var foreground = new Vector3(color.X, color.Y, color.Z);
-        var background = new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z);
-        return Vector3.Lerp(background, foreground, color.W);
-    }
-
-    /// <summary>Ajusta el área de dibujo al nuevo tamaño en píxeles de la ventana.</summary>
-    public void Resize(int width, int height) => GL.Viewport(0, 0, width, height);
-
-    /// <summary>
-    /// Empieza un fotograma nuevo borrando la imagen y la profundidad anteriores. El estado de dibujo se
-    /// fija aquí en cada fotograma porque lo que se dibuja después, como la interfaz, necesita otro distinto.
-    /// </summary>
-    public void BeginFrame()
+    public void BeginPass()
     {
         // Búfer de profundidad: cada píxel recuerda lo cerca que está lo ya dibujado, y un fragmento
         // solo se pinta si está más cerca. Así las caras traseras no tapan a las delanteras.
@@ -101,7 +88,7 @@ public sealed class Renderer
     }
 
     /// <summary>
-    /// Lee el color de un píxel de la imagen que se está dibujando (antes de presentarla).
+    /// Lee el color de un píxel del destino activo (si es la ventana, antes de presentar la imagen).
     /// En OpenGL el origen (0, 0) es la esquina inferior izquierda.
     /// </summary>
     public Vector3 ReadPixel(int x, int y)

@@ -40,6 +40,11 @@ internal sealed class ImGuiController : IDisposable
 
         // Se dibuja con un desplazamiento de vértices, así que una ventana puede superar los 65 536 vértices.
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
+
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+
+        // Un panel flotante solo se mueve por su título: arrastrar sobre la escena nunca debe mover su ventana.
+        io.ConfigWindowsMoveFromTitleBarOnly = true;
         ImGui.StyleColorsDark();
 
         _renderer = new UiRenderer();
@@ -54,9 +59,6 @@ internal sealed class ImGuiController : IDisposable
 
     /// <summary>Versión de Dear ImGui que trae la biblioteca nativa.</summary>
     public static string Version => ImGui.GetVersion();
-
-    /// <summary>Indica si el ratón está sobre la interfaz: en ese caso, la cámara no debe reaccionar.</summary>
-    public bool WantCaptureMouse => ImGui.GetIO().WantCaptureMouse;
 
     public void MouseMoved(float x, float y) => ImGui.GetIO().AddMousePosEvent(x, y);
 

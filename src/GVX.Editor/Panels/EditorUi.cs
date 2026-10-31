@@ -1,7 +1,9 @@
 using System.Numerics;
+using GVX.Editor.ImGuiBackend;
 using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Scene;
+using GVX.Rendering.OpenGL;
 using ImGuiNET;
 
 namespace GVX.Editor.Panels;
@@ -10,18 +12,26 @@ namespace GVX.Editor.Panels;
 internal sealed record EditorUiData(
     FrameStats Frames,
     OrbitCamera Camera,
+    int SceneTextureHandle,
     string GpuName,
     string OpenGLVersion,
     int GpuResources,
     int SceneTriangles,
     int SceneLines);
 
-/// <summary>Menú principal, panel de estadísticas y ventana "Acerca de".</summary>
+/// <summary>Menú principal, paneles acoplables (escena y estadísticas) y ventana "Acerca de".</summary>
 internal sealed class EditorUi
 {
-    private const float PanelMargin = 10f;
+    private const string DockSpaceName = "GvxDockSpace";
+    private const string SceneTitle = "Escena";
     private const string StatsTitle = "Estadísticas";
 
+    // Parte del ancho que ocupan las estadísticas en la disposición inicial.
+    private const float StatsWidthShare = 0.25f;
+
+    private static readonly Vector2 FloatingSceneSize = new(640f, 360f);
+
+    private bool _layoutBuilt;
     private bool _showStats = true;
     private bool _showAbout;
 
@@ -34,10 +44,24 @@ internal sealed class EditorUi
     /// <summary>Lugar del panel de estadísticas en el último fotograma, o <c>null</c> si está oculto.</summary>
     public (Vector2 Position, Vector2 Size)? StatsPanelRect { get; private set; }
 
+    /// <summary>Espacio del panel "Escena" en este fotograma. Vacío si el panel no se ve.</summary>
+    public SceneViewport SceneViewport { get; private set; }
+
+    /// <summary>Indica si el cursor está sobre la imagen de la escena, sin nada que la tape.</summary>
+    public bool SceneHovered { get; private set; }
+
+    /// <summary>Indica si el panel "Escena" está acoplado.</summary>
+    public bool ScenePanelDocked { get; private set; }
+
+    /// <summary>Indica si el panel de estadísticas está acoplado.</summary>
+    public bool StatsPanelDocked { get; private set; }
+
     /// <summary>Declara los elementos de la interfaz para este fotograma.</summary>
     public void Build(EditorUiData data)
     {
         BuildMainMenu();
+        BuildDockSpace();
+        BuildScenePanel(data);
         BuildStatsPanel(data);
         BuildAboutWindow(data);
     }
@@ -86,18 +110,80 @@ internal sealed class EditorUi
         ImGui.EndMainMenuBar();
     }
 
+    /// <summary>El espacio de acople ocupa toda la ventana bajo el menú. La disposición inicial se crea una vez.</summary>
+    private void BuildDockSpace()
+    {
+        ImGuiViewportPtr viewport = ImGui.GetMainViewport();
+        uint dockSpaceId = ImGui.GetID(DockSpaceName);
+
+        if (!_layoutBuilt)
+        {
+            _layoutBuilt = true;
+            try
+            {
+                DockBuilder.SplitLeftRight(dockSpaceId, viewport.WorkSize, SceneTitle, StatsTitle, StatsWidthShare);
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                // Los paneles siguen funcionando: arrancan flotando y se pueden acoplar a mano.
+                Log.Warning($"No se pudo crear la disposición inicial de los paneles: {ex.Message}");
+            }
+        }
+
+        ImGui.DockSpaceOverViewport(dockSpaceId, viewport);
+    }
+
+    private void BuildScenePanel(EditorUiData data)
+    {
+        // Solo se nota si el panel arranca flotando: sin este tamaño, una imagen que se adapta al panel lo dejaría diminuto.
+        ImGui.SetNextWindowSize(FloatingSceneSize, ImGuiCond.FirstUseEver);
+
+        // Sin márgenes: la imagen de la escena ocupa todo el panel. El panel no tiene X: la escena siempre existe.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        bool visible = ImGui.Begin(
+            SceneTitle,
+            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
+        ImGui.PopStyleVar();
+
+        SceneViewport = default;
+        SceneHovered = false;
+        ScenePanelDocked = ImGui.IsWindowDocked();
+
+        if (visible)
+        {
+            var viewport = new SceneViewport(
+                ImGui.GetCursorScreenPos(),
+                ImGui.GetContentRegionAvail(),
+                ImGui.GetIO().DisplayFramebufferScale);
+
+            if (!viewport.IsEmpty)
+            {
+                SceneViewport = viewport;
+                ImGui.Image(
+                    data.SceneTextureHandle,
+                    viewport.WindowSize,
+                    Framebuffer.PanelTopLeftUv,
+                    Framebuffer.PanelBottomRightUv);
+                SceneHovered = ImGui.IsItemHovered();
+            }
+        }
+
+        ImGui.End();
+    }
+
     private void BuildStatsPanel(EditorUiData data)
     {
         StatsPanelRect = null;
+        StatsPanelDocked = false;
         if (!_showStats)
         {
             return;
         }
 
-        ImGui.SetNextWindowPos(new Vector2(PanelMargin, ImGui.GetFrameHeight() + PanelMargin), ImGuiCond.FirstUseEver);
-        if (ImGui.Begin(StatsTitle, ref _showStats, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin(StatsTitle, ref _showStats))
         {
             StatsPanelRect = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+            StatsPanelDocked = ImGui.IsWindowDocked();
 
             // TextUnformatted: el texto se muestra tal cual, sin interpretar ningún "%" como formato.
             // Invariante: punto decimal siempre, igual que en el registro (ver docs/DECISIONS.md, D-028).
@@ -108,6 +194,7 @@ internal sealed class EditorUi
             ImGui.TextUnformatted($"Recursos de GPU: {data.GpuResources}");
             ImGui.Separator();
             ImGui.TextUnformatted($"Escena: {data.SceneTriangles} triángulos, {data.SceneLines} líneas");
+            ImGui.TextUnformatted($"Imagen: {SceneViewport.PixelWidth} x {SceneViewport.PixelHeight} píxeles");
             ImGui.Separator();
 
             OrbitCamera camera = data.Camera;
@@ -130,7 +217,7 @@ internal sealed class EditorUi
 
         Vector2 center = ImGui.GetIO().DisplaySize / 2f;
         ImGui.SetNextWindowPos(center, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-        if (ImGui.Begin("Acerca de", ref _showAbout, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Acerca de", ref _showAbout, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoDocking))
         {
             ImGui.TextUnformatted($"{EngineInfo.Name} {EngineInfo.Version}");
             ImGui.TextUnformatted("Motor gráfico 3D con editor propio.");

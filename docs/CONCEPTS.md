@@ -319,3 +319,45 @@ FPS cuesta 1,1 ms, y de 40 a 30 FPS, 8,3 ms, aunque en ambos casos "se pierdan 1
 El panel muestra la media de los últimos 60 fotogramas, porque el valor de cada uno varía demasiado para poder leerlo.
 Con la sincronización vertical activada, los FPS coinciden con la frecuencia del monitor: indican que el equipo
 llega a tiempo, no cuánto margen le sobra.
+
+## 28. Framebuffers: dibujar en una textura (Fase 5B)
+
+Hasta ahora todo se dibujaba en la ventana. Un **framebuffer** es otro destino de dibujo: con sus propias imágenes, y lo que se
+dibuja en él no aparece en pantalla por sí solo. Tiene varias "conexiones", y aquí se usan dos:
+
+| Conexión | Objeto | Para qué |
+|---|---|---|
+| Color | Una textura | Aquí queda la imagen, y se puede usar después como cualquier otra textura |
+| Profundidad | Un *renderbuffer* | Hace falta para dibujar, pero nunca se lee: por eso no necesita ser una textura |
+
+No todas las combinaciones son válidas, y el driver decide. Por eso se le pregunta con `glCheckFramebufferStatus`. Es la misma idea
+que usarán después las sombras (Fase 11): dibujar primero en una textura y usarla al dibujar otra cosa.
+
+## 29. Una imagen, dos sistemas de coordenadas (Fase 5B)
+
+OpenGL pone el origen de las texturas abajo a la izquierda; ImGui, arriba a la izquierda. Si se muestra la textura tal cual, la
+escena sale cabeza abajo. La solución es pedir la textura con la V invertida: (0, 1) en la esquina superior izquierda del panel y
+(1, 0) en la inferior derecha.
+
+La misma diferencia aparece al convertir un píxel de la imagen a su lugar en la ventana:
+
+```
+x en la ventana = x del panel + x del píxel
+y en la ventana = y del panel + (alto de la imagen − 1 − y del píxel)
+```
+
+## 30. Quién es el dueño de un arrastre (Fase 5B)
+
+Si la cámara decidiera en cada movimiento si el cursor está sobre la escena, un arrastre se cortaría al salir del panel, y otro
+empezado fuera la movería al entrar. Lo correcto es decidirlo una vez, **al pulsar**: si la pulsación empieza sobre la escena,
+el arrastre es de la cámara hasta soltar, pase por donde pase. Es lo mismo que hace cualquier programa al arrastrar la barra de
+desplazamiento: sigue funcionando aunque el cursor se salga de ella.
+
+## 31. Paneles acoplables (Fase 5B)
+
+ImGui organiza los paneles acoplados en un árbol: cada nodo se divide en dos, o contiene pestañas. Al arrastrar una pestaña aparecen
+las **dianas**: una central para formar pestañas y otras en los bordes para dividir. La disposición inicial se construye con esas
+mismas operaciones por código: dividir el nodo raíz a la derecha, y colocar una ventana en cada mitad.
+
+Como una pestaña oculta no se ve, ImGui avisa con `Begin` devolviendo falso. El editor aprovecha ese aviso para no dibujar la escena
+mientras nadie la está mirando.
