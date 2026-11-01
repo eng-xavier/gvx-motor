@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace GVX.Engine.Geometry;
 
 /// <summary>
@@ -48,9 +50,23 @@ public sealed class MeshData
         _vertices = (Vertex[])vertices.Clone();
         _indices = (uint[])indices.Clone();
         Topology = topology;
+
+        BoundsMin = vertices[0].Position;
+        BoundsMax = vertices[0].Position;
+        foreach (Vertex vertex in vertices)
+        {
+            BoundsMin = Vector3.Min(BoundsMin, vertex.Position);
+            BoundsMax = Vector3.Max(BoundsMax, vertex.Position);
+        }
     }
 
     public MeshTopology Topology { get; }
+
+    /// <summary>Esquina menor de la caja que envuelve a todos los vértices.</summary>
+    public Vector3 BoundsMin { get; }
+
+    /// <summary>Esquina mayor de la caja que envuelve a todos los vértices.</summary>
+    public Vector3 BoundsMax { get; }
 
     public ReadOnlySpan<Vertex> Vertices => _vertices;
 

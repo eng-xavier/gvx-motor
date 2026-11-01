@@ -36,7 +36,7 @@ public sealed class SceneRenderer : IDisposable
         {
             if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
             {
-                _renderer.Draw(GetMesh(meshRenderer.Mesh), _shader, gameObject.Transform.LocalMatrix, camera);
+                _renderer.Draw(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera);
             }
         }
     }

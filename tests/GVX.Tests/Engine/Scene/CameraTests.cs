@@ -15,6 +15,47 @@ public class CameraTests
     };
 
     [Fact]
+    public void PixelToRay_AtTheCenter_GoesTowardsTheTarget()
+    {
+        Camera camera = CreateCamera();
+        camera.SetViewportSize(800, 600);
+
+        Ray ray = camera.PixelToRay(new Vector2(400f, 300f), 800, 600);
+
+        TestMath.AssertClose(Vector3.Normalize(camera.Target - camera.Position), ray.Direction, tolerance: 0.001f);
+    }
+
+    [Fact]
+    public void PixelToRay_StartsAtTheNearPlaneWithALengthOfOne()
+    {
+        Camera camera = CreateCamera();
+        camera.SetViewportSize(800, 600);
+
+        Ray ray = camera.PixelToRay(new Vector2(400f, 300f), 800, 600);
+
+        Assert.Equal(camera.NearPlane, Vector3.Distance(camera.Position, ray.Origin), 0.001f);
+        Assert.Equal(1f, ray.Direction.Length(), 0.0001f);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f, 0f)]
+    [InlineData(-2f, 0.5f, 1f)]
+    [InlineData(0.5f, 1f, -1.5f)]
+    public void PixelToRay_IsTheOppositeOfWorldToPixel(float x, float y, float z)
+    {
+        Camera camera = CreateCamera();
+        camera.SetViewportSize(800, 600);
+        var point = new Vector3(x, y, z);
+
+        Ray ray = camera.PixelToRay(camera.WorldToPixel(point, 800, 600), 800, 600);
+
+        // El punto debe quedar sobre el rayo: su distancia a la recta es prácticamente 0.
+        Vector3 fromOrigin = point - ray.Origin;
+        Vector3 closest = ray.Origin + (ray.Direction * Vector3.Dot(fromOrigin, ray.Direction));
+        TestMath.AssertClose(point, closest, tolerance: 0.001f);
+    }
+
+    [Fact]
     public void ViewMatrix_PutsTheCameraAtTheOrigin()
     {
         Camera camera = CreateCamera();

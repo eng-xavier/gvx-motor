@@ -20,7 +20,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 5A | Primera interfaz con ImGui sobre la escena: dependencia `ImGui.NET`, `UiRenderer`, menús, panel de estadísticas y ratón compartido con la cámara | ✅ Completada |
 | 5B | Escena dentro de un panel y paneles acoplables. **Primera demostración** ([DEMO.md](DEMO.md)) | ✅ Completada |
 | 6A | Objetos en la escena: `GameScene`, `GameObject`, `MeshRenderer`; paneles Jerarquía e Inspector; crear plano, esfera y cubo; eliminar; teclado en la interfaz | ✅ Completada |
-| 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ⏳ Pendiente |
+| 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ✅ Completada |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
 | 8 | Guardar y cargar escenas | ⏳ Pendiente |
 | 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
@@ -244,3 +244,42 @@ el usuario. Está en orden de cuánto limita su ausencia:
   se queda estrecha hasta que se mueve un divisor; Esc cierra el editor sin preguntar, y habrá que revisarlo cuando se pueda guardar (D-054).
 - Pendiente de una persona: 6A.15 (portapapeles, que no se probó para no sobrescribir el del usuario) y 6A.16 (comodidad), en
   [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 6B: resultado verificado (2026-10-31)
+
+- Sin dependencias nuevas. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 337 de 337 pruebas correctas (62 nuevas): padres e hijos, ciclos, cambiar de padre sin mover el objeto,
+  ramas al eliminar, rayos, selección por rayo (el más cercano, caras traseras, reflejados, hijos) y caja envolvente.
+- `--smoke-test` en Debug y Release: una esfera que cuelga de un objeto vacío se ve en el sitio de su padre; la caja blanca rodea al objeto
+  seleccionado y a ningún otro; cada punto de la imagen elige el objeto que se ve en él; 5 filas, 3 mallas y 10 de 10 píxeles iguales en el panel.
+  Código 0.
+- Recursos de GPU: 24 creados y 24 liberados en la prueba de humo; 18 y 18 solo con el cubo inicial. 120 fotogramas: código 0. Argumento no
+  válido: código 3. No aparece ningún `imgui.ini`.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase: 32 sesiones nuevas en Debug y en Release, sin
+  problemas ni reintentos en la pasada final. Cubren el clic en la escena (tras orbitar, desplazar y mover un divisor, y con la escena flotante),
+  lo que está delante, el resaltado de cada forma, arrastrar filas, seguir al padre, soltar en la zona vacía, los destinos no válidos, nietos,
+  cerrar ramas, eliminar ramas y F sobre un hijo.
+- Las 59 sesiones de la 6A se repitieron sobre el código final en Debug, sin problemas. **En Release no se repitieron:** el usuario necesitó el
+  equipo. Se hicieron en Release en la 6A, antes de estos cambios, y la prueba de humo y las 32 sesiones nuevas sí pasan en Release.
+- Resistencia en Release: memoria privada 123 → 141 → 136 MB e identificadores estables (495 → 498). No hay indicios de fugas, aunque una
+  prueba tan corta no las descarta del todo.
+- Errores provocados temporalmente y retirados después; los 26 se detectan:
+  - dibujo o matriz de mundo que ignoran al padre, un hijo que sigue en las raíces, clic que ignora al padre o los reflejados, rayo con la Y
+    invertida, sin resaltado, resaltado que no sigue al objeto y jerarquía sin hijos → prueba de humo fallida, código 4 (varios fallan también tests);
+  - caja del resaltado sin liberar → "Quedaron 3 recurso(s) de GPU sin liberar", código 2;
+  - matrices en otro orden, ciclos permitidos, eliminar sin la rama, punto libre con la posición propia, clic que cuenta caras traseras o que
+    elige lo más lejano, `WindowToPixel` sin invertir y resaltado sin el tamaño de la malla → fallan tests;
+  - cambiar de padre moviendo el objeto, escena sin reaccionar al botón izquierdo, flecha que selecciona, zona vacía sin admitir soltar,
+    arrastre sin recordar el objeto y F con la posición propia → lo detecta la prueba con el ratón real (el primero, también tests);
+  - padre cambiado en mitad de la lista o soltar donde no se puede → el proceso termina con una excepción. Se detectan, pero de forma brusca: por
+    eso el cambio espera al final del fotograma y `CanHaveParent` filtra el destino.
+- Defecto corregido gracias a las pruebas: `Matrix4x4.Decompose` falla con la inclinación, no con la escala 0, como daba por hecho. Un objeto girado
+  dentro de un padre con escala desigual habría saltado de sitio. Ahora conserva su posición (D-055).
+- Errores míos, no del motor: en el script, dos clics apuntaban donde no había nada y a otra prueba le faltaba el clic; dos errores provocados estaban
+  mal planteados (soltar un objeto sobre sí mismo ya lo rechaza ImGui, y otro no compilaba); y `WindowToPixel` sin invertir no se nota con un clic en
+  el centro del panel, donde invertir no cambia nada. Ese caso lo detectan los tests.
+- Incidencias: la prueba con ratón real se detuvo sola una vez, porque el usuario movió el cursor; la salvaguarda funcionó. La vuelta programada para
+  las 18:51 no se ejecutó, porque el equipo se apagó a las 18:28 (Windows registra un apagado ordenado desde la sesión del usuario, no un fallo).
+- Limitaciones conocidas: si se elige en la escena un objeto dentro de una rama cerrada, la jerarquía no abre la rama; un objeto vacío no se puede
+  elegir en la escena ni se resalta; el resaltado mide un píxel de grueso; no hay deshacer, y eliminar un padre se lleva toda la rama.
+- Pendiente de una persona: 6B.15 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

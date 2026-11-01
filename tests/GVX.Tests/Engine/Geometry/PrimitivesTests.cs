@@ -122,6 +122,36 @@ public class PrimitivesTests
     }
 
     [Fact]
+    public void CreateWireCube_HasTwelveEdgesOfTheSameLengthAndColor()
+    {
+        var color = new Vector3(0.1f, 0.2f, 0.3f);
+        MeshData wire = Primitives.CreateWireCube(color);
+        ReadOnlySpan<Vertex> v = wire.Vertices;
+        ReadOnlySpan<uint> idx = wire.Indices;
+        var edges = new HashSet<(uint, uint)>();
+
+        Assert.Equal(MeshTopology.Lines, wire.Topology);
+        Assert.Equal(12, wire.LineCount);
+        for (int line = 0; line < wire.LineCount; line++)
+        {
+            uint from = idx[line * 2];
+            uint to = idx[(line * 2) + 1];
+            Assert.Equal(1f, Vector3.Distance(v[(int)from].Position, v[(int)to].Position));
+            Assert.Equal(color, v[(int)from].Color);
+            Assert.True(edges.Add((Math.Min(from, to), Math.Max(from, to))), "Una arista está repetida.");
+        }
+    }
+
+    [Fact]
+    public void CreateWireCube_EnvelopsAUnitCube()
+    {
+        MeshData wire = Primitives.CreateWireCube(Vector3.One);
+
+        Assert.Equal(Primitives.CreateCube().BoundsMin, wire.BoundsMin);
+        Assert.Equal(Primitives.CreateCube().BoundsMax, wire.BoundsMax);
+    }
+
+    [Fact]
     public void CreatePlane_IsTwoTrianglesFacingUp()
     {
         MeshData plane = Primitives.CreatePlane();

@@ -65,7 +65,19 @@ public sealed class SceneEditor
         return gameObject;
     }
 
-    /// <summary>Elimina el objeto seleccionado.</summary>
+    /// <summary>
+    /// Crea un objeto sin malla en el punto indicado y lo selecciona. No se ve, pero agrupa: lo que cuelga de él se
+    /// mueve con él. Puede coincidir con otro objeto, porque no tapa a nadie.
+    /// </summary>
+    public GameObject CreateEmpty(Vector3 position)
+    {
+        GameObject gameObject = Scene.CreateObject(Scene.CreateUniqueName("Vacío"));
+        gameObject.Transform.Position = position;
+        _selected = gameObject;
+        return gameObject;
+    }
+
+    /// <summary>Elimina el objeto seleccionado, con todo lo que cuelga de él.</summary>
     /// <returns>El objeto eliminado, o <c>null</c> si no había ninguno seleccionado.</returns>
     public GameObject? DeleteSelected()
     {

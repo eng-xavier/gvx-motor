@@ -1,3 +1,4 @@
+using System.Numerics;
 using GVX.Engine.Geometry;
 
 namespace GVX.Engine.Scene;
@@ -12,4 +13,19 @@ public sealed class MeshRenderer : Component
     }
 
     public MeshData Mesh { get; }
+
+    /// <summary>
+    /// Matriz que convierte un cubo de arista 1 centrado en el origen en la caja que envuelve a la malla, en el lugar
+    /// del mundo donde está el objeto. Sirve para dibujar el resaltado del objeto seleccionado.
+    /// </summary>
+    public Matrix4x4 BoundsMatrix
+    {
+        get
+        {
+            Vector3 size = Mesh.BoundsMax - Mesh.BoundsMin;
+            Vector3 center = (Mesh.BoundsMax + Mesh.BoundsMin) / 2f;
+            Matrix4x4 world = Owner?.WorldMatrix ?? Matrix4x4.Identity;
+            return Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(center) * world;
+        }
+    }
 }

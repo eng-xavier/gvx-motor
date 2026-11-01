@@ -392,3 +392,33 @@ Con ImGui, la interfaz se vuelve a declarar en cada fotograma, en el orden del c
 cambia algo que otro panel usa más abajo, ese panel ya lo ve cambiado en este mismo fotograma. El clic que elige otro objeto es
 también el que termina de escribir el nombre del anterior, y el nombre se aplica justo entonces. Si la selección ya ha cambiado, el nombre
 acaba en el objeto equivocado. La solución es dejar los cambios de selección para el final del fotograma.
+
+## 36. Espacio local y espacio del mundo (Fase 6B)
+
+Cuando un objeto tiene padre, sus valores no dicen dónde está en el mundo, sino dónde está respecto a su padre. Una rueda dice "estoy un metro a
+la derecha del coche", y sigue siendo cierto aunque el coche avance. Para saber dónde dibujarla se encadenan las matrices:
+
+```
+mundo de la rueda = local de la rueda × mundo del coche
+```
+
+El orden importa: se lee de izquierda a derecha, igual que el orden de las operaciones. Primero se coloca la rueda respecto al coche, y después el
+conjunto se lleva al sitio del coche.
+
+Una matriz combinada no siempre se puede volver a separar en posición, rotación y escala. Si se gira un objeto y después se estira en un solo
+eje, queda inclinado, y eso no cabe en esos tres valores.
+
+## 37. Del píxel al mundo: lanzar un rayo (Fase 6B)
+
+La cámara lleva cada punto del mundo a un píxel. El camino contrario no da un punto, sino una recta: todo lo que está sobre ella se ve en ese mismo
+píxel. Para obtenerla se aplica la matriz inversa de vista y proyección a dos puntos del píxel, uno en el plano cercano (profundidad 0) y otro en el
+lejano (profundidad 1).
+
+Después se busca qué triángulo corta esa recta, con el algoritmo de **Möller-Trumbore**. Su determinante dice además desde qué lado llega el rayo, así
+que sirve para descartar las caras traseras igual que hace la GPU al dibujar.
+
+## 38. Caja envolvente (Fase 6B)
+
+La **caja envolvente** de una malla es la más pequeña, alineada con los ejes, que contiene todos sus vértices. Se calcula con el mínimo y el máximo
+de cada coordenada. Es una aproximación barata de la forma del objeto: aquí sirve para resaltar lo seleccionado, y más adelante servirá para no
+dibujar lo que queda fuera de la vista y para acelerar los rayos.

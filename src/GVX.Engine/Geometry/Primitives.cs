@@ -22,6 +22,9 @@ public static class Primitives
     /// <summary>Color del plano: gris claro, para que se distinga del fondo y de la cuadrícula.</summary>
     public static Vector3 PlaneColor { get; } = new(0.70f, 0.72f, 0.75f);
 
+    /// <summary>Color del resaltado del objeto seleccionado: blanco, que no usa ninguna cara ni la cuadrícula.</summary>
+    public static Vector3 SelectionColor { get; } = Vector3.One;
+
     /// <summary>Color de las líneas normales de la cuadrícula: gris.</summary>
     public static Vector3 GridLineColor { get; } = new(0.36f, 0.38f, 0.44f);
 
@@ -100,6 +103,28 @@ public static class Primitives
         }
 
         return new MeshData(vertices, indices);
+    }
+
+    /// <summary>Las 12 aristas de un cubo de arista 1 centrado en el origen, como líneas de un solo color.</summary>
+    public static MeshData CreateWireCube(Vector3 color)
+    {
+        var vertices = new Vertex[8];
+        for (int corner = 0; corner < vertices.Length; corner++)
+        {
+            // Cada bit del número de esquina elige un lado en un eje: 0 es -0,5 y 1 es +0,5.
+            vertices[corner] = new Vertex(
+                new Vector3((corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f, ((corner >> 2) & 1) - 0.5f),
+                color);
+        }
+
+        uint[] indices =
+        [
+            0, 1, 2, 3, 4, 5, 6, 7, // aristas a lo largo de X
+            0, 2, 1, 3, 4, 6, 5, 7, // a lo largo de Y
+            0, 4, 1, 5, 2, 6, 3, 7, // a lo largo de Z
+        ];
+
+        return new MeshData(vertices, indices, MeshTopology.Lines);
     }
 
     /// <summary>

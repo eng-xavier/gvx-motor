@@ -77,17 +77,11 @@ public sealed class Renderer
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     }
 
-    /// <summary>
-    /// Indica si una matriz refleja lo que transforma, como un espejo. Pasa con un número impar de escalas
-    /// negativas: los triángulos pasan a verse en el sentido contrario.
-    /// </summary>
-    public static bool IsMirrored(Matrix4x4 model) => model.GetDeterminant() < 0f;
-
     /// <summary>Dibuja una malla en la posición que indica <paramref name="model"/>, vista desde la cámara.</summary>
     public void Draw(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera)
     {
         // Sin esto, un objeto reflejado se vería del revés: se descartarían sus caras delanteras.
-        GL.FrontFace(IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
+        GL.FrontFace(Transform.IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
 
         shader.Use();
         shader.SetMatrix4(ModelUniform, model);

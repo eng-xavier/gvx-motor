@@ -474,3 +474,41 @@ Cierra la limitación de D-039, porque el campo del nombre lo necesita. `OnKeyDo
 
 **Esc sigue cerrando el editor** cuando no se está escribiendo. Sin nada que guardar aún no hay riesgo real de perder trabajo, pero habrá
 que revisarlo en la Fase 8.
+
+## D-055 · Padres e hijos: el `Transform` es relativo al padre (2026-10-31)
+
+Cada objeto guarda su posición, rotación y escala respecto a su padre, y `WorldMatrix` las combina con las de sus antepasados. Se
+calcula cada vez en lugar de guardarla: con pocos objetos es barato, y así nunca queda desactualizada. Si algún día se mide un problema
+de rendimiento, se añadirá una caché.
+
+- **`GameScene.Objects` sigue siendo la lista completa**, y `Roots`, la de los objetos sin padre. El dibujo y el clic recorren la primera;
+  la jerarquía, la segunda.
+- **Cambiar de padre no mueve el objeto en el mundo:** se recalculan sus valores respecto al nuevo padre. Es lo que se espera al
+  reorganizar la jerarquía. Hay dos excepciones, documentadas en `SetParent`. Con un padre de escala 0, esa matriz no tiene inversa y el
+  objeto se mueve. Y un objeto girado dentro de un padre con escala desigual queda inclinado, algo que no cabe en una posición, una rotación y
+  una escala: conserva su posición, pero su forma puede cambiar.
+- **`Matrix4x4.Decompose` falla con la inclinación, no con la escala 0.** Lo descubrió una prueba que daba por hecho lo contrario.
+- **Eliminar se lleva la rama entera,** y sin deshacer no se puede recuperar. Deshacer llega en la Fase 7.
+- **Objeto vacío en el menú Crear:** no estaba en la propuesta, pero sin él no hay forma de agrupar objetos sin que uno de ellos sea el padre.
+- **Soltar en la jerarquía:** ImGui avisa de que se soltó algo devolviendo un puntero, y comprobar si es nulo exige un método `unsafe`. Es el
+  segundo uso de `AllowUnsafeBlocks` en el editor, junto con el de desactivar `imgui.ini`.
+
+## D-056 · Selección con un rayo, no con un color por objeto (2026-10-31)
+
+Hay dos formas habituales de saber qué hay bajo el cursor: dibujar cada objeto con un color propio en una textura oculta y leer el píxel,
+o lanzar un rayo. Se elige el rayo (`Camera.PixelToRay` y `ScenePicker`, con el algoritmo de Möller-Trumbore): está en el Engine, se puede probar
+sin GPU y solo cuesta algo cuando se hace clic. Con mallas muy grandes habrá que añadir una estructura de aceleración, pero hoy no hace falta.
+
+**Sigue las reglas del dibujo:** gana lo más cercano, las caras traseras no cuentan (un plano no se elige por debajo, porque ahí no se ve) y en
+objetos reflejados se invierte el sentido. La prueba de humo comprueba que cada punto elige lo que se ve en él. Un objeto vacío no se puede elegir
+en la escena, porque no se ve: se elige en la jerarquía.
+
+## D-057 · Resaltado: la caja del objeto, en blanco (2026-10-31)
+
+El objeto seleccionado se rodea con las 12 aristas de su caja. Es un cubo de líneas (`Primitives.CreateWireCube`) y `MeshRenderer.BoundsMatrix`
+lo lleva a su sitio, así que no hace falta un shader ni un búfer nuevos.
+
+- **Respeta la profundidad:** las aristas tapadas no se ven, así que no parece una jaula por delante del objeto. A cambio, si otro objeto lo tapa
+  por completo, el resaltado tampoco se ve; para eso está la fila de la jerarquía.
+- **Blanco** porque el naranja, el color habitual en otros editores, coincide con una cara del cubo.
+- **Un objeto vacío no se resalta,** porque no tiene malla.

@@ -49,4 +49,28 @@ public sealed class Transform
         Matrix4x4.CreateScale(Scale) *
         Matrix4x4.CreateFromQuaternion(Rotation) *
         Matrix4x4.CreateTranslation(Position);
+
+    /// <summary>
+    /// Indica si una matriz refleja lo que transforma, como un espejo. Pasa con un número impar de escalas
+    /// negativas: los triángulos pasan a verse en el sentido contrario.
+    /// </summary>
+    public static bool IsMirrored(Matrix4x4 matrix) => matrix.GetDeterminant() < 0f;
+
+    /// <summary>Toma la posición, la rotación y la escala de una matriz.</summary>
+    /// <returns>
+    /// <c>false</c> si la matriz tiene una inclinación (un objeto girado dentro de un padre con escala desigual), que no
+    /// cabe en estos tres valores; entonces no cambia nada.
+    /// </returns>
+    public bool TrySetFromMatrix(Matrix4x4 matrix)
+    {
+        if (!Matrix4x4.Decompose(matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation))
+        {
+            return false;
+        }
+
+        Scale = scale;
+        Rotation = rotation;
+        Position = translation;
+        return true;
+    }
 }

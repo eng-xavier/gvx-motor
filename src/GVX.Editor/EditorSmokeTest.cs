@@ -31,8 +31,11 @@ internal sealed class EditorSmokeTest
     private static readonly Vector3 CreatedSpherePosition = new(-1.5f, 0.5f, 2.5f);
     private static readonly Vector3 CreatedPlanePosition = new(1.5f, 0f, -2.5f);
 
-    // 4 objetos al final (el inicial, cubo, esfera y plano) y 3 mallas distintas: los cubos comparten la suya.
-    private const int ExpectedObjectCount = 4;
+    // Arista superior delantera de los cubos: el resaltado debe verse en la del seleccionado y no en la del otro.
+    private static readonly Vector3 InitialCubeTopEdge = new(0f, 1f, 0.5f);
+
+    // 5 objetos al final (el inicial, cubo, grupo, esfera y plano) y 3 mallas distintas: los cubos comparten la suya.
+    private const int ExpectedObjectCount = 5;
     private const int ExpectedMeshCount = 3;
 
     // Índices de Primitives.CubeFaceColors.
@@ -63,6 +66,8 @@ internal sealed class EditorSmokeTest
     // Píxeles de la escena que después deben verse iguales en el panel.
     private readonly List<(int X, int Y, Vector3 Color)> _sceneSamples = [];
     private GameObject? _createdCube;
+    private GameObject? _createdSphere;
+    private GameObject? _createdPlane;
     private bool _sceneIsCorrect;
 
     public EditorSmokeTest(Renderer renderer, Camera camera, EditorUi ui, SceneEditor editor, SceneRenderer sceneRenderer)
@@ -77,8 +82,9 @@ internal sealed class EditorSmokeTest
     /// <summary>
     /// Crea un objeto de cada forma con <see cref="SceneEditor"/>, como el menú. El cubo se estira y se gira, para
     /// comprobar que su transformación llega a la imagen. El plano tiene una escala negativa: si no se tuviera en
-    /// cuenta que queda reflejado, se descartaría su cara y no se vería. Otro plano se crea y se elimina justo sobre la
-    /// celda que debe verse vacía: si eliminarlo no lo quitara de la imagen, la prueba lo vería.
+    /// cuenta que queda reflejado, se descartaría su cara y no se vería. La esfera cuelga de un objeto vacío y su posición
+    /// propia es 0: solo estará en su sitio si se tiene en cuenta la de su padre. Otro plano se crea y se elimina justo
+    /// sobre la celda que debe verse vacía: si eliminarlo no lo quitara de la imagen, la prueba lo vería.
     /// </summary>
     public void PrepareScene()
     {
@@ -86,10 +92,13 @@ internal sealed class EditorSmokeTest
         _createdCube.Transform.Scale = CreatedCubeScale;
         _createdCube.Transform.RotationDegrees = CreatedCubeRotationDegrees;
 
-        _editor.CreatePrimitive(PrimitiveShape.Sphere, CreatedSpherePosition);
+        GameObject group = _editor.CreateEmpty(CreatedSpherePosition);
+        _createdSphere = _editor.CreatePrimitive(PrimitiveShape.Sphere, CreatedSpherePosition);
+        _createdSphere.SetParent(group, keepWorldTransform: false);
+        _createdSphere.Transform.Position = Vector3.Zero;
 
-        GameObject plane = _editor.CreatePrimitive(PrimitiveShape.Plane, CreatedPlanePosition);
-        plane.Transform.Scale = new Vector3(-1f, 1f, 1f);
+        _createdPlane = _editor.CreatePrimitive(PrimitiveShape.Plane, CreatedPlanePosition);
+        _createdPlane.Transform.Scale = new Vector3(-1f, 1f, 1f);
 
         _editor.CreatePrimitive(PrimitiveShape.Plane, EmptyCellPoint);
         _editor.DeleteSelected();
@@ -132,9 +141,11 @@ internal sealed class EditorSmokeTest
         bool hiddenAxisVisible = FindLine(HiddenAxisPoint, Primitives.GridAxisXColor, width, height);
         bool aspectIsCorrect = MathF.Abs(_camera.AspectRatio - ((float)width / height)) <= AspectRatioTolerance;
         bool createdAreCorrect = CheckCreatedObjects(width, height);
+        bool highlightIsCorrect = CheckHighlight(width, height);
+        bool pickingIsCorrect = CheckPicking(width, height);
 
         _sceneIsCorrect = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
-            aspectIsCorrect && createdAreCorrect;
+            aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect;
 
         string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
         Log.Info($"Prueba de humo, escena de {width}x{height}: centro {Describe(center)} -> {centerResult}; " +
@@ -187,6 +198,43 @@ internal sealed class EditorSmokeTest
 
         return cubeTop && cubeSide && plane && sphere;
     }
+
+    /// <summary>La caja de color del resaltado rodea al objeto seleccionado, y solo a él.</summary>
+    private bool CheckHighlight(int width, int height)
+    {
+        // El cubo seleccionado está estirado: su arista superior delantera está más alta que la de un cubo normal.
+        Vector3 selectedEdge = CreatedCubePosition + new Vector3(0f, CreatedCubeScale.Y / 2f, CreatedCubeScale.Z / 2f);
+        bool selectedIsHighlighted = FindLine(selectedEdge, Primitives.SelectionColor, width, height);
+        bool otherIsHighlighted = FindLine(InitialCubeTopEdge, Primitives.SelectionColor, width, height);
+
+        Log.Info($"Prueba de humo, resaltado: objeto seleccionado {(selectedIsHighlighted ? "resaltado" : "NO resaltado")}; " +
+                 $"el otro cubo {(otherIsHighlighted ? "TAMBIÉN resaltado" : "sin resaltar")}.");
+
+        return selectedIsHighlighted && !otherIsHighlighted;
+    }
+
+    /// <summary>
+    /// Un clic debe elegir lo que se ve en ese píxel. El mismo cálculo que hace la interfaz, comprobado contra lo que la
+    /// cámara dice que se ve en cada lugar, incluido el hijo de un padre.
+    /// </summary>
+    private bool CheckPicking(int width, int height)
+    {
+        Vector3 toCamera = Vector3.Normalize(_camera.Position - CreatedSpherePosition);
+        bool cube = PickAt(new Vector2(width / 2f, height / 2f), width, height) == _editor.Scene.Objects[0];
+        bool createdCube = PickAt(_camera.WorldToPixel(CreatedCubePosition + new Vector3(0f, 0f, 0.5f), width, height), width, height) == _createdCube;
+        bool sphere = PickAt(_camera.WorldToPixel(CreatedSpherePosition + (toCamera * 0.5f), width, height), width, height) == _createdSphere;
+        bool plane = PickAt(_camera.WorldToPixel(CreatedPlanePosition, width, height), width, height) == _createdPlane;
+        bool nothing = PickAt(new Vector2(width - 5, height - 5), width, height) is null;
+
+        bool isCorrect = cube && createdCube && sphere && plane && nothing;
+        Log.Info($"Prueba de humo, clic en la escena: {(isCorrect ? "cada punto elige su objeto" : "NO elige el objeto que se ve")} " +
+                 $"(cubo {cube}, cubo creado {createdCube}, esfera {sphere}, plano {plane}, nada {nothing}).");
+
+        return isCorrect;
+    }
+
+    private GameObject? PickAt(Vector2 pixel, int width, int height) =>
+        ScenePicker.Pick(_editor.Scene, _camera.PixelToRay(pixel, width, height));
 
     private bool CheckPoint(string name, Vector3 point, Vector3 expected, int width, int height)
     {

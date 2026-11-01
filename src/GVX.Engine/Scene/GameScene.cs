@@ -9,12 +9,16 @@ namespace GVX.Engine.Scene;
 public sealed class GameScene
 {
     private readonly List<GameObject> _objects = [];
+    private readonly List<GameObject> _roots = [];
     private int _nextId = 1;
 
-    /// <summary>Los objetos, en el orden en que se crearon.</summary>
+    /// <summary>Todos los objetos, con y sin padre, en el orden en que se crearon.</summary>
     public IReadOnlyList<GameObject> Objects => _objects;
 
-    /// <summary>Crea un objeto vacío en el origen.</summary>
+    /// <summary>Los objetos sin padre: de ellos cuelga todo lo demás.</summary>
+    public IReadOnlyList<GameObject> Roots => _roots;
+
+    /// <summary>Crea un objeto vacío en el origen y sin padre.</summary>
     /// <exception cref="ArgumentException">Si el nombre está vacío o solo tiene espacios.</exception>
     public GameObject CreateObject(string name)
     {
@@ -22,21 +26,28 @@ public sealed class GameScene
 
         var gameObject = new GameObject(this, _nextId++, name);
         _objects.Add(gameObject);
+        _roots.Add(gameObject);
         return gameObject;
     }
 
-    /// <summary>Quita un objeto de la escena.</summary>
+    /// <summary>Quita un objeto de la escena, junto con todos sus descendientes.</summary>
     /// <returns><c>true</c> si estaba en ella.</returns>
     public bool Remove(GameObject gameObject)
     {
         ArgumentNullException.ThrowIfNull(gameObject);
 
-        if (!_objects.Remove(gameObject))
+        if (!ReferenceEquals(gameObject.Scene, this))
         {
             return false;
         }
 
-        gameObject.Scene = null;
+        gameObject.Detach();
+        foreach (GameObject removed in gameObject.Descendants.Prepend(gameObject))
+        {
+            _objects.Remove(removed);
+            removed.Scene = null;
+        }
+
         return true;
     }
 
@@ -74,7 +85,7 @@ public sealed class GameScene
         }
 
         Vector3 spot = start;
-        while (_objects.Exists(o => Vector3.Distance(o.Transform.Position, spot) < spacing))
+        while (_objects.Exists(o => Vector3.Distance(o.WorldPosition, spot) < spacing))
         {
             spot += step;
         }
@@ -85,4 +96,8 @@ public sealed class GameScene
     /// <summary>Total de triángulos de todo lo que se dibuja en la escena.</summary>
     public int CountTriangles() =>
         _objects.Sum(o => o.GetComponent<MeshRenderer>()?.Mesh.TriangleCount ?? 0);
+
+    internal void AddRoot(GameObject gameObject) => _roots.Add(gameObject);
+
+    internal void RemoveRoot(GameObject gameObject) => _roots.Remove(gameObject);
 }

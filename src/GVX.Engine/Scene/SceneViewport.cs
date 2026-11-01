@@ -41,4 +41,14 @@ public readonly record struct SceneViewport
     /// <summary>Lugar de la ventana donde se ve un píxel de la imagen de la escena.</summary>
     public Vector2 PixelToWindow(int x, int y) =>
         WindowPosition + new Vector2(x / Scale.X, (PixelHeight - 1 - y) / Scale.Y);
+
+    /// <summary>
+    /// Lo contrario de <see cref="PixelToWindow"/>: el lugar de la imagen de la escena que se ve bajo un punto de la
+    /// ventana. El resultado es el centro de ese píxel: en la imagen, el píxel (x, y) ocupa de x a x + 1 y de y a y + 1.
+    /// </summary>
+    public Vector2 WindowToPixel(Vector2 window)
+    {
+        Vector2 fromTopLeft = (window - WindowPosition) * Scale;
+        return new Vector2(fromTopLeft.X + 0.5f, PixelHeight - fromTopLeft.Y - 0.5f);
+    }
 }

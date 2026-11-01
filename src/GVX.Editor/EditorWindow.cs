@@ -39,6 +39,7 @@ internal sealed class EditorWindow : GameWindow
     private Shader? _shader;
     private SceneRenderer? _sceneRenderer;
     private GpuMesh? _grid;
+    private GpuMesh? _selectionBox;
     private Framebuffer? _sceneFramebuffer;
     private ImGuiController? _imGui;
     private EditorSmokeTest? _smokeTestRun;
@@ -131,6 +132,7 @@ internal sealed class EditorWindow : GameWindow
         _sceneRenderer = new SceneRenderer(_renderer, _shader);
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
+        _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
         _sceneLines = grid.LineCount;
         Log.Info($"Escena: {_sceneEditor.Scene.Objects.Count} objeto(s) y {_sceneEditor.Scene.CountTriangles()} triángulos; " +
                  $"cuadrícula de {grid.LineCount} líneas.");
@@ -166,7 +168,7 @@ internal sealed class EditorWindow : GameWindow
         // F encuadra lo seleccionado (o, si no hay nada, el centro de la vista inicial) sin cambiar el ángulo.
         if (!_smokeTest && KeyboardState.IsKeyPressed(Keys.F))
         {
-            _orbitCamera.Frame(_sceneEditor.Selected?.Transform.Position ?? CubePosition, HomeDistance);
+            _orbitCamera.Frame(_sceneEditor.Selected?.WorldPosition ?? CubePosition, HomeDistance);
             Log.Info($"Tecla F: {DescribeCamera()}");
         }
     }
@@ -303,8 +305,8 @@ internal sealed class EditorWindow : GameWindow
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || _shader is null || _sceneRenderer is null || _grid is null || _imGui is null ||
-            _sceneFramebuffer is null || WindowState == WindowState.Minimized)
+        if (_renderer is null || _shader is null || _sceneRenderer is null || _grid is null || _selectionBox is null ||
+            _imGui is null || _sceneFramebuffer is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
@@ -336,7 +338,7 @@ internal sealed class EditorWindow : GameWindow
         EditorSmokeTest? smokeTest = isLastFrame ? _smokeTestRun : null;
 
         // Primero la escena, en su textura. La lectura de píxeles usa el destino activo, que aún es su framebuffer.
-        if (TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _sceneFramebuffer))
+        if (TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _selectionBox, _sceneFramebuffer))
         {
             smokeTest?.CheckScene(_sceneFramebuffer.Width, _sceneFramebuffer.Height);
         }
@@ -372,6 +374,7 @@ internal sealed class EditorWindow : GameWindow
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
         _imGui?.Dispose();
         _sceneFramebuffer?.Dispose();
+        _selectionBox?.Dispose();
         _grid?.Dispose();
         _sceneRenderer?.Dispose();
         _shader?.Dispose();
@@ -382,7 +385,7 @@ internal sealed class EditorWindow : GameWindow
     /// Dibuja la escena en su framebuffer, adaptándolo antes al tamaño del panel. Si el panel no se ve, no dibuja.
     /// </summary>
     /// <returns><c>true</c> si la escena se dibujó y su framebuffer sigue activo.</returns>
-    private bool TryDrawScene(Renderer renderer, Shader shader, SceneRenderer sceneRenderer, GpuMesh grid, Framebuffer framebuffer)
+    private bool TryDrawScene(Renderer renderer, Shader shader, SceneRenderer sceneRenderer, GpuMesh grid, GpuMesh selectionBox, Framebuffer framebuffer)
     {
         SceneViewport viewport = _editorUi.SceneViewport;
         if (viewport.IsEmpty)
@@ -414,6 +417,13 @@ internal sealed class EditorWindow : GameWindow
         // de ellos y la prueba de humo lo detectaría.
         sceneRenderer.Draw(_sceneEditor.Scene, _orbitCamera.Camera);
         renderer.Draw(grid, shader, Matrix4x4.Identity, _orbitCamera.Camera);
+
+        // El resaltado respeta la profundidad: lo que tape al objeto, también tapa su caja.
+        if (_sceneEditor.Selected?.GetComponent<MeshRenderer>() is MeshRenderer selected)
+        {
+            renderer.Draw(selectionBox, shader, selected.BoundsMatrix, _orbitCamera.Camera);
+        }
+
         return true;
     }
 
@@ -426,8 +436,11 @@ internal sealed class EditorWindow : GameWindow
         foreach (GameObject item in _sceneEditor.Scene.Objects)
         {
             Transform transform = item.Transform;
+            string parent = item.Parent is GameObject itemParent
+                ? $", padre '{itemParent.Name}', en el mundo {DescribeVector(item.WorldPosition)}"
+                : string.Empty;
             Log.Info($"  '{item.Name}': posición {DescribeVector(transform.Position)}, " +
-                     $"rotación {DescribeVector(transform.RotationDegrees)}, escala {DescribeVector(transform.Scale)}.");
+                     $"rotación {DescribeVector(transform.RotationDegrees)}, escala {DescribeVector(transform.Scale)}{parent}.");
         }
     }
 

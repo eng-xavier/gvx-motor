@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 6A)
+## Contenido actual (Fase 6B)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -53,14 +53,15 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
 | `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
 | `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (figuras completas, índices dentro de rango). |
-| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara, plano, esfera y cuadrícula con los ejes destacados. |
-| `GVX.Engine` | `Scene/GameScene` | Los objetos de un mundo: crear, quitar, nombres sin repetir, primer punto libre y recuento de triángulos. |
-| `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform` y componentes. |
-| `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer` | Capacidades de un objeto; la primera, indicar qué malla se dibuja. |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara, plano, esfera, cuadrícula con los ejes destacados y cubo de líneas para el resaltado. |
+| `GVX.Engine` | `Scene/GameScene` | Los objetos de un mundo y los que no tienen padre: crear, quitar una rama entera, nombres sin repetir, primer punto libre y recuento de triángulos. |
+| `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform`, componentes, padre e hijos, y su matriz en el mundo. |
+| `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer` | Capacidades de un objeto; la primera, indicar qué malla se dibuja y dónde queda su caja. |
+| `GVX.Engine` | `Scene/Ray`, `Scene/ScenePicker` | Un rayo, y qué objeto toca: el más cercano, con las mismas reglas que el dibujo. |
 | `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar y eliminar. No conoce la interfaz. |
 | `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión, y también en grados para editarla) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
 | `GVX.Engine` | `Scene/EulerAngles` | Conversión entre cuaterniones y grados, incluido el bloqueo de cardán. |
-| `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1), proporción de la ventana y conversión de un punto del mundo a su píxel. |
+| `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1), proporción de la ventana, conversión de un punto del mundo a su píxel y de un píxel a su rayo. |
 | `GVX.Engine` | `Scene/OrbitCamera` | Maneja una `Camera` con un objetivo, una distancia y dos ángulos: órbita, desplazamiento, zoom y encuadre, con sus límites. Recibe números, no eventos de ratón. |
 | `GVX.Engine` | `Scene/SceneViewport` | El lugar de la ventana donde se ve la escena: su tamaño en píxeles y la traducción entre ambos sistemas de coordenadas. |
 | `GVX.Engine` | `Scene/OrbitCameraInput` | Reglas del ratón: un arrastre mueve la cámara según dónde empezó la pulsación. |
@@ -103,9 +104,10 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 6. Subir la cuadrícula a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle. Los
    eventos del ratón van a la interfaz y, si empezaron sobre la escena, a la cámara; los del teclado van a la interfaz y,
    si no se está escribiendo, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
-   1. Se declara la interfaz, y así se sabe el tamaño del panel Escena. Al terminar, se aplica la selección pendiente.
-   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan los objetos y la cuadrícula. Cada
-      malla sube a la GPU la primera vez que hace falta.
+   1. Se declara la interfaz, y así se sabe el tamaño del panel Escena. Al terminar, se aplican la selección y el cambio de
+      padre pendientes.
+   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan los objetos, la cuadrícula y el
+      resaltado de lo seleccionado. Cada malla sube a la GPU la primera vez que hace falta.
    3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena.
 7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
    código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;

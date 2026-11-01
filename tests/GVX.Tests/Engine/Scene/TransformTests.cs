@@ -62,6 +62,74 @@ public class TransformTests
         TestMath.AssertClose(new Vector3(45f, 0f, 0f), transform.RotationDegrees, tolerance: 0.01f);
     }
 
+    [Theory]
+    [InlineData(1f, 1f, 1f, false)]
+    [InlineData(2f, 3f, 4f, false)]
+    [InlineData(-1f, 1f, 1f, true)]
+    [InlineData(1f, -1f, 1f, true)]
+    [InlineData(1f, 1f, -1f, true)]
+    [InlineData(-1f, -1f, 1f, false)]
+    [InlineData(-1f, -1f, -1f, true)]
+    [InlineData(0f, 1f, 1f, false)]
+    public void IsMirrored_DependsOnHowManyScalesAreNegative(float x, float y, float z, bool expected)
+    {
+        Assert.Equal(expected, Transform.IsMirrored(Matrix4x4.CreateScale(x, y, z)));
+    }
+
+    [Fact]
+    public void IsMirrored_DoesNotChangeWithRotationOrPosition()
+    {
+        Matrix4x4 model = Matrix4x4.CreateScale(-1f, 1f, 1f) *
+            Matrix4x4.CreateRotationY(1f) *
+            Matrix4x4.CreateTranslation(3f, 4f, 5f);
+
+        Assert.True(Transform.IsMirrored(model));
+    }
+
+    [Fact]
+    public void TrySetFromMatrix_RecoversTheSameTransformation()
+    {
+        var original = new Transform
+        {
+            Position = new Vector3(1f, 2f, 3f),
+            RotationDegrees = new Vector3(10f, 20f, 30f),
+            Scale = new Vector3(2f, 3f, 4f),
+        };
+        var copy = new Transform();
+
+        Assert.True(copy.TrySetFromMatrix(original.LocalMatrix));
+
+        TestMath.AssertClose(original.Position, copy.Position);
+        TestMath.AssertClose(original.Scale, copy.Scale, tolerance: 0.001f);
+        TestMath.AssertClose(original.RotationDegrees, copy.RotationDegrees, tolerance: 0.05f);
+    }
+
+    [Fact]
+    public void TrySetFromMatrix_WithAShear_ChangesNothing()
+    {
+        var transform = new Transform { Position = new Vector3(1f, 2f, 3f) };
+
+        // Girar y después estirar en un solo eje inclina la figura: ya no es una rotación más una escala.
+        Matrix4x4 sheared = Matrix4x4.CreateRotationY(MathF.PI / 4f) * Matrix4x4.CreateScale(2f, 1f, 1f);
+
+        Assert.False(transform.TrySetFromMatrix(sheared));
+
+        Assert.Equal(new Vector3(1f, 2f, 3f), transform.Position);
+        Assert.Equal(Vector3.One, transform.Scale);
+    }
+
+    [Fact]
+    public void TrySetFromMatrix_WithAZeroScale_KeepsTheScaleAndPosition()
+    {
+        var transform = new Transform();
+        Matrix4x4 flat = Matrix4x4.CreateScale(0f, 1f, 1f) * Matrix4x4.CreateTranslation(1f, 2f, 3f);
+
+        Assert.True(transform.TrySetFromMatrix(flat));
+
+        TestMath.AssertClose(new Vector3(1f, 2f, 3f), transform.Position);
+        TestMath.AssertClose(new Vector3(0f, 1f, 1f), transform.Scale);
+    }
+
     [Fact]
     public void LocalMatrix_ScalesThenRotatesThenTranslates()
     {

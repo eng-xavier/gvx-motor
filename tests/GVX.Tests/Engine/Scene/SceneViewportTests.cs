@@ -7,6 +7,29 @@ public class SceneViewportTests
 {
     private static readonly Vector2 Position = new(10f, 38f);
 
+    [Theory]
+    [InlineData(1f, 0, 0)]
+    [InlineData(1f, 957, 681)]
+    [InlineData(1f, 100, 200)]
+    [InlineData(2f, 100, 200)]
+    public void WindowToPixel_GivesTheCenterOfThePixelShownThere(float scale, int x, int y)
+    {
+        var viewport = new SceneViewport(Position, new Vector2(958f, 682f), new Vector2(scale));
+
+        Vector2 pixel = viewport.WindowToPixel(viewport.PixelToWindow(x, y));
+
+        Assert.Equal(new Vector2(x + 0.5f, y + 0.5f), pixel);
+    }
+
+    [Fact]
+    public void WindowToPixel_TheTopOfThePanelIsTheTopOfTheImage()
+    {
+        var viewport = new SceneViewport(Position, new Vector2(958f, 682f), Vector2.One);
+
+        // En la ventana, la Y crece hacia abajo; en la imagen, hacia arriba.
+        Assert.Equal(681.5f, viewport.WindowToPixel(Position).Y);
+    }
+
     [Fact]
     public void WithScaleOne_PixelsAndWindowUnitsCoincide()
     {

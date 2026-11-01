@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 7 minutos. Corresponde a la versión 0.6.0 (Fase 6A).
+Guía para enseñar el editor en unos 8 minutos. Corresponde a la versión 0.6.1 (Fase 6B).
 
 ## Antes de empezar
 
@@ -41,7 +41,21 @@ actualiza en directo.
 | Escribe algo en el nombre y pulsa **Esc** | Se cancela el texto y el editor no se cierra |
 | Selecciona un objeto y pulsa **Supr** | Desaparece de la escena y de la lista |
 
-### 3. La cámara (1 minuto)
+### 3. Elegir y agrupar (1 minuto)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Haz clic en un objeto, **en la escena** | Se selecciona y una caja blanca lo rodea |
+| Haz clic en el suelo | La caja desaparece: no hay nada seleccionado |
+| Arrastra la fila **Esfera** sobre la fila **Cubo** | Pasa a colgar de él, y no se mueve en la escena |
+| Selecciona **Cubo** y cambia su posición | La esfera lo sigue |
+| Selecciona **Esfera** | El Inspector dice quién es su padre y dónde queda en el mundo |
+| Suelta la fila **Esfera** en la zona vacía de la lista | Vuelve a no tener padre, sin moverse |
+
+> Idea que contar: un clic es un rayo que sale de la cámara y busca el primer triángulo que corta, con las mismas reglas que
+> el dibujo. Por eso se elige exactamente lo que se ve.
+
+### 4. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -51,7 +65,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 4. Ratón compartido (30 segundos)
+### 5. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -59,7 +73,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 5. Paneles acoplables (2 minutos)
+### 6. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -69,18 +83,18 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 6. Cierre (30 segundos)
+### 7. Cierre (30 segundos)
 
 **Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** y enseña la consola: dice cómo quedó cada objeto, y
 al final:
 
 ```
-Recursos de GPU: 21 creados, 21 liberados.
+Recursos de GPU: 24 creados, 24 liberados.
 GVX Motor se cerró correctamente.
 ```
 
 > Idea que contar: cada objeto que se crea en la tarjeta gráfica se cuenta y se libera. Si alguno quedara sin liberar,
-> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 15 con solo el cubo, y 3 más por
+> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 18 con solo el cubo, y 3 más por
 > cada forma distinta.
 
 ## Si alguien pregunta

@@ -64,6 +64,47 @@ public class GameObjectTests
     }
 
     [Fact]
+    public void BoundsMatrix_TurnsAUnitCubeIntoTheBoxOfTheMesh()
+    {
+        GameObject gameObject = NewObject();
+        var meshRenderer = gameObject.AddComponent(new MeshRenderer(Primitives.CreateSphere(radius: 2f)));
+        gameObject.Transform.Position = new System.Numerics.Vector3(10f, 0f, 0f);
+
+        // La esquina (+0,5; +0,5; +0,5) del cubo unidad pasa a la de la caja de la esfera, de radio 2, en su sitio.
+        TestMath.AssertClose(
+            new System.Numerics.Vector3(12f, 2f, 2f),
+            System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0.5f), meshRenderer.BoundsMatrix),
+            tolerance: 0.01f);
+    }
+
+    [Fact]
+    public void BoundsMatrix_OfAFlatMesh_IsFlat()
+    {
+        var meshRenderer = NewObject().AddComponent(new MeshRenderer(Primitives.CreatePlane()));
+
+        TestMath.AssertClose(
+            new System.Numerics.Vector3(0.5f, 0f, 0.5f),
+            System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0.5f), meshRenderer.BoundsMatrix));
+    }
+
+    [Fact]
+    public void BoundsMatrix_FollowsTheParent()
+    {
+        var scene = new GameScene();
+        GameObject parent = scene.CreateObject("Padre");
+        parent.Transform.Position = new System.Numerics.Vector3(5f, 0f, 0f);
+        GameObject child = scene.CreateObject("Hijo");
+        child.SetParent(parent);
+        var meshRenderer = child.AddComponent(new MeshRenderer(Primitives.CreateCube()));
+
+        parent.Transform.Position = new System.Numerics.Vector3(7f, 0f, 0f);
+
+        TestMath.AssertClose(
+            new System.Numerics.Vector3(2.5f, 0.5f, 0.5f),
+            System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0.5f), meshRenderer.BoundsMatrix));
+    }
+
+    [Fact]
     public void MeshRenderer_RequiresAMesh()
     {
         Assert.Throws<ArgumentNullException>(() => new MeshRenderer(null!));

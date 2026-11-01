@@ -13,6 +13,17 @@ public class MeshDataTests
     ];
 
     [Fact]
+    public void Bounds_EnvelopEveryVertex()
+    {
+        var mesh = new MeshData(
+            [new(new Vector3(-1f, 5f, 2f), Vector3.One), new(new Vector3(3f, -2f, 4f), Vector3.One), new(new Vector3(0f, 0f, -6f), Vector3.One)],
+            [0, 1, 2]);
+
+        Assert.Equal(new Vector3(-1f, -2f, -6f), mesh.BoundsMin);
+        Assert.Equal(new Vector3(3f, 5f, 4f), mesh.BoundsMax);
+    }
+
+    [Fact]
     public void Constructor_AcceptsValidTriangle()
     {
         var mesh = new MeshData(ThreeVertices, [0, 1, 2]);

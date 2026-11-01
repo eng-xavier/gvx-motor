@@ -31,6 +31,9 @@ internal sealed class EditorUi
     private const string InspectorTitle = "Inspector";
     private const string StatsTitle = "Estadísticas";
 
+    // Tipo de lo que se arrastra en la jerarquía. El objeto en sí se guarda en _draggedObject.
+    private const string ObjectPayload = "GVX_OBJECT";
+
     // Bytes UTF-8 que admite el campo del nombre, incluido el final de la cadena.
     private const uint MaxNameBytes = 128;
 
@@ -68,6 +71,11 @@ internal sealed class EditorUi
     // terminado con ese mismo clic y se aplica en este fotograma: debe llegarle al objeto que se estaba editando.
     private bool _selectionPending;
     private GameObject? _pendingSelection;
+
+    // Cambiar un padre altera las listas que recorre la jerarquía, así que también espera al final del fotograma.
+    private GameObject? _draggedObject;
+    private GameObject? _pendingChild;
+    private GameObject? _pendingParent;
 
     private string _nameBuffer = string.Empty;
     private bool _nameFieldActive;
@@ -116,13 +124,29 @@ internal sealed class EditorUi
         BuildInspectorPanel(data.Editor);
         BuildStatsPanel(data);
         BuildAboutWindow(data);
+        ApplyPendingChanges(data.Editor);
+    }
 
+    private void ApplyPendingChanges(SceneEditor editor)
+    {
         if (_selectionPending)
         {
-            data.Editor.Select(_pendingSelection);
+            editor.Select(_pendingSelection);
             _selectionPending = false;
             _pendingSelection = null;
-            Log.Info(data.Editor.Selected is GameObject selected ? $"Seleccionado: '{selected.Name}'." : "Selección vacía.");
+            Log.Info(editor.Selected is GameObject selected ? $"Seleccionado: '{selected.Name}'." : "Selección vacía.");
+        }
+
+        if (_pendingChild is GameObject child)
+        {
+            if (!ReferenceEquals(child.Parent, _pendingParent))
+            {
+                child.SetParent(_pendingParent);
+                Log.Info($"Padre de '{child.Name}': {(_pendingParent is GameObject parent ? $"'{parent.Name}'" : "ninguno")}.");
+            }
+
+            _pendingChild = null;
+            _pendingParent = null;
         }
     }
 
@@ -160,6 +184,12 @@ internal sealed class EditorUi
             BuildCreateItem(data, "Cubo", PrimitiveShape.Cube);
             BuildCreateItem(data, "Plano", PrimitiveShape.Plane);
             BuildCreateItem(data, "Esfera", PrimitiveShape.Sphere);
+            if (ImGui.MenuItem("Objeto vacío"))
+            {
+                GameObject created = data.Editor.CreateEmpty(data.Camera.Target);
+                Log.Info($"Menú Crear > Objeto vacío: '{created.Name}'.");
+            }
+
             ImGui.EndMenu();
         }
 
@@ -219,7 +249,8 @@ internal sealed class EditorUi
     {
         if (editor.DeleteSelected() is GameObject deleted)
         {
-            Log.Info($"Eliminado: '{deleted.Name}'.");
+            int descendants = deleted.Descendants.Count();
+            Log.Info(descendants > 0 ? $"Eliminado: '{deleted.Name}' y {descendants} objeto(s) que colgaban de él." : $"Eliminado: '{deleted.Name}'.");
         }
     }
 
@@ -265,7 +296,7 @@ internal sealed class EditorUi
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(style.ItemSpacing.X, 0f));
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(style.FramePadding.X, HierarchyRowPadding));
 
-            foreach (GameObject gameObject in editor.Scene.Objects)
+            foreach (GameObject gameObject in editor.Scene.Roots)
             {
                 BuildHierarchyRow(editor, gameObject);
             }
@@ -280,7 +311,11 @@ internal sealed class EditorUi
 
     private void BuildHierarchyRow(SceneEditor editor, GameObject gameObject)
     {
-        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.FramePadding;
+        bool hasChildren = gameObject.Children.Count > 0;
+
+        // Solo la flecha abre o cierra la rama: un clic en el nombre es para seleccionar.
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.FramePadding |
+            (hasChildren ? ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen);
         bool isSelected = ReferenceEquals(gameObject, editor.Selected);
         if (isSelected)
         {
@@ -289,7 +324,7 @@ internal sealed class EditorUi
 
         // La fila se identifica por el número del objeto, porque dos objetos pueden llamarse igual. El nombre se
         // duplica el "%" porque ImGui lo trata como un formato de printf, y un nombre como "50%d" lo haría fallar.
-        ImGui.TreeNodeEx(gameObject.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), flags, gameObject.Name.Replace("%", "%%", StringComparison.Ordinal));
+        bool isOpen = ImGui.TreeNodeEx(gameObject.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), flags, gameObject.Name.Replace("%", "%%", StringComparison.Ordinal));
         HierarchyRowCount++;
 
         if (isSelected)
@@ -297,13 +332,56 @@ internal sealed class EditorUi
             SelectedRowRect = (ImGui.GetItemRectMin(), ImGui.GetItemRectSize());
         }
 
-        if (ImGui.IsItemClicked())
+        if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
         {
             RequestSelection(gameObject);
         }
+
+        if (ImGui.BeginDragDropSource())
+        {
+            _draggedObject = gameObject;
+            ImGui.SetDragDropPayload(ObjectPayload, IntPtr.Zero, 0);
+            ImGui.TextUnformatted(gameObject.Name);
+            ImGui.EndDragDropSource();
+        }
+
+        BuildDropTarget(gameObject);
+
+        if (hasChildren && isOpen)
+        {
+            foreach (GameObject child in gameObject.Children)
+            {
+                BuildHierarchyRow(editor, child);
+            }
+
+            ImGui.TreePop();
+        }
     }
 
-    /// <summary>Un clic en la zona vacía bajo la lista quita la selección.</summary>
+    /// <summary>
+    /// El último elemento declarado admite que le suelten un objeto, que pasa a ser hijo de <paramref name="newParent"/>
+    /// o, con <c>null</c>, a no tener padre. Donde no se puede soltar, ni siquiera se resalta.
+    /// </summary>
+    private void BuildDropTarget(GameObject? newParent)
+    {
+        if (!ImGui.BeginDragDropTarget())
+        {
+            return;
+        }
+
+        if (_draggedObject is GameObject dragged && dragged.CanHaveParent(newParent) && WasDelivered(ImGui.AcceptDragDropPayload(ObjectPayload)))
+        {
+            _pendingChild = dragged;
+            _pendingParent = newParent;
+        }
+
+        ImGui.EndDragDropTarget();
+    }
+
+    // ImGui devuelve un puntero nulo mientras no se suelta, y comprobarlo solo se puede hacer en código no seguro.
+    private static unsafe bool WasDelivered(ImGuiPayloadPtr payload) => payload.NativePtr != null;
+
+    /// <summary>Un clic en la zona vacía bajo la lista quita la selección, y soltar ahí un objeto le quita el padre.</summary>
     private void BuildHierarchyEmptyArea()
     {
         Vector2 available = ImGui.GetContentRegionAvail();
@@ -317,6 +395,8 @@ internal sealed class EditorUi
         {
             RequestSelection(null);
         }
+
+        BuildDropTarget(null);
     }
 
     private void RequestSelection(GameObject? gameObject)
@@ -357,6 +437,13 @@ internal sealed class EditorUi
                     Framebuffer.PanelTopLeftUv,
                     Framebuffer.PanelBottomRightUv);
                 SceneHovered = ImGui.IsItemHovered();
+
+                // Un clic en la imagen selecciona lo que se ve bajo el cursor, o nada si ahí no hay ningún objeto.
+                if (ImGui.IsItemClicked())
+                {
+                    Ray ray = data.Camera.Camera.PixelToRay(viewport.WindowToPixel(ImGui.GetMousePos()), viewport.PixelWidth, viewport.PixelHeight);
+                    RequestSelection(ScenePicker.Pick(data.Editor.Scene, ray));
+                }
             }
         }
 
@@ -383,6 +470,7 @@ internal sealed class EditorUi
                 ImGui.Separator();
                 BuildTransformFields(selected.Transform);
                 BuildComponentList(selected);
+                BuildParentInfo(selected);
             }
             else
             {
@@ -449,6 +537,18 @@ internal sealed class EditorUi
         {
             ImGui.Separator();
             ImGui.TextUnformatted($"Malla: {meshRenderer.Mesh.VertexCount} vértices, {meshRenderer.Mesh.TriangleCount} triángulos");
+        }
+    }
+
+    /// <summary>Con padre, los campos son relativos a él: por eso se dice de quién y dónde queda en el mundo.</summary>
+    private static void BuildParentInfo(GameObject selected)
+    {
+        if (selected.Parent is GameObject parent)
+        {
+            Vector3 world = selected.WorldPosition;
+            ImGui.Separator();
+            ImGui.TextUnformatted($"Padre: {parent.Name}");
+            ImGui.TextUnformatted(FormattableString.Invariant($"En el mundo: ({world.X:0.00}, {world.Y:0.00}, {world.Z:0.00})"));
         }
     }
 

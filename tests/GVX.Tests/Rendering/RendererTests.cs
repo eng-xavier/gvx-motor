@@ -89,28 +89,16 @@ public class RendererTests
         Assert.DoesNotContain(Primitives.CubeFaceColors, face => Renderer.ColorsMatch(Primitives.PlaneColor, face));
     }
 
-    [Theory]
-    [InlineData(1f, 1f, 1f, false)]
-    [InlineData(2f, 3f, 4f, false)]
-    [InlineData(-1f, 1f, 1f, true)]
-    [InlineData(1f, -1f, 1f, true)]
-    [InlineData(1f, 1f, -1f, true)]
-    [InlineData(-1f, -1f, 1f, false)]
-    [InlineData(-1f, -1f, -1f, true)]
-    [InlineData(0f, 1f, 1f, false)]
-    public void IsMirrored_DependsOnHowManyScalesAreNegative(float x, float y, float z, bool expected)
-    {
-        Assert.Equal(expected, Renderer.IsMirrored(Matrix4x4.CreateScale(x, y, z)));
-    }
-
     [Fact]
-    public void IsMirrored_DoesNotChangeWithRotationOrPosition()
+    public void SelectionColor_IsDistinguishableFromEverythingElseInTheScene()
     {
-        Matrix4x4 model = Matrix4x4.CreateScale(-1f, 1f, 1f) *
-            Matrix4x4.CreateRotationY(1f) *
-            Matrix4x4.CreateTranslation(3f, 4f, 5f);
-
-        Assert.True(Renderer.IsMirrored(model));
+        // La prueba de humo busca el resaltado por su color: nada más puede tenerlo.
+        Assert.False(Renderer.IsBackgroundColor(Primitives.SelectionColor));
+        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.PlaneColor));
+        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridLineColor));
+        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridAxisXColor));
+        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridAxisZColor));
+        Assert.DoesNotContain(Primitives.CubeFaceColors, face => Renderer.ColorsMatch(Primitives.SelectionColor, face));
     }
 
     [Fact]

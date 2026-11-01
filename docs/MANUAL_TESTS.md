@@ -206,3 +206,33 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
   ve, cuatro paneles en su lugar, filas, inspector y resaltado. Código 0.
 - Recursos de GPU: 21 creados y 21 liberados en la prueba de humo; 3 mallas para 4 objetos.
 - La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).
+
+> Desde la Fase 6B, en 6A.3 el objeto seleccionado además se rodea con una caja blanca, y la prueba de humo da 24 recursos de GPU.
+
+## Fase 6B: padres e hijos, clic en la escena y resaltado
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 6B.1 | Hacer clic en el cubo, en la escena | Se selecciona: fila resaltada, datos en el Inspector y caja blanca a su alrededor | 🖱️ Con ratón real |
+| 6B.2 | Hacer clic en el suelo o en el cielo | No queda nada seleccionado y la caja desaparece | 🖱️ Con ratón real |
+| 6B.3 | Con dos objetos, uno delante del otro, hacer clic donde se solapan | Se elige el que se ve | 🖱️ Con ratón real |
+| 6B.4 | Orbitar, desplazar, mover un divisor y volver a hacer clic | Sigue eligiendo lo que hay bajo el cursor | 🖱️ Con ratón real |
+| 6B.5 | Crear un plano y una esfera y seleccionarlos | La caja del plano es un rectángulo y la de la esfera la envuelve | 🖱️ Con ratón real |
+| 6B.6 | Arrastrar una fila de la jerarquía sobre otra | Pasa a colgar de ella, y no se mueve en la escena | 🖱️ Con ratón real |
+| 6B.7 | Mover y girar el padre | El hijo lo sigue | 🖱️ Con ratón real |
+| 6B.8 | Soltar el hijo en la zona vacía de la lista | Deja de tener padre, y no se mueve en la escena | 🖱️ Con ratón real |
+| 6B.9 | Arrastrar un padre sobre sí mismo o sobre su hijo | No pasa nada: ahí no se puede soltar | 🖱️ Con ratón real |
+| 6B.10 | Hacer clic en la flecha de un padre | La rama se cierra y se abre, sin cambiar la selección | 🖱️ Con ratón real |
+| 6B.11 | Seleccionar un hijo y mirar el Inspector | Dice quién es su padre y dónde queda en el mundo; **F** lo encuadra | 🖱️ Con ratón real |
+| 6B.12 | Eliminar un padre | Desaparece con todo lo que cuelga de él | 🖱️ Con ratón real |
+| 6B.13 | **Crear → Objeto vacío** y usarlo de padre | No se ve ni se resalta, pero lo que cuelga de él lo sigue | 🖱️ Con ratón real |
+| 6B.14 | Sacar la escena a una ventana flotante y hacer clic en el cubo | Lo selecciona | 🖱️ Con ratón real |
+| 6B.15 | Usarlo un rato | El resaltado se ve bien y arrastrar filas resulta cómodo | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: hijo en el sitio de su padre, resaltado solo en lo seleccionado, clic que elige lo que se ve, 5 filas y 3 mallas. Código 0.
+- Recursos de GPU: 24 creados y 24 liberados en la prueba de humo; 18 y 18 solo con el cubo inicial.
+- La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).

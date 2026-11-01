@@ -60,4 +60,26 @@ public sealed class Camera
             ((clip.X / clip.W) + 1f) * 0.5f * width,
             ((clip.Y / clip.W) + 1f) * 0.5f * height);
     }
+
+    /// <summary>
+    /// Lo contrario de <see cref="WorldToPixel"/>: el rayo de todos los puntos del mundo que se ven en un lugar de la
+    /// imagen, desde el plano cercano hacia el lejano. El origen (0, 0) es la esquina inferior izquierda.
+    /// </summary>
+    public Ray PixelToRay(Vector2 pixel, int width, int height)
+    {
+        Matrix4x4.Invert(ViewMatrix * ProjectionMatrix, out Matrix4x4 clipToWorld);
+
+        float x = (pixel.X / width * 2f) - 1f;
+        float y = (pixel.Y / height * 2f) - 1f;
+        Vector3 near = Unproject(new Vector4(x, y, 0f, 1f), clipToWorld);
+        Vector3 far = Unproject(new Vector4(x, y, 1f, 1f), clipToWorld);
+
+        return new Ray(near, Vector3.Normalize(far - near));
+    }
+
+    private static Vector3 Unproject(Vector4 clip, Matrix4x4 clipToWorld)
+    {
+        Vector4 world = Vector4.Transform(clip, clipToWorld);
+        return new Vector3(world.X, world.Y, world.Z) / world.W;
+    }
 }
