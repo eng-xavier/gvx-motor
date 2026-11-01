@@ -52,9 +52,10 @@ internal sealed class EditorWindow : GameWindow
         _exitAfterFrames = options.ExitAfterFrames;
         _smokeTest = options.SmokeTest;
 
-        // El editor arranca con un cubo y sin nada seleccionado.
+        // El editor arranca con un cubo y sin nada seleccionado. Ese cubo es el punto de partida: no se puede deshacer.
         _sceneEditor.CreatePrimitive(PrimitiveShape.Cube, CubePosition);
         _sceneEditor.Select(null);
+        _sceneEditor.History.Clear();
     }
 
     /// <summary>Resultado de la prueba de humo; <c>null</c> si no llegó a ejecutarse.</summary>
@@ -153,8 +154,9 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnUpdateFrame(args);
 
-        // Mientras se escribe en un campo, el teclado es de ese campo: Esc cancela el texto y F es una letra más.
-        if (_imGui is { WantsTextInput: true })
+        // Mientras se escribe en un campo, el teclado es de ese campo: Esc cancela el texto y F es una letra más. Y
+        // mientras se arrastra un asa, Esc cancela el arrastre, no cierra el editor.
+        if (_imGui is { WantsTextInput: true } || _editorUi.Gizmo.IsDragging)
         {
             return;
         }

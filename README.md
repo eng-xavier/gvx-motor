@@ -7,10 +7,10 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.6.1, Fase 6 completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
-y esferas, se eligen con un clic en la **Escena** o en la **Jerarquía**, se agrupan con padres e hijos y se cambian en el
-**Inspector**: nombre, posición, rotación y escala. Lo seleccionado se rodea con una caja blanca, sobre una cuadrícula y con una
-cámara orbital. La guía para enseñarlo está en
+**Versión 0.7.0, Fase 7 completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
+y esferas, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
+arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja blanca,
+sobre una cuadrícula y con una cámara orbital. La guía para enseñarlo está en
 [docs/DEMO.md](docs/DEMO.md). Todavía no se guarda nada: llega en la Fase 8. Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -69,10 +69,23 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Hacer que cuelgue de otro | Arrastrar su fila sobre la del padre. Sigue a su padre y no se mueve al cambiarlo. Soltarlo en la zona vacía de la lista le quita el padre |
 | Abrir o cerrar una rama | La flecha de la fila |
 | Cambiar el nombre | Campo **Nombre** del Inspector; se aplica con Intro o al hacer clic en otro sitio, y Esc lo cancela |
-| Cambiar posición, rotación o escala | Arrastrar el número, o doble clic para escribirlo |
+| Cambiar posición, rotación o escala | Arrastrar un asa en la **Escena** (ver abajo), arrastrar el número en el Inspector, o doble clic para escribirlo |
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
+
+### Manipuladores y deshacer
+
+| Acción | Control |
+|---|---|
+| Mover | Tecla **W**: arrastrar una de las tres asas, en los ejes del mundo |
+| Rotar | Tecla **E**: arrastrar uno de los tres anillos, alrededor de los ejes del mundo |
+| Escalar | Tecla **R**: arrastrar una de las tres asas, en los ejes del objeto |
+| Cancelar un arrastre | **Esc** sin soltar el botón |
+| Deshacer | **Ctrl+Z**, o **Editar → Deshacer** |
+| Rehacer | **Ctrl+Y** o **Ctrl+Mayús+Z**, o **Editar → Rehacer** |
+
+Se deshacen crear, eliminar, cambiar nombres, valores y padres, hasta 200 pasos. Un arrastre entero es un solo paso. Seleccionar no se deshace.
 
 ### Paneles
 
@@ -84,9 +97,10 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 | Menú | Opción |
 |---|---|
 | Archivo | Salir |
-| Editar | Eliminar |
+| Editar | Deshacer, Rehacer, Eliminar |
 | Crear | Cubo, Plano, Esfera, Objeto vacío |
 | Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
+| Herramientas | Mover, Rotar, Escalar |
 | Ayuda | Acerca de |
 
 ### Pruebas automáticas de la ventana
@@ -100,8 +114,9 @@ dotnet run --project src/GVX.Editor -- --exit-after-frames 120
 central debe ser una cara del cubo, los objetos creados deben verse con su transformación y la de su padre, el resaltado debe rodear
 solo a lo seleccionado, un clic debe elegir lo que se ve en cada punto, los ejes deben verse donde la cámara dice, el tramo de eje
 que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
-la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, y el panel
-Escena mostrando esa misma imagen, sin moverla ni invertirla. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El
+la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
+manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
+cambio y mueve un objeto con el manipulador: si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El
 código de salida indica el resultado:
 
 | Código | Significado |

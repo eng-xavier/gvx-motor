@@ -422,3 +422,30 @@ que sirve para descartar las caras traseras igual que hace la GPU al dibujar.
 La **caja envolvente** de una malla es la más pequeña, alineada con los ejes, que contiene todos sus vértices. Se calcula con el mínimo y el máximo
 de cada coordenada. Es una aproximación barata de la forma del objeto: aquí sirve para resaltar lo seleccionado, y más adelante servirá para no
 dibujar lo que queda fuera de la vista y para acelerar los rayos.
+
+## 39. Deshacer: el patrón Comando (Fase 7)
+
+Para deshacer, cada cambio se guarda como un objeto que sabe dos cosas: cómo volver a hacerse y cómo revertirse. Es el **patrón Comando**. Se usan dos pilas:
+
+```
+hacer algo  ->  va a la pila de deshacer, y la de rehacer se vacía
+deshacer    ->  pasa de la pila de deshacer a la de rehacer
+rehacer     ->  pasa de la pila de rehacer a la de deshacer
+```
+
+La pila de rehacer se vacía con cada cambio nuevo porque lo deshecho ya no encaja con lo que hay: partía de una situación que dejó de existir.
+
+## 40. Del ratón a un eje: el punto más cercano entre dos rectas (Fase 7)
+
+Al arrastrar un asa, el ratón define un rayo en 3D y el asa, una recta: casi nunca se cortan. Lo que se busca es el punto de la recta del asa que queda más cerca del rayo. Se
+calcula con una fórmula cuyo denominador es `1 - (a · d)²`, donde `a` y `d` son las dos direcciones. Si las rectas son casi paralelas, ese denominador se acerca a 0
+y el resultado se dispara: un píxel de ratón movería el objeto una distancia enorme. Por eso ahí no se hace nada.
+
+Para rotar, en cambio, se corta el rayo con el plano del anillo y se mide el ángulo de ese punto respecto al centro. El giro es la diferencia entre el ángulo actual y el
+de cuando empezó el arrastre.
+
+## 41. Qué objeto recibe los errores: calcular desde el inicio (Fase 7)
+
+Hay dos formas de seguir un arrastre: sumar en cada fotograma lo que se movió el ratón, o calcular cada vez el resultado desde cómo estaba todo al empezar. La primera
+acumula los errores de redondeo de cada paso, y al volver al punto de partida el objeto ya no queda donde estaba. La segunda no acumula nada: siempre hay un solo cálculo
+entre el estado inicial y el actual.

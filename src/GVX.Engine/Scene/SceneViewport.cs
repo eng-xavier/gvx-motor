@@ -43,6 +43,13 @@ public readonly record struct SceneViewport
         WindowPosition + new Vector2(x / Scale.X, (PixelHeight - 1 - y) / Scale.Y);
 
     /// <summary>
+    /// Lugar de la ventana donde se ve un punto cualquiera de la imagen, no necesariamente el centro de un píxel. Lo
+    /// contrario de <see cref="WindowToPixel"/>. Sirve para dibujar encima de la escena.
+    /// </summary>
+    public Vector2 ImagePointToWindow(Vector2 point) =>
+        WindowPosition + new Vector2((point.X - 0.5f) / Scale.X, (PixelHeight - point.Y - 0.5f) / Scale.Y);
+
+    /// <summary>
     /// Lo contrario de <see cref="PixelToWindow"/>: el lugar de la imagen de la escena que se ve bajo un punto de la
     /// ventana. El resultado es el centro de ese píxel: en la imagen, el píxel (x, y) ocupa de x a x + 1 y de y a y + 1.
     /// </summary>

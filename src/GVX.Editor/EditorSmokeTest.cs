@@ -88,22 +88,50 @@ internal sealed class EditorSmokeTest
     /// </summary>
     public void PrepareScene()
     {
+        // Deshacer y rehacer cada cambio debe dejarlo todo igual: si algo se perdiera, los píxeles no coincidirían.
         _createdCube = _editor.CreatePrimitive(PrimitiveShape.Cube, CreatedCubePosition);
+        _editor.History.Undo();
+        _editor.History.Redo();
+        TransformState before = _createdCube.Transform.Capture();
         _createdCube.Transform.Scale = CreatedCubeScale;
         _createdCube.Transform.RotationDegrees = CreatedCubeRotationDegrees;
+        _editor.RecordTransformChange(_createdCube, before);
+        _editor.History.Undo();
+        _editor.History.Redo();
 
         GameObject group = _editor.CreateEmpty(CreatedSpherePosition);
         _createdSphere = _editor.CreatePrimitive(PrimitiveShape.Sphere, CreatedSpherePosition);
         _createdSphere.SetParent(group, keepWorldTransform: false);
         _createdSphere.Transform.Position = Vector3.Zero;
 
-        _createdPlane = _editor.CreatePrimitive(PrimitiveShape.Plane, CreatedPlanePosition);
+        _createdPlane = _editor.CreatePrimitive(PrimitiveShape.Plane, CreatedPlanePosition - Vector3.UnitX);
         _createdPlane.Transform.Scale = new Vector3(-1f, 1f, 1f);
+        MovePlaneWithTheGizmo(_createdPlane);
 
         _editor.CreatePrimitive(PrimitiveShape.Plane, EmptyCellPoint);
         _editor.DeleteSelected();
+        _editor.History.Undo();
+        _editor.History.Redo();
 
         _editor.Select(_createdCube);
+    }
+
+    /// <summary>
+    /// El plano nace un metro antes de su sitio y lo lleva hasta él el asa X del manipulador, con el mismo cálculo que un
+    /// arrastre real: si algo fallara, en su punto de la imagen no estaría el plano.
+    /// </summary>
+    private void MovePlaneWithTheGizmo(GameObject plane)
+    {
+        const int ImageSize = 1000;
+        Ray RayThrough(Vector3 point) => _camera.PixelToRay(_camera.WorldToPixel(point, ImageSize, ImageSize), ImageSize, ImageSize);
+
+        TransformGizmo gizmo = _ui.Gizmo;
+        Vector3 start = plane.Transform.Position;
+        gizmo.BeginDrag(plane, _camera, GizmoAxis.X, RayThrough(start + (Vector3.UnitX * 0.5f)));
+        gizmo.UpdateDrag(RayThrough(start + (Vector3.UnitX * 1.5f)));
+        _editor.RecordTransformChange(plane, gizmo.EndDrag());
+        _editor.History.Undo();
+        _editor.History.Redo();
     }
 
     /// <summary>
@@ -168,8 +196,53 @@ internal sealed class EditorSmokeTest
         bool panelsAreDocked = CheckDocking();
         bool selectionIsShown = CheckSelection(framebufferHeight);
         bool panelShowsScene = CheckScenePanel(framebufferHeight);
+        bool gizmoIsShown = CheckGizmo(framebufferHeight);
 
-        return _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene;
+        return _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene && gizmoIsShown;
+    }
+
+    /// <summary>
+    /// Cada asa del objeto seleccionado se ve sobre la escena con el color de su eje, y un clic en su punta la coge. Las asas
+    /// no están en el framebuffer de la escena: se dibujan con la interfaz.
+    /// </summary>
+    private bool CheckGizmo(int framebufferHeight)
+    {
+        if (_createdCube is null)
+        {
+            return false;
+        }
+
+        SceneViewport viewport = _ui.SceneViewport;
+        TransformGizmo gizmo = _ui.Gizmo;
+        int correct = 0;
+
+        // El color esperado y el lugar donde se lee se calculan aquí aparte: con las mismas funciones que dibujan las asas,
+        // esta comprobación nunca podría fallar.
+        (GizmoAxis Axis, Vector3 Color)[] handles =
+        [
+            (GizmoAxis.X, Primitives.GridAxisXColor),
+            (GizmoAxis.Y, Primitives.CubeFaceColors[CubeFacePlusY]),
+            (GizmoAxis.Z, Primitives.GridAxisZColor),
+        ];
+
+        foreach ((GizmoAxis axis, Vector3 expected) in handles)
+        {
+            Vector2 tip = _camera.WorldToPixel(gizmo.GetHandle(_createdCube, _camera, axis)[^1], viewport.PixelWidth, viewport.PixelHeight);
+            Vector3 color = ReadWindowPixel(viewport.PixelToWindow((int)tip.X, (int)tip.Y), framebufferHeight);
+            bool isGrabbable = gizmo.HitTest(_createdCube, _camera, tip, viewport.PixelWidth, viewport.PixelHeight) == axis;
+
+            if (Renderer.ColorsMatch(color, expected) && isGrabbable)
+            {
+                correct++;
+            }
+            else
+            {
+                Log.Info($"Prueba de humo, asa {axis}: {Describe(color)}; {(isGrabbable ? "se puede coger" : "NO se puede coger")}.");
+            }
+        }
+
+        Log.Info($"Prueba de humo, manipulador: {correct} de 3 asas se ven con su color y se pueden coger.");
+        return correct == 3;
     }
 
     /// <summary>
@@ -178,10 +251,11 @@ internal sealed class EditorSmokeTest
     /// </summary>
     private bool CheckCreatedObjects(int width, int height)
     {
-        Vector3 cubeTopPoint = CreatedCubePosition + new Vector3(0f, CreatedCubeScale.Y / 2f, 0f);
+        // Fuera del centro de cada cara: por el centro pasan las asas del manipulador, y aquí se compara lo que se ve debajo.
+        Vector3 cubeTopPoint = CreatedCubePosition + new Vector3(0.3f, CreatedCubeScale.Y / 2f, -0.3f);
         bool cubeTop = CheckPoint("cubo creado, arriba", cubeTopPoint, Primitives.CubeFaceColors[CubeFacePlusY], width, height);
 
-        Vector3 cubeSidePoint = CreatedCubePosition + new Vector3(0f, 0f, CreatedCubeScale.Z / 2f);
+        Vector3 cubeSidePoint = CreatedCubePosition + new Vector3(0.4f, -0.7f, CreatedCubeScale.Z / 2f);
         bool cubeSide = CheckPoint("cubo creado, de frente", cubeSidePoint, Primitives.CubeFaceColors[CubeFaceMinusX], width, height);
 
         bool plane = CheckPoint("plano creado", CreatedPlanePosition, Primitives.PlaneColor, width, height);
@@ -221,7 +295,7 @@ internal sealed class EditorSmokeTest
     {
         Vector3 toCamera = Vector3.Normalize(_camera.Position - CreatedSpherePosition);
         bool cube = PickAt(new Vector2(width / 2f, height / 2f), width, height) == _editor.Scene.Objects[0];
-        bool createdCube = PickAt(_camera.WorldToPixel(CreatedCubePosition + new Vector3(0f, 0f, 0.5f), width, height), width, height) == _createdCube;
+        bool createdCube = PickAt(_camera.WorldToPixel(CreatedCubePosition + new Vector3(0.4f, -0.7f, 0.5f), width, height), width, height) == _createdCube;
         bool sphere = PickAt(_camera.WorldToPixel(CreatedSpherePosition + (toCamera * 0.5f), width, height), width, height) == _createdSphere;
         bool plane = PickAt(_camera.WorldToPixel(CreatedPlanePosition, width, height), width, height) == _createdPlane;
         bool nothing = PickAt(new Vector2(width - 5, height - 5), width, height) is null;

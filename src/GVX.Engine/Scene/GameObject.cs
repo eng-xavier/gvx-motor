@@ -116,15 +116,7 @@ public sealed class GameObject
         Matrix4x4 world = WorldMatrix;
 
         Detach();
-        Parent = parent;
-        if (parent is null)
-        {
-            Scene!.AddRoot(this);
-        }
-        else
-        {
-            parent._children.Add(this);
-        }
+        AttachAt(parent, parent?._children.Count ?? Scene!.Roots.Count);
 
         if (keepWorldTransform)
         {
@@ -137,6 +129,23 @@ public sealed class GameObject
                     Transform.Position = local.Translation;
                 }
             }
+        }
+    }
+
+    /// <summary>Lugar que ocupa entre sus hermanos o entre las raíces. Deshacer lo devuelve justo ahí.</summary>
+    internal int SiblingIndex => Parent is null ? Scene!.RootIndexOf(this) : Parent._children.IndexOf(this);
+
+    /// <summary>Pasa a colgar de un padre o, con <c>null</c>, de la lista de raíces, en el lugar indicado.</summary>
+    internal void AttachAt(GameObject? parent, int index)
+    {
+        Parent = parent;
+        if (parent is null)
+        {
+            Scene!.InsertRoot(index, this);
+        }
+        else
+        {
+            parent._children.Insert(index, this);
         }
     }
 

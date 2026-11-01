@@ -21,7 +21,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 5B | Escena dentro de un panel y paneles acoplables. **Primera demostración** ([DEMO.md](DEMO.md)) | ✅ Completada |
 | 6A | Objetos en la escena: `GameScene`, `GameObject`, `MeshRenderer`; paneles Jerarquía e Inspector; crear plano, esfera y cubo; eliminar; teclado en la interfaz | ✅ Completada |
 | 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ✅ Completada |
-| 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ⏳ Pendiente |
+| 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ✅ Completada |
 | 8 | Guardar y cargar escenas | ⏳ Pendiente |
 | 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
 | 10 | Importación de modelos (glTF) | ⏳ Pendiente |
@@ -283,3 +283,38 @@ el usuario. Está en orden de cuánto limita su ausencia:
 - Limitaciones conocidas: si se elige en la escena un objeto dentro de una rama cerrada, la jerarquía no abre la rama; un objeto vacío no se puede
   elegir en la escena ni se resalta; el resaltado mide un píxel de grueso; no hay deshacer, y eliminar un padre se lleva toda la rama.
 - Pendiente de una persona: 6B.15 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 7: resultado verificado (2026-10-31)
+
+- Sin dependencias nuevas. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 401 de 401 pruebas correctas (64 nuevas): historial, deshacer cada tipo de cambio, volver al lugar exacto en la lista, y
+  asas, arrastres, ejes, padres y casos con el rayo casi paralelo.
+- `--smoke-test` en Debug y Release: deshacer y rehacer dejan la escena igual, un plano movido con el manipulador llega a su sitio, 3 de 3 asas con su color y que se
+  pueden coger, y 10 de 10 píxeles iguales en el panel. Recursos de GPU: 24 y 24. 120 fotogramas: código 0. Argumento no válido: código 3. Sin `imgui.ini`.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase, sobre el código final:
+
+  | Batería | Debug | Release |
+  |---|---|---|
+  | Fase 7 | 49 de 49 | 49 de 49 |
+  | Fase 6B | 32 de 32 | 32 de 32 |
+  | Fase 6A | 59 de 59 | **41 de 59: sin terminar** |
+
+- **Sin comprobar sobre el código final:** las 18 últimas sesiones de la 6A en Release y la prueba de resistencia. Se detuvieron porque el usuario necesitó el equipo y
+  pidió parar. La última resistencia completa es la de la 6B.
+- Errores provocados temporalmente y retirados después: se detectan 36 de 37, con tests, con la prueba de humo o con la prueba con ratón real. **El que no se detecta:** quitar la
+  guarda de los atajos durante un arrastre. La prueba sigue pasando, probablemente porque ImGui ya mantiene un elemento activo mientras el botón sigue pulsado sobre la ventana y
+  la otra condición de esa línea lo cubre. No lo comprobé: la guarda se queda, porque no conviene depender de ese detalle interno.
+- Defectos corregidos gracias a las pruebas:
+  - al rehacer un "eliminar", quedaba seleccionado otro objeto;
+  - dos puntos ciegos de la prueba de humo: comparaba el color de las asas con la misma función que las pinta, y leía el píxel con la misma conversión que las dibuja, así que
+    no podía fallar. Ahora calcula ambos aparte, y los dos errores provocados se detectan.
+- Incidencias:
+  - la batería se cortó una vez al capturar la ventana ("el parámetro no es válido") y una repetición no dejó resultado. Después pasó entera y Windows no registró ningún fallo del
+    editor. **La causa sigue sin conocerse;**
+  - la salvaguarda detuvo dos veces la batería de la 6A porque el cursor se movió, y funcionó como debía;
+  - un código de salida extraño en una prueba de humo fue un error mío: no fijé la ruta del SDK privado en ese comando.
+- Errores míos en los scripts, no en el motor: dos arrastres mal apuntados o sin hacer, una prueba de `Ctrl+Z` sin nada que deshacer, que no demostraba nada, y un error provocado
+  que no compilaba.
+- Limitaciones conocidas: las asas no tienen profundidad, y la parte trasera de un anillo se ve igual que la delantera; mover y rotar solo usan los ejes del mundo; un eje visto de
+  frente o un anillo de canto no se pueden arrastrar hasta que cambia la vista; seleccionar no se deshace.
+- Pendiente de una persona: 7.14 (comodidad de las asas), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

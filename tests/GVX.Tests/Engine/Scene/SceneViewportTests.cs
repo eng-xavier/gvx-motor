@@ -21,6 +21,18 @@ public class SceneViewportTests
         Assert.Equal(new Vector2(x + 0.5f, y + 0.5f), pixel);
     }
 
+    [Theory]
+    [InlineData(1f, 100.5f, 200.5f)]
+    [InlineData(1f, 33.25f, 680f)]
+    [InlineData(2f, 100.5f, 200.5f)]
+    public void ImagePointToWindow_IsTheOppositeOfWindowToPixel(float scale, float x, float y)
+    {
+        var viewport = new SceneViewport(Position, new Vector2(958f, 682f), new Vector2(scale));
+        var point = new Vector2(x, y);
+
+        Assert.Equal(point, viewport.WindowToPixel(viewport.ImagePointToWindow(point)));
+    }
+
     [Fact]
     public void WindowToPixel_TheTopOfThePanelIsTheTopOfTheImage()
     {

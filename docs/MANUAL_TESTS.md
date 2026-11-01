@@ -236,3 +236,32 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 - `--smoke-test` en Debug y Release: hijo en el sitio de su padre, resaltado solo en lo seleccionado, clic que elige lo que se ve, 5 filas y 3 mallas. Código 0.
 - Recursos de GPU: 24 creados y 24 liberados en la prueba de humo; 18 y 18 solo con el cubo inicial.
 - La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).
+
+> Desde la Fase 7, en 6A.1 y 5A.1 hay también un menú **Herramientas**, y **Editar → Eliminar** queda debajo de Deshacer y Rehacer.
+> Con un objeto seleccionado, un clic sobre un asa la coge en lugar de seleccionar lo que hay detrás.
+
+## Fase 7: deshacer y manipuladores
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 7.1 | Seleccionar un objeto | Aparecen tres asas: roja, verde y azul. Arriba a la izquierda de la escena dice "Mover (W)" | 🖱️ Con ratón real |
+| 7.2 | Pasar el cursor por encima de un asa y arrastrarla | Se pone amarilla, el objeto se mueve solo en ese eje y el Inspector sigue el valor en directo | 🖱️ Con ratón real |
+| 7.3 | Pulsar **E** y arrastrar un anillo | El objeto gira alrededor de ese eje | 🖱️ Con ratón real |
+| 7.4 | Pulsar **R** y arrastrar un asa | El objeto se estira en ese eje, y las asas giran con él | 🖱️ Con ratón real |
+| 7.5 | Arrastrar un asa y pulsar **Esc** sin soltar | El objeto vuelve a donde estaba y el editor no se cierra | 🖱️ Con ratón real |
+| 7.6 | Arrastrar un asa hasta fuera de la escena | El arrastre sigue hasta soltar | 🖱️ Con ratón real |
+| 7.7 | Mover un padre con su hijo; mover el hijo | El hijo lo sigue; el hijo se mueve solo | 🖱️ Con ratón real |
+| 7.8 | Mover la cámara con un objeto seleccionado | Las asas siguen sobre el objeto y se ven del mismo tamaño | 🖱️ Con ratón real |
+| 7.9 | Crear un objeto, moverlo, renombrarlo, eliminarlo y pulsar **Ctrl+Z** varias veces | Se deshace paso a paso, y un arrastre entero es un solo paso | 🖱️ Con ratón real |
+| 7.10 | **Ctrl+Y** y **Ctrl+Mayús+Z** | Rehacen lo deshecho | 🖱️ Con ratón real |
+| 7.11 | **Editar → Deshacer** y **Rehacer** | Dicen qué van a hacer ("Deshacer: crear") y están en gris si no hay nada | 🖱️ Con ratón real |
+| 7.12 | Eliminar un padre y deshacer | Vuelve con su hijo, en su lugar de la lista | 🖱️ Con ratón real |
+| 7.13 | Pulsar **Ctrl+Z** al arrancar | No pasa nada: el cubo inicial no se puede deshacer | 🖱️ Con ratón real |
+| 7.14 | Usar las asas un rato | Resultan cómodas y fáciles de coger; los anillos se distinguen bien | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: deshacer y rehacer dejan la escena igual, un plano movido con el manipulador llega a su sitio, y las tres asas se ven con su color y se pueden coger. Código 0.
+- La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).

@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 6B)
+## Contenido actual (Fase 7)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -58,7 +58,9 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform`, componentes, padre e hijos, y su matriz en el mundo. |
 | `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer` | Capacidades de un objeto; la primera, indicar qué malla se dibuja y dónde queda su caja. |
 | `GVX.Engine` | `Scene/Ray`, `Scene/ScenePicker` | Un rayo, y qué objeto toca: el más cercano, con las mismas reglas que el dibujo. |
-| `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar y eliminar. No conoce la interfaz. |
+| `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar, eliminar y cambiar nombres, valores y padres, de modo que todo se pueda deshacer. No conoce la interfaz. |
+| `GVX.Engine` | `Scene/EditHistory`, `Scene/TransformState` | Deshacer y rehacer: dos pilas de cambios, con un límite de 200, y los valores de un `Transform` para poder volver a ellos. |
+| `GVX.Engine` | `Scene/TransformGizmo` | El manipulador de la escena: la forma de sus asas, cuál hay bajo un píxel y cómo un arrastre mueve, rota o escala. Recibe rayos y píxeles; no conoce la interfaz. |
 | `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión, y también en grados para editarla) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
 | `GVX.Engine` | `Scene/EulerAngles` | Conversión entre cuaterniones y grados, incluido el bloqueo de cardán. |
 | `GVX.Engine` | `Scene/Camera` | Matrices de vista y proyección en perspectiva (profundidad 0..1), proporción de la ventana, conversión de un punto del mundo a su píxel y de un píxel a su rayo. |
@@ -78,10 +80,10 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
 | `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. |
-| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba, comprueba la escena en su framebuffer y después la ventana ya compuesta. |
+| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), comprueba la escena en su framebuffer y después la ventana ya compuesta. |
 | `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y el teclado y traduce sus listas de dibujo a `UiRenderer`. |
 | `GVX.Editor` | `ImGuiBackend/DockBuilder` | Disposición inicial de los paneles, con funciones de `cimgui` que ImGui.NET no ofrece. |
-| `GVX.Editor` | `Panels/EditorUi` | Menú principal, paneles acoplables (jerarquía, escena, inspector y estadísticas) y ventana "Acerca de". |
+| `GVX.Editor` | `Panels/EditorUi` | Menú principal, atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), asas del manipulador sobre la escena y ventana "Acerca de". |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en

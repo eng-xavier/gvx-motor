@@ -2,6 +2,7 @@ using System.Numerics;
 using GVX.Editor.ImGuiBackend;
 using GVX.Engine;
 using GVX.Engine.Core;
+using GVX.Engine.Geometry;
 using GVX.Engine.Scene;
 using GVX.Rendering.OpenGL;
 using ImGuiNET;
@@ -61,6 +62,15 @@ internal sealed class EditorUi
 
     private static readonly Vector2 FloatingSceneSize = new(640f, 360f);
 
+    private static readonly GizmoAxis[] GizmoAxes = [GizmoAxis.X, GizmoAxis.Y, GizmoAxis.Z];
+
+    private static readonly Vector4 GizmoHighlightColor = new(1f, 0.85f, 0.1f, 1f);
+
+    private static readonly Vector2 ToolLabelOffset = new(8f, 6f);
+
+    private const float GizmoLineThickness = 3f;
+    private const float GizmoTipRadius = 6f;
+
     private bool _layoutBuilt;
     private bool _showHierarchy = true;
     private bool _showInspector = true;
@@ -79,6 +89,12 @@ internal sealed class EditorUi
 
     private string _nameBuffer = string.Empty;
     private bool _nameFieldActive;
+
+    // Cómo estaba el objeto antes de empezar a editar sus números: un arrastre entero se deshace de una vez.
+    private TransformState _transformBeforeEdit;
+    private bool _transformFieldActive;
+
+    private GizmoAxis _hoveredAxis;
 
     /// <summary>Se activa cuando el usuario elige Archivo > Salir.</summary>
     public bool ExitRequested { get; private set; }
@@ -113,11 +129,14 @@ internal sealed class EditorUi
     /// <summary>Indica si el panel "Escena" está acoplado.</summary>
     public bool ScenePanelDocked { get; private set; }
 
+    /// <summary>El manipulador que se dibuja sobre el objeto seleccionado.</summary>
+    public TransformGizmo Gizmo { get; } = new();
+
     /// <summary>Declara los elementos de la interfaz para este fotograma.</summary>
     public void Build(EditorUiData data)
     {
         BuildMainMenu(data);
-        HandleDeleteKey(data.Editor);
+        HandleKeyboardShortcuts(data.Editor);
         BuildDockSpace();
         BuildHierarchyPanel(data.Editor);
         BuildScenePanel(data);
@@ -141,7 +160,7 @@ internal sealed class EditorUi
         {
             if (!ReferenceEquals(child.Parent, _pendingParent))
             {
-                child.SetParent(_pendingParent);
+                editor.SetParent(child, _pendingParent);
                 Log.Info($"Padre de '{child.Name}': {(_pendingParent is GameObject parent ? $"'{parent.Name}'" : "ninguno")}.");
             }
 
@@ -171,6 +190,18 @@ internal sealed class EditorUi
 
         if (ImGui.BeginMenu("Editar"))
         {
+            EditHistory history = data.Editor.History;
+            if (ImGui.MenuItem(HistoryLabel("Deshacer", history.UndoDescription), "Ctrl+Z", false, history.CanUndo))
+            {
+                Undo(data.Editor);
+            }
+
+            if (ImGui.MenuItem(HistoryLabel("Rehacer", history.RedoDescription), "Ctrl+Y", false, history.CanRedo))
+            {
+                Redo(data.Editor);
+            }
+
+            ImGui.Separator();
             if (ImGui.MenuItem("Eliminar", "Supr", false, data.Editor.Selected is not null))
             {
                 DeleteSelected(data.Editor);
@@ -201,6 +232,14 @@ internal sealed class EditorUi
             ImGui.EndMenu();
         }
 
+        if (ImGui.BeginMenu("Herramientas"))
+        {
+            BuildToolItem("Mover", "W", GizmoMode.Move);
+            BuildToolItem("Rotar", "E", GizmoMode.Rotate);
+            BuildToolItem("Escalar", "R", GizmoMode.Scale);
+            ImGui.EndMenu();
+        }
+
         if (ImGui.BeginMenu("Ayuda"))
         {
             if (ImGui.MenuItem("Acerca de"))
@@ -227,6 +266,30 @@ internal sealed class EditorUi
         }
     }
 
+    private void BuildToolItem(string label, string shortcut, GizmoMode mode)
+    {
+        if (ImGui.MenuItem(label, shortcut, Gizmo.Mode == mode))
+        {
+            SetTool(mode);
+        }
+    }
+
+    private void SetTool(GizmoMode mode)
+    {
+        if (Gizmo.Mode != mode)
+        {
+            Gizmo.Mode = mode;
+            Log.Info($"Herramienta: {ToolLabel(mode)}.");
+        }
+    }
+
+    private static string ToolLabel(GizmoMode mode) => mode switch
+    {
+        GizmoMode.Move => "Mover (W)",
+        GizmoMode.Rotate => "Rotar (E)",
+        _ => "Escalar (R)",
+    };
+
     private static void BuildPanelToggle(string title, ref bool isVisible)
     {
         if (ImGui.MenuItem(title, string.Empty, isVisible))
@@ -236,12 +299,75 @@ internal sealed class EditorUi
         }
     }
 
-    /// <summary>Supr elimina lo seleccionado, salvo mientras se escribe: ahí borra letras.</summary>
-    private static void HandleDeleteKey(SceneEditor editor)
+    private static string HistoryLabel(string verb, string? description) =>
+        description is null ? verb : $"{verb}: {description}";
+
+    /// <summary>
+    /// Atajos de edición. Mientras se escribe, esas teclas son del campo: Supr borra letras y Ctrl+Z deshace lo escrito. Y
+    /// mientras se arrastra un valor o un asa, deshacer cambiaría lo que se está editando.
+    /// </summary>
+    private void HandleKeyboardShortcuts(SceneEditor editor)
     {
-        if (!ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.Delete, false))
+        ImGuiIOPtr io = ImGui.GetIO();
+        if (io.WantTextInput || ImGui.IsAnyItemActive() || Gizmo.IsDragging)
+        {
+            return;
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false))
         {
             DeleteSelected(editor);
+        }
+
+        if (!io.KeyCtrl)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.W, false))
+            {
+                SetTool(GizmoMode.Move);
+            }
+            else if (ImGui.IsKeyPressed(ImGuiKey.E, false))
+            {
+                SetTool(GizmoMode.Rotate);
+            }
+            else if (ImGui.IsKeyPressed(ImGuiKey.R, false))
+            {
+                SetTool(GizmoMode.Scale);
+            }
+        }
+
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Z, false))
+        {
+            if (io.KeyShift)
+            {
+                Redo(editor);
+            }
+            else
+            {
+                Undo(editor);
+            }
+        }
+
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Y, false))
+        {
+            Redo(editor);
+        }
+    }
+
+    private static void Undo(SceneEditor editor)
+    {
+        string? description = editor.History.UndoDescription;
+        if (editor.History.Undo())
+        {
+            Log.Info($"Deshacer: {description}.");
+        }
+    }
+
+    private static void Redo(SceneEditor editor)
+    {
+        string? description = editor.History.RedoDescription;
+        if (editor.History.Redo())
+        {
+            Log.Info($"Rehacer: {description}.");
         }
     }
 
@@ -437,18 +563,122 @@ internal sealed class EditorUi
                     Framebuffer.PanelTopLeftUv,
                     Framebuffer.PanelBottomRightUv);
                 SceneHovered = ImGui.IsItemHovered();
-
-                // Un clic en la imagen selecciona lo que se ve bajo el cursor, o nada si ahí no hay ningún objeto.
-                if (ImGui.IsItemClicked())
-                {
-                    Ray ray = data.Camera.Camera.PixelToRay(viewport.WindowToPixel(ImGui.GetMousePos()), viewport.PixelWidth, viewport.PixelHeight);
-                    RequestSelection(ScenePicker.Pick(data.Editor.Scene, ray));
-                }
+                BuildSceneInteraction(data, viewport);
             }
         }
 
         ImGui.End();
     }
+
+    /// <summary>
+    /// Lo que hace el botón izquierdo sobre la imagen, que debe ser el último elemento declarado: si empieza sobre un asa, la
+    /// arrastra; si no, selecciona lo que se ve bajo el cursor, o nada si ahí no hay ningún objeto.
+    /// </summary>
+    private void BuildSceneInteraction(EditorUiData data, SceneViewport viewport)
+    {
+        Camera camera = data.Camera.Camera;
+        Vector2 pixel = viewport.WindowToPixel(ImGui.GetMousePos());
+        Ray ray = camera.PixelToRay(pixel, viewport.PixelWidth, viewport.PixelHeight);
+
+        UpdateGizmoDrag(data.Editor, ray);
+
+        GameObject? selected = data.Editor.Selected;
+        _hoveredAxis = selected is not null && SceneHovered && !Gizmo.IsDragging
+            ? Gizmo.HitTest(selected, camera, pixel, viewport.PixelWidth, viewport.PixelHeight)
+            : GizmoAxis.None;
+
+        if (ImGui.IsItemClicked())
+        {
+            bool startedDrag = selected is not null && _hoveredAxis != GizmoAxis.None && Gizmo.BeginDrag(selected, camera, _hoveredAxis, ray);
+            if (!startedDrag)
+            {
+                RequestSelection(ScenePicker.Pick(data.Editor.Scene, ray));
+            }
+        }
+
+        ImDrawListPtr drawList = ImGui.GetWindowDrawList();
+        if (selected is not null)
+        {
+            DrawGizmo(drawList, selected, camera, viewport);
+        }
+
+        drawList.AddText(viewport.WindowPosition + ToolLabelOffset, ImGui.GetColorU32(ImGuiCol.Text), ToolLabel(Gizmo.Mode));
+    }
+
+    /// <summary>
+    /// Sigue el arrastre aunque el cursor salga del panel. Al soltar se anota el cambio para poder deshacerlo de una vez; con
+    /// Esc se cancela y el objeto vuelve a como estaba.
+    /// </summary>
+    private void UpdateGizmoDrag(SceneEditor editor, Ray ray)
+    {
+        if (!Gizmo.IsDragging)
+        {
+            return;
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            Gizmo.CancelDrag();
+            Log.Info("Arrastre cancelado.");
+        }
+        else if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            Gizmo.UpdateDrag(ray);
+        }
+        else if (Gizmo.Target is GameObject target)
+        {
+            editor.RecordTransformChange(target, Gizmo.EndDrag());
+            Log.Info($"Arrastre terminado: '{target.Name}'.");
+        }
+    }
+
+    /// <summary>
+    /// Las asas se dibujan con la interfaz, sobre la imagen de la escena: siempre se ven, aunque otro objeto tape al
+    /// seleccionado, y no necesitan nada de OpenGL.
+    /// </summary>
+    private void DrawGizmo(ImDrawListPtr drawList, GameObject selected, Camera camera, SceneViewport viewport)
+    {
+        GizmoAxis highlighted = Gizmo.IsDragging ? Gizmo.ActiveAxis : _hoveredAxis;
+
+        foreach (GizmoAxis axis in GizmoAxes)
+        {
+            IReadOnlyList<Vector3> handle = Gizmo.GetHandle(selected, camera, axis);
+            uint color = ImGui.GetColorU32(axis == highlighted ? GizmoHighlightColor : new Vector4(GetGizmoColor(axis), 1f));
+
+            for (int i = 0; i + 1 < handle.Count; i++)
+            {
+                if (camera.IsInFront(handle[i]) && camera.IsInFront(handle[i + 1]))
+                {
+                    drawList.AddLine(ToWindow(handle[i], camera, viewport), ToWindow(handle[i + 1], camera, viewport), color, GizmoLineThickness);
+                }
+            }
+
+            if (Gizmo.Mode != GizmoMode.Rotate && camera.IsInFront(handle[^1]))
+            {
+                Vector2 tip = ToWindow(handle[^1], camera, viewport);
+                if (Gizmo.Mode == GizmoMode.Move)
+                {
+                    drawList.AddCircleFilled(tip, GizmoTipRadius, color);
+                }
+                else
+                {
+                    Vector2 half = new(GizmoTipRadius);
+                    drawList.AddRectFilled(tip - half, tip + half, color);
+                }
+            }
+        }
+    }
+
+    private static Vector2 ToWindow(Vector3 point, Camera camera, SceneViewport viewport) =>
+        viewport.ImagePointToWindow(camera.WorldToPixel(point, viewport.PixelWidth, viewport.PixelHeight));
+
+    /// <summary>El color de un asa: el mismo de ese eje en la cuadrícula y en las caras del cubo.</summary>
+    private static Vector3 GetGizmoColor(GizmoAxis axis) => axis switch
+    {
+        GizmoAxis.X => Primitives.GridAxisXColor,
+        GizmoAxis.Y => Primitives.CubeFaceColors[2],
+        _ => Primitives.GridAxisZColor,
+    };
 
     private void BuildInspectorPanel(SceneEditor editor)
     {
@@ -466,9 +696,9 @@ internal sealed class EditorUi
 
             if (editor.Selected is GameObject selected)
             {
-                BuildNameField(selected);
+                BuildNameField(editor, selected);
                 ImGui.Separator();
-                BuildTransformFields(selected.Transform);
+                BuildTransformFields(editor, selected);
                 BuildComponentList(selected);
                 BuildParentInfo(selected);
             }
@@ -485,7 +715,7 @@ internal sealed class EditorUi
     /// El texto vive aquí mientras se escribe y llega al objeto al terminar: así un nombre a medias no aparece en la
     /// jerarquía, y si se deja vacío, el objeto conserva el que tenía.
     /// </summary>
-    private void BuildNameField(GameObject selected)
+    private void BuildNameField(SceneEditor editor, GameObject selected)
     {
         if (!_nameFieldActive)
         {
@@ -501,18 +731,28 @@ internal sealed class EditorUi
             if (name.Length > 0 && name != selected.Name)
             {
                 Log.Info($"Nombre: '{selected.Name}' -> '{name}'.");
-                selected.Name = name;
+                editor.Rename(selected, name);
             }
         }
     }
 
-    private static void BuildTransformFields(Transform transform)
+    private void BuildTransformFields(SceneEditor editor, GameObject selected)
     {
+        Transform transform = selected.Transform;
+        if (!_transformFieldActive)
+        {
+            _transformBeforeEdit = transform.Capture();
+        }
+
+        bool anyActive = false;
+
         Vector3 position = transform.Position;
         if (DragVector("Posición", ref position, PositionDragSpeed))
         {
             transform.Position = position;
         }
+
+        anyActive |= TrackTransformField(editor, selected);
 
         Vector3 rotation = transform.RotationDegrees;
         if (DragVector("Rotación", ref rotation, RotationDragSpeed))
@@ -520,11 +760,28 @@ internal sealed class EditorUi
             transform.RotationDegrees = rotation;
         }
 
+        anyActive |= TrackTransformField(editor, selected);
+
         Vector3 scale = transform.Scale;
         if (DragVector("Escala", ref scale, ScaleDragSpeed))
         {
             transform.Scale = scale;
         }
+
+        anyActive |= TrackTransformField(editor, selected);
+        _transformFieldActive = anyActive;
+    }
+
+    /// <summary>Al terminar de editar el último campo declarado, anota el cambio para poder deshacerlo.</summary>
+    /// <returns><c>true</c> si el campo se está editando.</returns>
+    private bool TrackTransformField(SceneEditor editor, GameObject selected)
+    {
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            editor.RecordTransformChange(selected, _transformBeforeEdit);
+        }
+
+        return ImGui.IsItemActive();
     }
 
     // AlwaysClamp: el límite vale también para lo que se escribe a mano, no solo para lo que se arrastra.

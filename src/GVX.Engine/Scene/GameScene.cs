@@ -97,7 +97,27 @@ public sealed class GameScene
     public int CountTriangles() =>
         _objects.Sum(o => o.GetComponent<MeshRenderer>()?.Mesh.TriangleCount ?? 0);
 
-    internal void AddRoot(GameObject gameObject) => _roots.Add(gameObject);
+    /// <summary>
+    /// Devuelve a la escena un objeto que se quitó con <see cref="Remove"/>, con todo lo que colgaba de él: conserva su
+    /// número y vuelve al lugar indicado.
+    /// </summary>
+    internal void Restore(GameObject gameObject, GameObject? parent, int index)
+    {
+        foreach (GameObject restored in gameObject.Descendants.Prepend(gameObject))
+        {
+            restored.Scene = this;
+
+            // Los números crecen al crear, así que ordenar por número conserva el orden de creación.
+            int position = _objects.FindIndex(o => o.Id > restored.Id);
+            _objects.Insert(position < 0 ? _objects.Count : position, restored);
+        }
+
+        gameObject.AttachAt(parent, index);
+    }
+
+    internal int RootIndexOf(GameObject gameObject) => _roots.IndexOf(gameObject);
+
+    internal void InsertRoot(int index, GameObject gameObject) => _roots.Insert(index, gameObject);
 
     internal void RemoveRoot(GameObject gameObject) => _roots.Remove(gameObject);
 }

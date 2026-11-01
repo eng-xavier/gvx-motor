@@ -512,3 +512,38 @@ lo lleva a su sitio, así que no hace falta un shader ni un búfer nuevos.
   por completo, el resaltado tampoco se ve; para eso está la fila de la jerarquía.
 - **Blanco** porque el naranja, el color habitual en otros editores, coincide con una cara del cubo.
 - **Un objeto vacío no se resalta,** porque no tiene malla.
+
+## D-058 · Deshacer: cada cambio guarda cómo hacerse y cómo revertirse (2026-10-31)
+
+`EditHistory` son dos pilas de `EditCommand`, y cada comando lleva dos acciones: volver a hacer el cambio y revertirlo. Se descartó guardar una
+copia de toda la escena en cada paso: es más sencillo, pero gasta memoria sin necesidad y exigiría copiar objetos, lo que rompería las referencias
+a ellos.
+
+- **Todo pasa por `SceneEditor`,** así que lo que no pasa por él no se puede deshacer. Es la razón de que exista: el menú, las teclas, los manipuladores
+  y la prueba de humo usan el mismo camino.
+- **Un objeto eliminado no se destruye:** queda guardado en el comando con todo lo que colgaba de él. Al deshacer vuelve el mismo objeto, con su número
+  y en su lugar entre sus hermanos. Por eso el historial tiene un límite de 200 pasos: los más antiguos se olvidan y liberan esa memoria.
+- **Un arrastre es un solo paso.** Se guarda cómo estaba el objeto al empezar y se anota al soltar.
+- **`TransformState` guarda también los grados:** si no, deshacer convertiría un 200 en −160.
+- **Seleccionar no se deshace,** igual que en la mayoría de los editores sencillos. Pero deshacer sí selecciona el objeto afectado, para que se vea qué cambió.
+- **El cubo inicial no se puede deshacer:** es el punto de partida.
+- **Mientras se escribe, Ctrl+Z es del campo,** que tiene su propio deshacer de texto. Y durante un arrastre no hace nada: cambiaría lo que se está editando.
+
+## D-059 · Manipuladores: la lógica en el Engine y el dibujo con la interfaz (2026-10-31)
+
+`TransformGizmo` no sabe nada de la ventana: recibe rayos y píxeles, y por eso se puede probar sin abrirla. Las asas se dibujan con la lista de dibujo de
+ImGui, encima de la imagen de la escena, y no con OpenGL en el framebuffer.
+
+- **Ventaja:** siempre se ven, aunque otro objeto tape al seleccionado, y no hacen falta ni shaders ni mallas nuevos.
+- **Inconveniente:** no están en profundidad, así que las partes traseras de un anillo se ven igual que las delanteras.
+- **Se ven siempre del mismo tamaño:** su longitud se calcula según la distancia a la cámara.
+- **Mover y rotar usan los ejes del mundo; escalar, los del objeto,** porque un objeto solo se puede estirar a lo largo de los suyos sin quedar inclinado. No hay
+  opción para mover en los ejes del objeto.
+- **Cada paso calcula desde el inicio del arrastre,** y no desde el paso anterior: los errores de redondeo no se acumulan, y volver al punto de partida deja el
+  objeto donde estaba.
+- **Rayo casi paralelo:** visto un eje de frente o un anillo de canto, un píxel de ratón sería un salto enorme. Ahí el arrastre se detiene hasta que el rayo vuelve a
+  dar un valor fiable.
+- **Escalar no pasa de cero:** un solo arrastre no baja del 1 %. Aplanar un objeto del todo lo dejaría sin ejes propios. Con el Inspector sí se puede.
+- **El asa gana a lo que hay detrás:** un clic sobre un asa la coge, aunque detrás haya otro objeto.
+- **Esc cancela el arrastre** y devuelve el objeto a como estaba. No cierra el editor.
+- **Teclas W, E y R,** las mismas que en Unity, para que quien venga de allí no tenga que aprender otras.

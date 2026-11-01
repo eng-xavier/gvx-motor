@@ -61,6 +61,10 @@ public sealed class Camera
             ((clip.Y / clip.W) + 1f) * 0.5f * height);
     }
 
+    /// <summary>Indica si un punto está delante del plano cercano. Si no lo está, <see cref="WorldToPixel"/> no tiene sentido.</summary>
+    public bool IsInFront(Vector3 point) =>
+        Vector3.Dot(point - Position, Vector3.Normalize(Target - Position)) > NearPlane;
+
     /// <summary>
     /// Lo contrario de <see cref="WorldToPixel"/>: el rayo de todos los puntos del mundo que se ven en un lugar de la
     /// imagen, desde el plano cercano hacia el lejano. El origen (0, 0) es la esquina inferior izquierda.

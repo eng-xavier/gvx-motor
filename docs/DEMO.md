@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 8 minutos. Corresponde a la versión 0.6.1 (Fase 6B).
+Guía para enseñar el editor en unos 9 minutos. Corresponde a la versión 0.7.0 (Fase 7).
 
 ## Antes de empezar
 
@@ -55,7 +55,20 @@ actualiza en directo.
 > Idea que contar: un clic es un rayo que sale de la cámara y busca el primer triángulo que corta, con las mismas reglas que
 > el dibujo. Por eso se elige exactamente lo que se ve.
 
-### 4. La cámara (1 minuto)
+### 4. Manipuladores y deshacer (1 minuto)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Selecciona un objeto y arrastra el asa roja | Se mueve solo en X, y el Inspector sigue el valor en directo |
+| Pulsa **E** y arrastra un anillo | Gira alrededor de ese eje |
+| Pulsa **R** y arrastra un asa | Se estira en ese eje. Las asas giran con el objeto |
+| Arrastra un asa y pulsa **Esc** sin soltar | Vuelve a donde estaba, y el editor no se cierra |
+| Pulsa **Ctrl+Z** varias veces y después **Ctrl+Y** | Deshace y rehace paso a paso. Un arrastre entero cuenta como un solo paso |
+| Elimina un padre y pulsa **Ctrl+Z** | Vuelve con su hijo, en su sitio de la lista |
+
+> Idea que contar: cada arrastre calcula desde cómo estaba el objeto al empezar, y por eso los errores de redondeo no se acumulan.
+
+### 5. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -65,7 +78,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 5. Ratón compartido (30 segundos)
+### 6. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -73,7 +86,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 6. Paneles acoplables (2 minutos)
+### 7. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -83,7 +96,7 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 7. Cierre (30 segundos)
+### 8. Cierre (30 segundos)
 
 **Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** y enseña la consola: dice cómo quedó cada objeto, y
 al final:
@@ -101,7 +114,6 @@ GVX Motor se cerró correctamente.
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Se pueden mover los objetos con flechas en la escena? | Todavía no: mover, rotar y escalar con herramientas llega en la Fase 7, junto con deshacer |
 | ¿Se guarda algo? | No: ni la escena ni la disposición de los paneles. Guardar llega con la Fase 8 |
 | ¿Hay luces o texturas? | Todavía no: los colores son fijos. Llegan en la Fase 9 |
 | ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |

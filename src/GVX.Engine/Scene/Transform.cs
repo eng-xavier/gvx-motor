@@ -56,6 +56,18 @@ public sealed class Transform
     /// </summary>
     public static bool IsMirrored(Matrix4x4 matrix) => matrix.GetDeterminant() < 0f;
 
+    /// <summary>Guarda los valores actuales.</summary>
+    public TransformState Capture() => new(Position, _rotation, _rotationDegrees, Scale);
+
+    /// <summary>Vuelve a unos valores guardados con <see cref="Capture"/>.</summary>
+    public void Restore(TransformState state)
+    {
+        Position = state.Position;
+        _rotation = state.Rotation;
+        _rotationDegrees = state.RotationDegrees;
+        Scale = state.Scale;
+    }
+
     /// <summary>Toma la posición, la rotación y la escala de una matriz.</summary>
     /// <returns>
     /// <c>false</c> si la matriz tiene una inclinación (un objeto girado dentro de un padre con escala desigual), que no
