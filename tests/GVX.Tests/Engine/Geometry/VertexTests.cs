@@ -11,7 +11,7 @@ public class VertexTests
     [Fact]
     public void SizeInBytes_MatchesRealSize()
     {
-        Assert.Equal(24, Vertex.SizeInBytes);
+        Assert.Equal(36, Vertex.SizeInBytes);
         Assert.Equal(Vertex.SizeInBytes, Unsafe.SizeOf<Vertex>());
         Assert.Equal(Vertex.SizeInBytes, Marshal.SizeOf<Vertex>());
     }
@@ -26,5 +26,17 @@ public class VertexTests
     public void ColorOffset_MatchesRealLayout()
     {
         Assert.Equal(Vertex.ColorOffset, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Color)));
+    }
+
+    [Fact]
+    public void NormalOffset_MatchesRealLayout()
+    {
+        Assert.Equal(Vertex.NormalOffset, (int)Marshal.OffsetOf<Vertex>(nameof(Vertex.Normal)));
+    }
+
+    [Fact]
+    public void TheShortConstructor_LeavesNoNormal()
+    {
+        Assert.Equal(System.Numerics.Vector3.Zero, new Vertex(System.Numerics.Vector3.One, System.Numerics.Vector3.One).Normal);
     }
 }

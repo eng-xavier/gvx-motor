@@ -11,6 +11,26 @@ public sealed class GameScene
     private readonly List<GameObject> _objects = [];
     private readonly List<GameObject> _roots = [];
     private int _nextId = 1;
+    private Vector3 _ambientColor = Lighting.DefaultAmbient;
+
+    /// <summary>
+    /// Luz uniforme que llega a todo, venga de donde venga: lo que no da a ninguna luz se ve de este color multiplicado
+    /// por el suyo, en lugar de negro.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Si algún componente no es un número entre 0 y 1.</exception>
+    public Vector3 AmbientColor
+    {
+        get => _ambientColor;
+        set
+        {
+            if (!Material.IsValidColor(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Cada componente de la luz ambiente debe estar entre 0 y 1.");
+            }
+
+            _ambientColor = value;
+        }
+    }
 
     /// <summary>Todos los objetos, con y sin padre, en el orden en que se crearon.</summary>
     public IReadOnlyList<GameObject> Objects => _objects;

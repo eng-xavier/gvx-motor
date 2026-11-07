@@ -56,6 +56,19 @@ public sealed class Transform
     /// </summary>
     public static bool IsMirrored(Matrix4x4 matrix) => matrix.GetDeterminant() < 0f;
 
+    /// <summary>
+    /// La matriz que lleva las normales de un objeto al mundo: la traspuesta de la inversa de su parte de giro y escala.
+    /// No sirve la del modelo: si un objeto se estira en un eje, sus normales se inclinarían con él y dejarían de ser
+    /// perpendiculares a la superficie, y la luz se calcularía mal.
+    /// </summary>
+    /// <returns>La matriz, o la identidad si el objeto está aplastado (escala 0) y no tiene inversa.</returns>
+    public static Matrix4x4 NormalMatrix(Matrix4x4 model)
+    {
+        Matrix4x4 rotationAndScale = model;
+        rotationAndScale.Translation = Vector3.Zero;
+        return Matrix4x4.Invert(rotationAndScale, out Matrix4x4 inverse) ? Matrix4x4.Transpose(inverse) : Matrix4x4.Identity;
+    }
+
     /// <summary>Guarda los valores actuales.</summary>
     public TransformState Capture() => new(Position, _rotation, _rotationDegrees, Scale);
 

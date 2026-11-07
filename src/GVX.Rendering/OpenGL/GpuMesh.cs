@@ -14,8 +14,9 @@ namespace GVX.Rendering.OpenGL;
 public sealed class GpuMesh : IDisposable
 {
     // Deben coincidir con layout(location = N) en los shaders.
-    private const int PositionAttribute = 0;
-    private const int ColorAttribute = 1;
+    public const int PositionAttribute = 0;
+    public const int ColorAttribute = 1;
+    public const int NormalAttribute = 2;
 
     private readonly int _vertexArray;
     private readonly int _vertexBuffer;
@@ -49,12 +50,14 @@ public sealed class GpuMesh : IDisposable
             mesh.Indices.ToArray(),
             BufferUsageHint.StaticDraw);
 
-        // Cómo leer cada vértice: 3 floats de posición desde el byte 0 y 3 floats de color desde el byte 12,
-        // saltando 24 bytes (el tamaño de un vértice) para pasar al siguiente.
+        // Cómo leer cada vértice: 3 floats de posición desde el byte 0, 3 de color desde el byte 12 y 3 de normal desde el
+        // byte 24, saltando 36 bytes (el tamaño de un vértice) para pasar al siguiente. Un shader que no usa la normal la ignora.
         GL.VertexAttribPointer(PositionAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.PositionOffset);
         GL.EnableVertexAttribArray(PositionAttribute);
         GL.VertexAttribPointer(ColorAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.ColorOffset);
         GL.EnableVertexAttribArray(ColorAttribute);
+        GL.VertexAttribPointer(NormalAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.NormalOffset);
+        GL.EnableVertexAttribArray(NormalAttribute);
 
         // Se desactiva primero el VAO para que conserve su EBO.
         GL.BindVertexArray(0);

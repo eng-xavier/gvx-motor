@@ -35,13 +35,38 @@ internal sealed class EditorSmokeTest
     // Arista superior delantera de los cubos: el resaltado debe verse en la del seleccionado y no en la del otro.
     private static readonly Vector3 InitialCubeTopEdge = new(0f, 1f, 0.5f);
 
-    // 5 objetos al final (el inicial, cubo, grupo, esfera y plano) y 3 mallas distintas: los cubos comparten la suya.
-    private const int ExpectedObjectCount = 5;
+    // La esfera se aplasta: en una superficie curva y estirada, la luz solo sale bien con la matriz de normales.
+    private static readonly Vector3 CreatedSphereScale = new(1f, 0.7f, 1f);
+
+    // Material del cubo creado: tiñe sus caras y le da un reflejo más concentrado que el de por defecto.
+    private static readonly Vector3 CreatedCubeMaterialColor = new(1f, 0.75f, 0.75f);
+    private const float CreatedCubeGlossiness = 0.6f;
+
+    // Luces de la prueba: una direccional cálida, lejos de los puntos que se comprueban, y una puntual azulada justo encima
+    // del plano, cuyo efecto se nota en él. Y una luz ambiente algo azulada.
+    private static readonly Vector3 DirectionalLightPosition = new(-4f, 3.5f, -4f);
+    private static readonly Vector3 DirectionalLightColor = new(1f, 0.95f, 0.85f);
+    private const float DirectionalLightIntensity = 0.8f;
+    private static readonly Vector3 PointLightPosition = new(1.5f, 1.2f, -2.5f);
+    private static readonly Vector3 PointLightColor = new(0.6f, 0.8f, 1f);
+    private const float PointLightIntensity = 0.6f;
+    private const float PointLightRange = 4f;
+    private static readonly Vector3 TestAmbientColor = new(0.2f, 0.22f, 0.25f);
+
+    // 7 objetos al final (el inicial, cubo, grupo, esfera, plano y dos luces) y 3 mallas distintas: los cubos comparten la suya.
+    private const int ExpectedObjectCount = 7;
     private const int ExpectedMeshCount = 3;
 
     // Índices de Primitives.CubeFaceColors.
     private const int CubeFaceMinusX = 1;
     private const int CubeFacePlusY = 2;
+    private const int CubeFacePlusZ = 4;
+
+    // Un color iluminado se calcula aquí en C# y en la GPU con otros redondeos: se admite algo más que en un color fijo.
+    private const float LitColorTolerance = 3f / 255f;
+
+    // Diferencia mínima que debe causar la luz puntual en el plano: si fuera menor, la prueba no notaría que falta.
+    private const float MinPointLightEffect = 0.05f;
 
     // Una línea mide un píxel y el redondeo de la GPU puede moverla un poco: se busca alrededor del punto calculado.
     private const int LineSearchRadius = 2;
@@ -52,11 +77,8 @@ internal sealed class EditorSmokeTest
     // Diferencia admitida entre la proporción de la cámara y la del panel.
     private const float AspectRatioTolerance = 0.001f;
 
-    // El color de la esfera se interpola entre vértices, así que solo se parece al exacto de ese punto.
+    // El color y la normal de la esfera se interpolan entre vértices, así que solo se parecen a los exactos de ese punto.
     private const float SphereColorTolerance = 0.03f;
-
-    // Mismo orden que Primitives.CubeFaceColors.
-    private static readonly string[] CubeFaceNames = ["+X rojo", "-X naranja", "+Y verde", "-Y amarillo", "+Z azul", "-Z morado"];
 
     private readonly Renderer _renderer;
     private readonly Camera _camera;
@@ -115,8 +137,49 @@ internal sealed class EditorSmokeTest
         _editor.History.Undo();
         _editor.History.Redo();
 
+        _createdSphere.Transform.Scale = CreatedSphereScale;
+        PrepareLighting(_createdCube);
+
         ReloadThroughTheSceneFormat();
         _editor.Select(_createdCube);
+    }
+
+    /// <summary>
+    /// Material del cubo creado, una luz de cada clase y la luz ambiente, por el mismo camino que el Inspector. Cada cambio
+    /// se deshace y se rehace: si algo se perdiera, los colores no coincidirían.
+    /// </summary>
+    private void PrepareLighting(GameObject cube)
+    {
+        Material material = cube.GetComponent<MeshRenderer>()!.Material;
+        MaterialState materialBefore = material.Capture();
+        material.Color = CreatedCubeMaterialColor;
+        material.Glossiness = CreatedCubeGlossiness;
+        _editor.RecordMaterialChange(cube, materialBefore);
+        _editor.History.Undo();
+        _editor.History.Redo();
+
+        AddLight(LightKind.Directional, DirectionalLightPosition, DirectionalLightColor, DirectionalLightIntensity, Light.DefaultRange);
+        AddLight(LightKind.Point, PointLightPosition, PointLightColor, PointLightIntensity, PointLightRange);
+
+        Vector3 ambientBefore = _editor.Scene.AmbientColor;
+        _editor.Scene.AmbientColor = TestAmbientColor;
+        _editor.RecordAmbientChange(ambientBefore);
+        _editor.History.Undo();
+        _editor.History.Redo();
+    }
+
+    private void AddLight(LightKind kind, Vector3 position, Vector3 color, float intensity, float range)
+    {
+        GameObject gameObject = _editor.CreateLight(kind, position);
+        gameObject.Transform.Position = position;
+        Light light = gameObject.GetComponent<Light>()!;
+        LightState before = light.Capture();
+        light.Color = color;
+        light.Intensity = intensity;
+        light.Range = range;
+        _editor.RecordLightChange(gameObject, before);
+        _editor.History.Undo();
+        _editor.History.Redo();
     }
 
     /// <summary>
@@ -141,15 +204,19 @@ internal sealed class EditorSmokeTest
             int beforeParent = before.Parent is null ? -1 : original.IndexOf(before.Parent);
             int afterParent = after.Parent is null ? -1 : copy.IndexOf(after.Parent);
             if (before.Name == after.Name && before.Transform.Capture() == after.Transform.Capture() && beforeParent == afterParent &&
-                ReferenceEquals(before.GetComponent<MeshRenderer>()?.Mesh, after.GetComponent<MeshRenderer>()?.Mesh))
+                ReferenceEquals(before.GetComponent<MeshRenderer>()?.Mesh, after.GetComponent<MeshRenderer>()?.Mesh) &&
+                before.GetComponent<MeshRenderer>()?.Material.Capture() == after.GetComponent<MeshRenderer>()?.Material.Capture() &&
+                before.GetComponent<Light>()?.Capture() == after.GetComponent<Light>()?.Capture())
             {
                 matches++;
             }
         }
 
-        _reloadIsCorrect = original.Count == copy.Count && matches == original.Count && loaded.Warnings.Count == 0;
+        bool ambientIsKept = _editor.Scene.AmbientColor == loaded.Scene.AmbientColor;
+        _reloadIsCorrect = original.Count == copy.Count && matches == original.Count && ambientIsKept && loaded.Warnings.Count == 0;
         Log.Info($"Prueba de humo, guardar y abrir: {text.Length} caracteres; {matches} de {original.Count} objetos iguales en la copia " +
-                 $"({copy.Count} leídos); {loaded.Warnings.Count} aviso(s) -> {(_reloadIsCorrect ? "correcto" : "NO coinciden")}.");
+                 $"({copy.Count} leídos); luz ambiente {(ambientIsKept ? "igual" : "DISTINTA")}; {loaded.Warnings.Count} aviso(s) -> " +
+                 $"{(_reloadIsCorrect ? "correcto" : "NO coinciden")}.");
 
         GameObject? CopyOf(GameObject? item) =>
             item is not null && original.IndexOf(item) is int index and >= 0 && index < copy.Count ? copy[index] : null;
@@ -193,13 +260,21 @@ internal sealed class EditorSmokeTest
 
     /// <summary>
     /// Comprueba la escena con su framebuffer activo, usando la cámara para saber en qué píxel debe verse cada
-    /// cosa: en el centro, exactamente el color de una cara del cubo; en los ejes, una línea de su color; bajo el
+    /// cosa: en el centro, la cara azul del cubo con el color que le da la luz; en los ejes, una línea de su color; bajo el
     /// cubo, nada de eje; en una esquina y en una celda vacía, el color de fondo; y los objetos creados, en su sitio.
     /// </summary>
     public void CheckScene(int width, int height)
     {
-        Vector3 center = _renderer.ReadPixel(width / 2, height / 2);
-        _sceneSamples.Add((width / 2, height / 2, center));
+        // El centro de la vista inicial cae en la cara +Z del cubo inicial, el primer objeto de la escena.
+        bool centerIsCorrect = CheckLitFace(
+            "centro, cara +Z azul del cubo inicial",
+            _editor.Scene.Objects[0],
+            Vector3.UnitZ,
+            0.5f,
+            Primitives.CubeFaceColors[CubeFacePlusZ],
+            new Vector2(width / 2, height / 2),
+            width,
+            height);
 
         // Una esquina superior: la vista queda por encima del horizonte y ahí nunca hay cuadrícula.
         Vector3 corner = _renderer.ReadPixel(width - 5, height - 5);
@@ -208,16 +283,6 @@ internal sealed class EditorSmokeTest
         Vector2 cellPixel = _camera.WorldToPixel(EmptyCellPoint, width, height);
         Vector3 cell = _renderer.ReadPixel((int)cellPixel.X, (int)cellPixel.Y);
         _sceneSamples.Add(((int)cellPixel.X, (int)cellPixel.Y, cell));
-
-        int face = -1;
-        for (int i = 0; i < Primitives.CubeFaceColors.Count; i++)
-        {
-            if (Renderer.ColorsMatch(center, Primitives.CubeFaceColors[i]))
-            {
-                face = i;
-                break;
-            }
-        }
 
         bool cornerIsBackground = Renderer.IsBackgroundColor(corner);
         bool cellIsBackground = Renderer.IsBackgroundColor(cell);
@@ -229,11 +294,10 @@ internal sealed class EditorSmokeTest
         bool highlightIsCorrect = CheckHighlight(width, height);
         bool pickingIsCorrect = CheckPicking(width, height);
 
-        _sceneIsCorrect = face >= 0 && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
+        _sceneIsCorrect = centerIsCorrect && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
             aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect;
 
-        string centerResult = face >= 0 ? $"cara {CubeFaceNames[face]} del cubo" : "NO es ninguna cara del cubo";
-        Log.Info($"Prueba de humo, escena de {width}x{height}: centro {Describe(center)} -> {centerResult}; " +
+        Log.Info($"Prueba de humo, escena de {width}x{height}: " +
                  $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}; " +
                  $"proporción de la cámara {(aspectIsCorrect ? "correcta" : "DISTINTA de la del panel")}.");
         Log.Info($"Prueba de humo, escena: eje X {(axisX ? "en rojo" : "NO encontrado")}; " +
@@ -303,31 +367,154 @@ internal sealed class EditorSmokeTest
     }
 
     /// <summary>
-    /// Cada objeto creado debe verse donde dicen su transformación y la cámara. El cubo está girado 90 grados sobre Y:
-    /// hacia +Z, donde sin girar estaría su cara azul, debe mirar su cara -X naranja.
+    /// Cada objeto creado debe verse donde dicen su transformación y la cámara, con el color que le dan su material y las
+    /// luces. El cubo está girado 90 grados sobre Y: hacia +Z, donde sin girar estaría su cara azul, debe mirar su cara -X
+    /// naranja. La luz puntual está encima del plano: si no se tuviera en cuenta, el plano se vería más oscuro.
     /// </summary>
     private bool CheckCreatedObjects(int width, int height)
     {
+        if (_createdCube is null || _createdPlane is null || _createdSphere is null)
+        {
+            return false;
+        }
+
         // Fuera del centro de cada cara: por el centro pasan las asas del manipulador, y aquí se compara lo que se ve debajo.
         Vector3 cubeTopPoint = CreatedCubePosition + new Vector3(0.3f, CreatedCubeScale.Y / 2f, -0.3f);
-        bool cubeTop = CheckPoint("cubo creado, arriba", cubeTopPoint, Primitives.CubeFaceColors[CubeFacePlusY], width, height);
+        bool cubeTop = CheckLitFace(
+            "cubo creado, arriba", _createdCube, Vector3.UnitY, 0.5f, Primitives.CubeFaceColors[CubeFacePlusY],
+            _camera.WorldToPixel(cubeTopPoint, width, height), width, height);
 
         Vector3 cubeSidePoint = CreatedCubePosition + new Vector3(0.4f, -0.7f, CreatedCubeScale.Z / 2f);
-        bool cubeSide = CheckPoint("cubo creado, de frente", cubeSidePoint, Primitives.CubeFaceColors[CubeFaceMinusX], width, height);
+        bool cubeSide = CheckLitFace(
+            "cubo creado, de frente", _createdCube, -Vector3.UnitX, 0.5f, Primitives.CubeFaceColors[CubeFaceMinusX],
+            _camera.WorldToPixel(cubeSidePoint, width, height), width, height);
 
-        bool plane = CheckPoint("plano creado", CreatedPlanePosition, Primitives.PlaneColor, width, height);
+        Vector2 planePixel = _camera.WorldToPixel(CreatedPlanePosition, width, height);
+        bool plane = CheckLitFace("plano creado", _createdPlane, Vector3.UnitY, 0f, Primitives.PlaneColor, planePixel, width, height);
+        bool pointLightMatters = CheckPointLightMatters(planePixel, width, height);
 
-        // El punto de la esfera más cercano a la cámara: su color sale de su dirección desde el centro.
-        Vector3 direction = Vector3.Normalize(_camera.Position - CreatedSpherePosition);
-        Vector3 spherePoint = CreatedSpherePosition + (direction * 0.5f);
-        Vector2 spherePixel = _camera.WorldToPixel(spherePoint, width, height);
-        Vector3 sphereColor = _renderer.ReadPixel((int)spherePixel.X, (int)spherePixel.Y);
-        Vector3 sphereDifference = Vector3.Abs(sphereColor - ((direction + Vector3.One) / 2f));
-        bool sphere = sphereDifference.X <= SphereColorTolerance && sphereDifference.Y <= SphereColorTolerance && sphereDifference.Z <= SphereColorTolerance;
-        _sceneSamples.Add(((int)spherePixel.X, (int)spherePixel.Y, sphereColor));
-        Log.Info($"Prueba de humo, esfera creada: {Describe(sphereColor)} -> {(sphere ? "correcta" : "NO es su color")}.");
+        bool sphere = CheckLitSphere("esfera creada (aplastada)", _createdSphere, width, height);
 
-        return cubeTop && cubeSide && plane && sphere;
+        return cubeTop && cubeSide && plane && pointLightMatters && sphere;
+    }
+
+    /// <summary>
+    /// Comprueba un píxel de una cara plana: el de un cubo o el plano. Se lanza el rayo de ese píxel, se corta con la cara y
+    /// en el punto exacto se calcula el color con <see cref="Lighting.Shade"/>, el cálculo en C#. La GPU lo calcula con el
+    /// shader: si ambos no coinciden, falla algo del dibujo (la normal, la matriz de normales, una luz, el material...).
+    /// </summary>
+    /// <param name="name">Qué se comprueba, para el registro.</param>
+    /// <param name="gameObject">El objeto.</param>
+    /// <param name="localNormal">La normal de la cara, en el espacio del objeto.</param>
+    /// <param name="faceOffset">A qué distancia del centro del objeto está la cara: 0,5 en el cubo y 0 en el plano.</param>
+    /// <param name="vertexColor">El color de los vértices de esa cara.</param>
+    /// <param name="pixel">El píxel, con el origen abajo a la izquierda.</param>
+    /// <param name="width">Ancho de la imagen.</param>
+    /// <param name="height">Alto de la imagen.</param>
+    private bool CheckLitFace(
+        string name,
+        GameObject gameObject,
+        Vector3 localNormal,
+        float faceOffset,
+        Vector3 vertexColor,
+        Vector2 pixel,
+        int width,
+        int height)
+    {
+        int x = (int)pixel.X;
+        int y = (int)pixel.Y;
+
+        // El centro del píxel: es donde la GPU calcula su color.
+        Ray ray = _camera.PixelToRay(new Vector2(x + 0.5f, y + 0.5f), width, height);
+        Matrix4x4 world = gameObject.WorldMatrix;
+        Vector3 normal = Vector3.Normalize(Vector3.TransformNormal(localNormal, Transform.NormalMatrix(world)));
+        Vector3 facePoint = Vector3.Transform(localNormal * faceOffset, world);
+        float distance = Vector3.Dot(facePoint - ray.Origin, normal) / Vector3.Dot(ray.Direction, normal);
+        Vector3 hit = ray.Origin + (ray.Direction * distance);
+
+        Vector3 expected = ExpectedColor(gameObject, vertexColor, normal, hit, Lighting.Collect(_editor.Scene, out _));
+        return CompareLit(name, x, y, expected, LitColorTolerance);
+    }
+
+    /// <summary>
+    /// Comprueba el píxel del centro de la esfera aplastada: el rayo se corta con ella en su propio espacio, donde es una
+    /// esfera de radio 0,5. Allí la normal es la dirección desde el centro, y su color sale de esa misma dirección.
+    /// </summary>
+    private bool CheckLitSphere(string name, GameObject sphere, int width, int height)
+    {
+        Vector2 pixel = _camera.WorldToPixel(sphere.WorldPosition, width, height);
+        int x = (int)pixel.X;
+        int y = (int)pixel.Y;
+        Ray ray = _camera.PixelToRay(new Vector2(x + 0.5f, y + 0.5f), width, height);
+
+        Matrix4x4 world = sphere.WorldMatrix;
+        if (!Matrix4x4.Invert(world, out Matrix4x4 toLocal))
+        {
+            return false;
+        }
+
+        Vector3 origin = Vector3.Transform(ray.Origin, toLocal);
+        Vector3 direction = Vector3.TransformNormal(ray.Direction, toLocal);
+        float a = Vector3.Dot(direction, direction);
+        float b = 2f * Vector3.Dot(origin, direction);
+        float c = Vector3.Dot(origin, origin) - 0.25f;
+        float discriminant = (b * b) - (4f * a * c);
+        if (discriminant < 0f)
+        {
+            Log.Info($"Prueba de humo, {name}: el rayo de su centro NO la toca.");
+            return false;
+        }
+
+        Vector3 localHit = origin + (direction * ((-b - MathF.Sqrt(discriminant)) / (2f * a)));
+        Vector3 localNormal = Vector3.Normalize(localHit);
+        Vector3 normal = Vector3.Normalize(Vector3.TransformNormal(localNormal, Transform.NormalMatrix(world)));
+        Vector3 vertexColor = (localNormal + Vector3.One) / 2f;
+
+        Vector3 expected = ExpectedColor(sphere, vertexColor, normal, Vector3.Transform(localHit, world), Lighting.Collect(_editor.Scene, out _));
+        return CompareLit(name, x, y, expected, SphereColorTolerance);
+    }
+
+    /// <summary>
+    /// La luz puntual debe notarse en el plano: el color esperado sin ella tiene que ser claramente distinto. Si no, la
+    /// prueba no vería que el shader la ignora.
+    /// </summary>
+    private bool CheckPointLightMatters(Vector2 planePixel, int width, int height)
+    {
+        if (_createdPlane is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<ActiveLight> all = Lighting.Collect(_editor.Scene, out _);
+        ActiveLight[] withoutPoint = [.. all.Where(light => light.Kind != LightKind.Point)];
+        Ray ray = _camera.PixelToRay(new Vector2((int)planePixel.X + 0.5f, (int)planePixel.Y + 0.5f), width, height);
+        Vector3 hit = ray.Origin + (ray.Direction * ((_createdPlane.WorldPosition.Y - ray.Origin.Y) / ray.Direction.Y));
+
+        Vector3 with = ExpectedColor(_createdPlane, Primitives.PlaneColor, Vector3.UnitY, hit, all);
+        Vector3 without = ExpectedColor(_createdPlane, Primitives.PlaneColor, Vector3.UnitY, hit, withoutPoint);
+        float effect = MathF.Max(MathF.Max(with.X - without.X, with.Y - without.Y), with.Z - without.Z);
+
+        bool isEnough = effect >= MinPointLightEffect;
+        Log.Info(FormattableString.Invariant(
+            $"Prueba de humo, luz puntual en el plano: añade hasta {effect * 255f:0} en un canal -> {(isEnough ? "se nota" : "NO se nota lo suficiente")}."));
+        return isEnough;
+    }
+
+    private Vector3 ExpectedColor(GameObject gameObject, Vector3 vertexColor, Vector3 normal, Vector3 point, IReadOnlyList<ActiveLight> lights)
+    {
+        Material material = gameObject.GetComponent<MeshRenderer>()!.Material;
+        return Lighting.Shade(vertexColor * material.Color, normal, point, _camera.Position, material, _editor.Scene.AmbientColor, lights);
+    }
+
+    private bool CompareLit(string name, int x, int y, Vector3 expected, float tolerance)
+    {
+        Vector3 color = _renderer.ReadPixel(x, y);
+        _sceneSamples.Add((x, y, color));
+
+        Vector3 difference = Vector3.Abs(color - expected);
+        bool isCorrect = difference.X <= tolerance && difference.Y <= tolerance && difference.Z <= tolerance;
+        Log.Info($"Prueba de humo, {name}: {Describe(color)}, calculado {Describe(expected)} -> {(isCorrect ? "correcto" : "NO coincide")}.");
+        return isCorrect;
     }
 
     /// <summary>La caja de color del resaltado rodea al objeto seleccionado, y solo a él.</summary>
@@ -350,10 +537,9 @@ internal sealed class EditorSmokeTest
     /// </summary>
     private bool CheckPicking(int width, int height)
     {
-        Vector3 toCamera = Vector3.Normalize(_camera.Position - CreatedSpherePosition);
         bool cube = PickAt(new Vector2(width / 2f, height / 2f), width, height) == _editor.Scene.Objects[0];
         bool createdCube = PickAt(_camera.WorldToPixel(CreatedCubePosition + new Vector3(0.4f, -0.7f, 0.5f), width, height), width, height) == _createdCube;
-        bool sphere = PickAt(_camera.WorldToPixel(CreatedSpherePosition + (toCamera * 0.5f), width, height), width, height) == _createdSphere;
+        bool sphere = PickAt(_camera.WorldToPixel(CreatedSpherePosition, width, height), width, height) == _createdSphere;
         bool plane = PickAt(_camera.WorldToPixel(CreatedPlanePosition, width, height), width, height) == _createdPlane;
         bool nothing = PickAt(new Vector2(width - 5, height - 5), width, height) is null;
 
@@ -366,17 +552,6 @@ internal sealed class EditorSmokeTest
 
     private GameObject? PickAt(Vector2 pixel, int width, int height) =>
         ScenePicker.Pick(_editor.Scene, _camera.PixelToRay(pixel, width, height));
-
-    private bool CheckPoint(string name, Vector3 point, Vector3 expected, int width, int height)
-    {
-        Vector2 pixel = _camera.WorldToPixel(point, width, height);
-        Vector3 color = _renderer.ReadPixel((int)pixel.X, (int)pixel.Y);
-        _sceneSamples.Add(((int)pixel.X, (int)pixel.Y, color));
-
-        bool isCorrect = Renderer.ColorsMatch(color, expected);
-        Log.Info($"Prueba de humo, {name}: {Describe(color)} -> {(isCorrect ? "correcto" : $"NO es {Describe(expected)}")}.");
-        return isCorrect;
-    }
 
     /// <summary>La barra de menú con su color, letras de verdad en el primer menú y el fondo del panel.</summary>
     private bool CheckInterface(int windowWidth, int framebufferHeight)

@@ -629,3 +629,76 @@ de archivos propio hecho con ImGui: es más código y más incómodo, aunque no 
 Tras preparar sus objetos, la prueba de humo escribe la escena con el formato de los archivos, la lee en una escena nueva y sigue con la copia. Todas las
 comprobaciones de píxeles se hacen sobre lo leído: si guardar o abrir perdiera una escala, un padre o una malla, la imagen no sería la esperada. Además compara
 objeto a objeto, con su propio código, el original y la copia. Se hace en memoria; el disco lo prueban los tests.
+
+## D-068 · La Fase 9 se divide en 9A y 9B (2026-11-07)
+
+**9A, luz y materiales de color,** no necesita dependencias nuevas. **9B, texturas,** necesita leer imágenes PNG, y eso exige decidir entre una biblioteca
+(StbImageSharp) o un lector propio. Separarlas deja esa decisión para cuando toque y permite verificar la luz antes de añadir imágenes.
+
+## D-069 · Iluminación Blinn-Phong por píxel (2026-11-07)
+
+El color de cada punto es la luz ambiente más, por cada luz, una parte difusa (el coseno del ángulo entre la normal y la luz) y un reflejo (Blinn-Phong: la
+dirección intermedia entre la luz y el ojo comparada con la normal). Se descartó PBR, el modelo de Unity y Unreal: más realista, pero bastante más complejo.
+
+- **Por píxel:** el shader de fragmentos hace el cálculo en cada píxel con la normal interpolada y normalizada. Por vértice sería más barato, pero los reflejos
+  se verían a trozos en mallas de pocos vértices.
+- **Hasta 4 luces,** las primeras en el orden de la jerarquía. Las Estadísticas avisan si hay más. Para más, harían falta otras técnicas (Fase 11 o después).
+- **Una escena sin luces usa una luz por defecto,** direccional y blanca, que llega a las tres caras visibles del cubo inicial con fuerzas distintas. Así nada se
+  ve negro y la escena de arranque sigue siendo solo el cubo. Una escena con alguna luz, aunque esté a 0, ya no la usa.
+- **Luz ambiente por escena,** 0,25 por defecto, editable con el Inspector sin objeto.
+- **Atenuación de las puntuales:** `(1 - (d / alcance)²)²`, limitada entre 0 y 1. Llega a 0 justo en el alcance, sin cortes.
+- **Sin corrección de gamma:** los colores se escriben tal cual en la imagen. Es más sencillo y la prueba de humo compara números exactos, pero los degradados
+  se ven algo más oscuros que en motores con sRGB. Queda como limitación conocida.
+- **`Lighting` en el Engine hace el mismo cálculo en C#.** No dibuja nada: sirve para comprobar lo que dibuja la GPU.
+
+## D-070 · Material dentro de cada objeto (2026-11-07)
+
+Cada `MeshRenderer` tiene su `Material`: un color y un brillo de 0 a 1. Cambiar el de un objeto no afecta a otro. Los materiales compartidos en archivos propios,
+para que diez objetos usen el mismo, quedan para más adelante.
+
+- **Color final = color del vértice × color del material × luz.** Con el blanco por defecto, el cubo conserva sus caras de colores.
+- **Un solo número para el brillo:** decide a la vez la intensidad del reflejo (igual al brillo) y su tamaño (exponente de 2 a 256). Es menos realista que
+  separarlos, pero más fácil de ajustar. Por defecto, 0,25.
+
+## D-071 · Las luces son un componente (2026-11-07)
+
+`Light` se añade a un objeto, como `MeshRenderer`. Una direccional ilumina hacia el `-Y` local girado como su objeto: sin girar, hacia abajo. Una puntual está
+donde esté su objeto. Así se mueven y se giran con los manipuladores de siempre y pueden colgar de otros objetos.
+
+- **Una direccional nueva nace inclinada** (50° y 35°), para que ilumine lo que se ve desde la vista inicial.
+- **Un icono en la escena:** un círculo del color de la luz y, en las direccionales, una flecha hacia donde iluminan. El icono se puede pulsar para elegir la luz,
+  porque una luz no tiene malla y no se podría elegir de otro modo. Gana a lo que haya detrás, como las asas.
+
+## D-072 · La matriz de normales se calcula en la CPU (2026-11-07)
+
+Las normales no pueden usar la matriz del modelo: si un objeto se estira en un eje, dejarían de ser perpendiculares a la superficie. Se usa la traspuesta de la
+inversa de la parte de giro y escala (`Transform.NormalMatrix`), calculada en C# una vez por objeto y enviada como `mat3`. Calcularla en el shader repetiría la
+inversa en cada vértice. Un objeto aplastado (escala 0) no tiene inversa y usa la identidad. La prueba de humo aplasta la esfera para que este error se note.
+
+## D-073 · Dos shaders: con luz y sin luz (2026-11-07)
+
+`lit_color` dibuja los objetos y `vertex_color` lo que no se ilumina: la cuadrícula y el resaltado. El vértice pasa a tener posición, color y normal (36 bytes);
+las líneas dejan la normal en cero y el shader sin luz no la lee.
+
+## D-074 · Formato de escena, versión 2 (2026-11-07)
+
+Añade `"ambient"` a la escena, `"color"` y `"glossiness"` al `MeshRenderer` y el componente `Light` (`"kind"`, `"color"`, `"intensity"`, `"range"`). Se escribe siempre
+la versión 2; la 1 se sigue leyendo, y lo que le falta toma los valores por defecto. Cada tipo de componente admite solo sus propiedades: un `"range"` en un
+`MeshRenderer` es un error, no un dato ignorado. Los colores deben estar entre 0 y 1; el brillo, entre 0 y 1; la intensidad, entre 0 y 100; y el alcance, entre 0
+(sin incluir) y 10 000.
+
+## D-075 · Una edición del Inspector es un solo paso de deshacer (2026-11-07)
+
+El color, el brillo, la intensidad, el alcance y la luz ambiente se anotan cuando termina la edición: el ratón está suelto y no se está escribiendo en ningún
+campo. Así un arrastre por el selector de color, por largo que sea, se deshace de una vez. No basta con que el campo deje de estar activo, porque el selector de
+color es una ventana aparte. Mientras una edición está abierta, los atajos no actúan.
+
+## D-076 · La prueba de humo calcula cada color iluminado aparte (2026-11-07)
+
+Para cada punto que comprueba, lanza el rayo del centro del píxel, lo corta con la cara del objeto (o con la esfera, en su propio espacio) y calcula el color con
+`Lighting.Shade`. La GPU lo calcula con el shader. Si no coinciden, falla algo del dibujo: la normal, la matriz de normales, una luz, el material... La escena de prueba
+tiene una luz de cada clase, un material teñido y brillante, luz ambiente propia y una esfera aplastada. Además comprueba que la luz puntual cambia de verdad el
+color del plano: si no, la prueba no notaría que el shader la ignora.
+
+- **Tolerancia de 3/255** en las caras planas y de 0,03 en la esfera, cuyo color y cuya normal se interpolan entre vértices. En este equipo coinciden byte a byte.
+- **Qué no detecta:** un error en `Lighting.Collect` (qué luces se usan), porque lo usan tanto el dibujo como el cálculo. Eso lo cubren los tests.

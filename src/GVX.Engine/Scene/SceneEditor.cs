@@ -21,6 +21,12 @@ public sealed class SceneEditor
     // Separación entre un objeto nuevo y los que ya hay: algo más que la arista del cubo.
     private static readonly Vector3 FreeSpotStep = new(1.5f, 0f, 0f);
 
+    // Una luz nueva aparece por encima de lo que se mira, donde no tapa nada.
+    private static readonly Vector3 LightHeight = new(0f, 2.5f, 0f);
+
+    // Una luz direccional nueva baja inclinada desde el lado de la vista inicial: ilumina las caras que se ven.
+    private static readonly Vector3 DirectionalLightDegrees = new(50f, 35f, 0f);
+
     private GameObject? _selected;
 
     /// <summary>La escena que se edita. Cambia con <see cref="ReplaceScene"/>, al abrir otra o empezar una nueva.</summary>
@@ -91,6 +97,122 @@ public sealed class SceneEditor
         gameObject.Transform.Position = position;
         RecordCreation(gameObject, previousSelection);
         return gameObject;
+    }
+
+    /// <summary>
+    /// Crea un objeto con una luz por encima de <paramref name="near"/> y lo selecciona. Una direccional nace inclinada,
+    /// para que ilumine lo que se ve desde la vista inicial.
+    /// </summary>
+    public GameObject CreateLight(LightKind kind, Vector3 near)
+    {
+        string name = kind switch
+        {
+            LightKind.Directional => "Luz direccional",
+            LightKind.Point => "Luz puntual",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Clase de luz desconocida."),
+        };
+
+        Vector3 position = Scene.FindFreeSpot(near + LightHeight, FreeSpotStep);
+        GameObject? previousSelection = Selected;
+
+        GameObject gameObject = Scene.CreateObject(Scene.CreateUniqueName(name));
+        gameObject.Transform.Position = position;
+        if (kind == LightKind.Directional)
+        {
+            gameObject.Transform.RotationDegrees = DirectionalLightDegrees;
+        }
+
+        gameObject.AddComponent(new Light(kind));
+        RecordCreation(gameObject, previousSelection);
+        return gameObject;
+    }
+
+    /// <summary>Anota un cambio del material que ya se hizo. Si no cambió nada, no hay nada que deshacer.</summary>
+    /// <param name="gameObject">El objeto, que debe tener un <see cref="MeshRenderer"/>.</param>
+    /// <param name="before">Su material antes de empezar, de <see cref="Material.Capture"/>.</param>
+    /// <exception cref="ArgumentException">Si el objeto no tiene <see cref="MeshRenderer"/>.</exception>
+    public void RecordMaterialChange(GameObject gameObject, MaterialState before)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+
+        Material material = gameObject.GetComponent<MeshRenderer>()?.Material
+            ?? throw new ArgumentException($"El objeto '{gameObject.Name}' no tiene malla ni material.", nameof(gameObject));
+        MaterialState after = material.Capture();
+        if (after == before)
+        {
+            return;
+        }
+
+        History.Record(new EditCommand(
+            "cambiar el material",
+            apply: () =>
+            {
+                material.Restore(after);
+                _selected = gameObject;
+            },
+            revert: () =>
+            {
+                material.Restore(before);
+                _selected = gameObject;
+            }));
+    }
+
+    /// <summary>Anota un cambio de una luz que ya se hizo. Si no cambió nada, no hay nada que deshacer.</summary>
+    /// <param name="gameObject">El objeto, que debe tener una <see cref="Light"/>.</param>
+    /// <param name="before">La luz antes de empezar, de <see cref="Light.Capture"/>.</param>
+    /// <exception cref="ArgumentException">Si el objeto no tiene <see cref="Light"/>.</exception>
+    public void RecordLightChange(GameObject gameObject, LightState before)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+
+        Light light = gameObject.GetComponent<Light>()
+            ?? throw new ArgumentException($"El objeto '{gameObject.Name}' no tiene luz.", nameof(gameObject));
+        LightState after = light.Capture();
+        if (after == before)
+        {
+            return;
+        }
+
+        History.Record(new EditCommand(
+            "cambiar la luz",
+            apply: () =>
+            {
+                light.Restore(after);
+                _selected = gameObject;
+            },
+            revert: () =>
+            {
+                light.Restore(before);
+                _selected = gameObject;
+            }));
+    }
+
+    /// <summary>
+    /// Anota un cambio de la luz ambiente que ya se hizo. Deshacerlo no deja nada seleccionado, porque la luz ambiente se
+    /// edita así, con el Inspector sin objeto.
+    /// </summary>
+    /// <param name="before">La luz ambiente antes de empezar.</param>
+    public void RecordAmbientChange(Vector3 before)
+    {
+        GameScene scene = Scene;
+        Vector3 after = scene.AmbientColor;
+        if (after == before)
+        {
+            return;
+        }
+
+        History.Record(new EditCommand(
+            "cambiar la luz ambiente",
+            apply: () =>
+            {
+                scene.AmbientColor = after;
+                _selected = null;
+            },
+            revert: () =>
+            {
+                scene.AmbientColor = before;
+                _selected = null;
+            }));
     }
 
     /// <summary>Elimina el objeto seleccionado, con todo lo que cuelga de él.</summary>

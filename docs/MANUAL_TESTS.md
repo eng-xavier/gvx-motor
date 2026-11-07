@@ -299,3 +299,28 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 - `--smoke-test` en Debug y Release: la escena de prueba pasa por el formato de archivo y todo se comprueba sobre la copia leída. Código 0.
 - `--scene` con un archivo bueno, roto, inexistente, repetido o junto con `--smoke-test`: abre la escena, o sale con el mensaje y el código que corresponden.
 - Con mensajes a la ventana, sin mover el cursor: el título, Esc que no cierra y la X que cierra sin preguntar si no hay cambios.
+
+## Fase 9A: luz y materiales de color
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 9A.1 | Mirar el cubo inicial | Cada cara visible tiene un tono distinto: la de arriba, la más clara. Estadísticas: "Luces: ninguna (se usa la luz por defecto)" | ⬜ Pendiente |
+| 9A.2 | **Crear → Luz direccional** | Aparece encima de lo que se mira, con un icono de círculo y flecha; la luz de la escena cambia | 🖱️ Con ratón real |
+| 9A.3 | Pulsar **E** y girar esa luz | Las caras iluminadas cambian con la flecha | ⬜ Pendiente |
+| 9A.4 | **Crear → Luz puntual**, acercarla a un objeto y bajar su **Alcance** | Ilumina solo lo cercano y se apaga con la distancia | ⬜ Pendiente |
+| 9A.5 | Clic en el icono de una luz | Se selecciona la luz, aunque haya un objeto detrás | 🖱️ Con ratón real |
+| 9A.6 | Cambiar el **Color** de un objeto con el selector | El objeto se tiñe; sus caras siguen distinguiéndose | 🖱️ Con ratón real |
+| 9A.7 | Subir el **Brillo** y girar la cámara | Aparece un reflejo que se mueve con la vista | ⬜ Pendiente |
+| 9A.8 | Arrastrar un rato por el selector de color y pulsar **Ctrl+Z** | Se deshace todo el arrastre de una vez | ⬜ Pendiente |
+| 9A.9 | Cambiar el **Tipo** de una luz, su **Color** y su **Intensidad**, y deshacer | Cada cambio se deshace por separado | 🖱️ Con ratón real |
+| 9A.10 | Sin nada seleccionado, cambiar la **Luz ambiente** | Cambia lo que no recibe ninguna luz; Ctrl+Z la devuelve | 🖱️ Con ratón real |
+| 9A.11 | Guardar una escena con luces y materiales, y abrirla | Vuelve igual | 🖱️ Con ratón real |
+| 9A.12 | Abrir una escena guardada con la Fase 8 | Se abre, con el material blanco y la luz ambiente por defecto | 🖱️ Con ratón real |
+| 9A.13 | Usar las luces y los materiales un rato | Resulta cómodo y la luz se ve natural | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: cada color iluminado que se lee de la imagen (caras de cubos, el plano con la luz puntual y la esfera aplastada) coincide
+  con el que calcula `Lighting.Shade` en C#; en este equipo, byte a byte. Código 0.

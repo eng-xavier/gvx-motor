@@ -15,6 +15,8 @@ public sealed class SceneRenderer : IDisposable
     private readonly Dictionary<MeshData, GpuMesh> _meshes = [];
     private bool _disposed;
 
+    /// <param name="renderer">El renderer.</param>
+    /// <param name="shader">El shader con luz (<see cref="Renderer.LitShaderName"/>).</param>
     public SceneRenderer(Renderer renderer, Shader shader)
     {
         ArgumentNullException.ThrowIfNull(renderer);
@@ -27,16 +29,23 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Número de mallas distintas que hay en la GPU.</summary>
     public int MeshCount => _meshes.Count;
 
-    /// <summary>Dibuja en el destino activo cada objeto que tenga un <see cref="MeshRenderer"/>.</summary>
+    /// <summary>
+    /// Dibuja en el destino activo cada objeto que tenga un <see cref="MeshRenderer"/>, iluminado por las luces de la escena (o
+    /// por la luz por defecto si no tiene ninguna) y con su material.
+    /// </summary>
     public void Draw(GameScene scene, Camera camera)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(scene);
+
+        IReadOnlyList<ActiveLight> lights = Lighting.Collect(scene, out _);
+        Renderer.SetLighting(_shader, camera, scene.AmbientColor, lights);
 
         foreach (GameObject gameObject in scene.Objects)
         {
             if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
             {
-                _renderer.Draw(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera);
+                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, meshRenderer.Material);
             }
         }
     }

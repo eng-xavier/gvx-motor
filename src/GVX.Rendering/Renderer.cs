@@ -21,6 +21,31 @@ public sealed class Renderer
     /// <summary>Uniforms que necesita cualquier shader que dibuje con <see cref="Draw"/>.</summary>
     public static IReadOnlyList<string> RequiredUniforms { get; } = [ModelUniform, ViewUniform, ProjectionUniform];
 
+    /// <summary>Shader de los objetos iluminados (<c>lit_color.vert</c> y <c>lit_color.frag</c>).</summary>
+    public const string LitShaderName = "lit_color";
+
+    /// <summary>Shader de lo que no se ilumina: la cuadrícula y el resaltado.</summary>
+    public const string UnlitShaderName = "vertex_color";
+
+    public const string NormalMatrixUniform = "u_NormalMatrix";
+    public const string MaterialColorUniform = "u_MaterialColor";
+    public const string SpecularStrengthUniform = "u_SpecularStrength";
+    public const string SpecularExponentUniform = "u_SpecularExponent";
+    public const string AmbientUniform = "u_Ambient";
+    public const string CameraPositionUniform = "u_CameraPosition";
+    public const string LightCountUniform = "u_LightCount";
+    public const string LightVectorsUniform = "u_LightVectors";
+    public const string LightRadianceUniform = "u_LightRadiance";
+    public const string LightRangesUniform = "u_LightRanges";
+
+    /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz y el material.</summary>
+    public static IReadOnlyList<string> LitUniforms { get; } =
+    [
+        ModelUniform, ViewUniform, ProjectionUniform, NormalMatrixUniform, MaterialColorUniform, SpecularStrengthUniform,
+        SpecularExponentUniform, AmbientUniform, CameraPositionUniform, LightCountUniform, LightVectorsUniform,
+        LightRadianceUniform, LightRangesUniform,
+    ];
+
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
 
@@ -87,6 +112,59 @@ public sealed class Renderer
         shader.SetMatrix4(ModelUniform, model);
         shader.SetMatrix4(ViewUniform, camera.ViewMatrix);
         shader.SetMatrix4(ProjectionUniform, camera.ProjectionMatrix);
+        mesh.Draw();
+    }
+
+    /// <summary>
+    /// Envía al shader con luz lo que es igual para toda la escena: la luz ambiente, las luces y desde dónde se mira. Se
+    /// llama una vez antes de dibujar los objetos con <see cref="DrawLit"/>.
+    /// </summary>
+    /// <param name="shader">El shader con luz.</param>
+    /// <param name="camera">La cámara: su posición decide dónde se ven los reflejos.</param>
+    /// <param name="ambient">Luz ambiente de la escena.</param>
+    /// <param name="lights">Las luces, de <see cref="Lighting.Collect"/>. Solo se usan las <see cref="Lighting.MaxLights"/> primeras.</param>
+    public static void SetLighting(Shader shader, Camera camera, Vector3 ambient, IReadOnlyList<ActiveLight> lights)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(lights);
+
+        int count = Math.Min(lights.Count, Lighting.MaxLights);
+        var vectors = new Vector4[Lighting.MaxLights];
+        var radiance = new Vector3[Lighting.MaxLights];
+        var ranges = new float[Lighting.MaxLights];
+        for (int i = 0; i < count; i++)
+        {
+            ActiveLight light = lights[i];
+            vectors[i] = light.Kind == LightKind.Directional ? new Vector4(light.Direction, 0f) : new Vector4(light.Position, 1f);
+            radiance[i] = light.Radiance;
+            ranges[i] = light.Kind == LightKind.Point ? light.Range : 1f;
+        }
+
+        shader.Use();
+        shader.SetVector3(AmbientUniform, ambient);
+        shader.SetVector3(CameraPositionUniform, camera.Position);
+        shader.SetInt(LightCountUniform, count);
+        shader.SetVector4Array(LightVectorsUniform, vectors);
+        shader.SetVector3Array(LightRadianceUniform, radiance);
+        shader.SetFloatArray(LightRangesUniform, ranges);
+    }
+
+    /// <summary>Dibuja una malla iluminada, con su material. Antes hay que llamar a <see cref="SetLighting"/>.</summary>
+    public void DrawLit(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera, Material material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+
+        GL.FrontFace(Transform.IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
+
+        shader.Use();
+        shader.SetMatrix4(ModelUniform, model);
+        shader.SetMatrix4(ViewUniform, camera.ViewMatrix);
+        shader.SetMatrix4(ProjectionUniform, camera.ProjectionMatrix);
+        shader.SetMatrix3(NormalMatrixUniform, Transform.NormalMatrix(model));
+        shader.SetVector3(MaterialColorUniform, material.Color);
+        shader.SetFloat(SpecularStrengthUniform, material.SpecularStrength);
+        shader.SetFloat(SpecularExponentUniform, material.SpecularExponent);
         mesh.Draw();
     }
 

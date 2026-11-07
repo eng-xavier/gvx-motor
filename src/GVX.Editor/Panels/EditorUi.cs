@@ -80,6 +80,28 @@ internal sealed class EditorUi
     private const float GizmoLineThickness = 3f;
     private const float GizmoTipRadius = 6f;
 
+    // En el mismo orden que LightKind.
+    private static readonly string[] LightKindLabels = ["Direccional", "Puntual"];
+
+    private const float LightIntensityDragSpeed = 0.02f;
+    private const float LightRangeDragSpeed = 0.1f;
+    private const float MinLightRange = 0.01f;
+
+    // Icono de una luz en la escena: un círculo de este radio, que también se puede pulsar para elegirla.
+    private const float LightIconRadius = 7f;
+    private const float LightIconPickRadius = 10f;
+
+    // Largo de la flecha de una luz direccional, como parte de la altura visible a su distancia: se ve siempre igual de larga.
+    private const float LightArrowScreenFraction = 0.12f;
+
+    private enum PropertyKind
+    {
+        None,
+        Material,
+        Light,
+        Ambient,
+    }
+
     private bool _layoutBuilt;
     private bool _showHierarchy = true;
     private bool _showInspector = true;
@@ -104,6 +126,13 @@ internal sealed class EditorUi
     private bool _transformFieldActive;
 
     private GizmoAxis _hoveredAxis;
+
+    // Una edición de material, de luz o de luz ambiente en curso: qué se edita, de qué objeto y cómo estaba al empezar.
+    private PropertyKind _propertyEdit;
+    private GameObject? _propertyEditTarget;
+    private MaterialState? _materialBefore;
+    private LightState? _lightBefore;
+    private Vector3? _ambientBefore;
 
     // Lo pedido en el menú Archivo o con un atajo; el editor lo atiende al terminar el fotograma.
     private DocumentCommand? _requestedCommand;
@@ -171,6 +200,7 @@ internal sealed class EditorUi
         BuildSavePrompt();
         BuildMessageWindow();
         ApplyPendingChanges(data.Editor);
+        FinishPropertyEditWhenIdle(data.Editor);
     }
 
     /// <summary>Recoge lo pedido en el menú Archivo o con un atajo, si hay algo, y lo olvida.</summary>
@@ -224,6 +254,7 @@ internal sealed class EditorUi
         _nameFieldActive = false;
         _transformFieldActive = false;
         _hoveredAxis = GizmoAxis.None;
+        ForgetPropertyEdit();
         if (Gizmo.IsDragging)
         {
             Gizmo.CancelDrag();
@@ -307,6 +338,10 @@ internal sealed class EditorUi
                 Log.Info($"Menú Crear > Objeto vacío: '{created.Name}'.");
             }
 
+            ImGui.Separator();
+            BuildCreateLightItem(data, "Luz direccional", LightKind.Directional);
+            BuildCreateLightItem(data, "Luz puntual", LightKind.Point);
+
             ImGui.EndMenu();
         }
 
@@ -352,6 +387,18 @@ internal sealed class EditorUi
     {
         _requestedCommand = command;
         Log.Info($"{origin}.");
+    }
+
+    private static void BuildCreateLightItem(EditorUiData data, string label, LightKind kind)
+    {
+        if (ImGui.MenuItem(label))
+        {
+            // Por encima de lo que se mira: así la luz no tapa nada y su icono se ve.
+            GameObject created = data.Editor.CreateLight(kind, data.Camera.Target);
+            Vector3 position = created.Transform.Position;
+            Log.Info(FormattableString.Invariant(
+                $"Menú Crear > {label}: '{created.Name}' en ({position.X:0.00}, {position.Y:0.00}, {position.Z:0.00})."));
+        }
     }
 
     private static void BuildCreateItem(EditorUiData data, string label, PrimitiveShape shape)
@@ -410,7 +457,7 @@ internal sealed class EditorUi
     private void HandleKeyboardShortcuts(SceneEditor editor)
     {
         ImGuiIOPtr io = ImGui.GetIO();
-        if (io.WantTextInput || ImGui.IsAnyItemActive() || Gizmo.IsDragging || IsModalOpen)
+        if (io.WantTextInput || ImGui.IsAnyItemActive() || Gizmo.IsDragging || IsModalOpen || _propertyEdit != PropertyKind.None)
         {
             return;
         }
@@ -716,11 +763,13 @@ internal sealed class EditorUi
             bool startedDrag = selected is not null && _hoveredAxis != GizmoAxis.None && Gizmo.BeginDrag(selected, camera, _hoveredAxis, ray);
             if (!startedDrag)
             {
-                RequestSelection(ScenePicker.Pick(data.Editor.Scene, ray));
+                // El icono de una luz gana a lo que hay detrás: sin malla, una luz no se podría elegir de otro modo en la escena.
+                RequestSelection(PickLightIcon(data.Editor.Scene, camera, viewport, ImGui.GetMousePos()) ?? ScenePicker.Pick(data.Editor.Scene, ray));
             }
         }
 
         ImDrawListPtr drawList = ImGui.GetWindowDrawList();
+        DrawLightIcons(drawList, data.Editor.Scene, selected, camera, viewport);
         if (selected is not null)
         {
             DrawGizmo(drawList, selected, camera, viewport);
@@ -793,6 +842,62 @@ internal sealed class EditorUi
         }
     }
 
+    /// <summary>La luz cuyo icono está bajo el cursor (la más cercana a él), o <c>null</c> si no hay ninguno.</summary>
+    private static GameObject? PickLightIcon(GameScene scene, Camera camera, SceneViewport viewport, Vector2 mouse)
+    {
+        GameObject? nearest = null;
+        float nearestDistance = LightIconPickRadius;
+        foreach (GameObject gameObject in scene.Objects)
+        {
+            if (gameObject.GetComponent<Light>() is not Light light || !camera.IsInFront(light.WorldPosition))
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(ToWindow(light.WorldPosition, camera, viewport), mouse);
+            if (distance <= nearestDistance)
+            {
+                nearest = gameObject;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// Cada luz se marca con un círculo de su color; una direccional, además, con una flecha hacia donde ilumina. La
+    /// seleccionada lleva el borde amarillo, como el asa que se arrastra.
+    /// </summary>
+    private static void DrawLightIcons(ImDrawListPtr drawList, GameScene scene, GameObject? selected, Camera camera, SceneViewport viewport)
+    {
+        foreach (GameObject gameObject in scene.Objects)
+        {
+            if (gameObject.GetComponent<Light>() is not Light light || !camera.IsInFront(light.WorldPosition))
+            {
+                continue;
+            }
+
+            Vector2 center = ToWindow(light.WorldPosition, camera, viewport);
+            uint outline = ImGui.GetColorU32(ReferenceEquals(gameObject, selected) ? GizmoHighlightColor : Vector4.One);
+            drawList.AddCircleFilled(center, LightIconRadius * 0.6f, ImGui.GetColorU32(new Vector4(light.Color, 1f)));
+            drawList.AddCircle(center, LightIconRadius, outline, 16, 2f);
+
+            if (light.Kind == LightKind.Directional)
+            {
+                float distance = Vector3.Distance(camera.Position, light.WorldPosition);
+                float visibleHeight = 2f * distance * MathF.Tan(float.DegreesToRadians(camera.FieldOfViewDegrees) / 2f);
+                Vector3 tip = light.WorldPosition + (light.WorldDirection * visibleHeight * LightArrowScreenFraction);
+                if (camera.IsInFront(tip))
+                {
+                    Vector2 end = ToWindow(tip, camera, viewport);
+                    drawList.AddLine(center, end, outline, 2f);
+                    drawList.AddCircleFilled(end, 3f, outline);
+                }
+            }
+        }
+    }
+
     private static Vector2 ToWindow(Vector3 point, Camera camera, SceneViewport viewport) =>
         viewport.ImagePointToWindow(camera.WorldToPixel(point, viewport.PixelWidth, viewport.PixelHeight));
 
@@ -823,12 +928,22 @@ internal sealed class EditorUi
                 BuildNameField(editor, selected);
                 ImGui.Separator();
                 BuildTransformFields(editor, selected);
-                BuildComponentList(selected);
+                if (selected.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
+                {
+                    BuildMaterialSection(editor, selected, meshRenderer);
+                }
+
+                if (selected.GetComponent<Light>() is Light light)
+                {
+                    BuildLightSection(editor, selected, light);
+                }
+
                 BuildParentInfo(selected);
             }
             else
             {
                 ImGui.TextUnformatted("No hay nada seleccionado.");
+                BuildSceneSection(editor);
             }
         }
 
@@ -912,13 +1027,178 @@ internal sealed class EditorUi
     private static bool DragVector(string label, ref Vector3 value, float speed) =>
         ImGui.DragFloat3(label, ref value, speed, -MaxTransformValue, MaxTransformValue, "%.2f", ImGuiSliderFlags.AlwaysClamp);
 
-    private static void BuildComponentList(GameObject selected)
+    /// <summary>Color y brillo del material. Cada edición entera (un arrastre, una vez el selector de color) se deshace de una vez.</summary>
+    private void BuildMaterialSection(SceneEditor editor, GameObject selected, MeshRenderer meshRenderer)
     {
-        if (selected.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
+        Material material = meshRenderer.Material;
+        MaterialState before = material.Capture();
+        bool changed = false;
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("Material");
+
+        Vector3 color = material.Color;
+        if (ImGui.ColorEdit3("Color##material", ref color))
         {
-            ImGui.Separator();
-            ImGui.TextUnformatted($"Malla: {meshRenderer.Mesh.VertexCount} vértices, {meshRenderer.Mesh.TriangleCount} triángulos");
+            material.Color = Vector3.Clamp(color, Vector3.Zero, Vector3.One);
+            changed = true;
         }
+
+        float glossiness = material.Glossiness;
+        if (ImGui.SliderFloat("Brillo", ref glossiness, 0f, 1f, "%.2f", ImGuiSliderFlags.AlwaysClamp))
+        {
+            material.Glossiness = Math.Clamp(glossiness, 0f, 1f);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            BeginPropertyEdit(editor, PropertyKind.Material, selected);
+            _materialBefore ??= before;
+        }
+
+        ImGui.TextUnformatted($"Malla: {meshRenderer.Mesh.VertexCount} vértices, {meshRenderer.Mesh.TriangleCount} triángulos");
+    }
+
+    /// <summary>Clase, color, intensidad y alcance de la luz. La dirección de una direccional se cambia girando el objeto.</summary>
+    private void BuildLightSection(SceneEditor editor, GameObject selected, Light light)
+    {
+        LightState before = light.Capture();
+        bool changed = false;
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("Luz");
+
+        int kind = (int)light.Kind;
+        if (ImGui.Combo("Tipo", ref kind, LightKindLabels, LightKindLabels.Length) && Enum.IsDefined((LightKind)kind))
+        {
+            light.Kind = (LightKind)kind;
+            changed = true;
+        }
+
+        Vector3 color = light.Color;
+        if (ImGui.ColorEdit3("Color##luz", ref color))
+        {
+            light.Color = Vector3.Clamp(color, Vector3.Zero, Vector3.One);
+            changed = true;
+        }
+
+        float intensity = light.Intensity;
+        if (ImGui.DragFloat("Intensidad", ref intensity, LightIntensityDragSpeed, 0f, Light.MaxIntensity, "%.2f", ImGuiSliderFlags.AlwaysClamp))
+        {
+            light.Intensity = Math.Clamp(intensity, 0f, Light.MaxIntensity);
+            changed = true;
+        }
+
+        if (light.Kind == LightKind.Point)
+        {
+            float range = light.Range;
+            if (ImGui.DragFloat("Alcance", ref range, LightRangeDragSpeed, MinLightRange, Light.MaxRange, "%.2f", ImGuiSliderFlags.AlwaysClamp))
+            {
+                light.Range = Math.Clamp(range, MinLightRange, Light.MaxRange);
+                changed = true;
+            }
+        }
+        else
+        {
+            ImGui.TextUnformatted("Ilumina hacia donde apunta: gírala con E.");
+        }
+
+        if (changed)
+        {
+            BeginPropertyEdit(editor, PropertyKind.Light, selected);
+            _lightBefore ??= before;
+        }
+    }
+
+    /// <summary>Sin nada seleccionado, el Inspector muestra lo que es de toda la escena: la luz ambiente y cuántas luces hay.</summary>
+    private void BuildSceneSection(SceneEditor editor)
+    {
+        GameScene scene = editor.Scene;
+        ImGui.Separator();
+        ImGui.TextUnformatted("Escena");
+
+        Vector3 before = scene.AmbientColor;
+        Vector3 ambient = before;
+        if (ImGui.ColorEdit3("Luz ambiente", ref ambient))
+        {
+            scene.AmbientColor = Vector3.Clamp(ambient, Vector3.Zero, Vector3.One);
+            BeginPropertyEdit(editor, PropertyKind.Ambient, null);
+            _ambientBefore ??= before;
+        }
+
+        ImGui.TextUnformatted(DescribeLights(scene));
+    }
+
+    private static string DescribeLights(GameScene scene)
+    {
+        Lighting.Collect(scene, out int count);
+        return count switch
+        {
+            0 => "Luces: ninguna (se usa la luz por defecto)",
+            > Lighting.MaxLights => $"Luces: {count} (solo se usan las {Lighting.MaxLights} primeras)",
+            _ => $"Luces: {count}",
+        };
+    }
+
+    /// <summary>
+    /// Empieza a seguir una edición de propiedades. Si había otra de algo distinto (otro objeto u otra sección), se anota
+    /// antes esa: cada una se deshace por separado.
+    /// </summary>
+    private void BeginPropertyEdit(SceneEditor editor, PropertyKind kind, GameObject? target)
+    {
+        if (_propertyEdit != PropertyKind.None && (_propertyEdit != kind || !ReferenceEquals(_propertyEditTarget, target)))
+        {
+            FinishPropertyEdit(editor);
+        }
+
+        _propertyEdit = kind;
+        _propertyEditTarget = target;
+    }
+
+    /// <summary>
+    /// Anota la edición de propiedades en curso cuando ya terminó: el ratón está suelto y no se está escribiendo en ningún
+    /// campo. Así un arrastre del selector de color, por largo que sea, es un solo paso de deshacer.
+    /// </summary>
+    private void FinishPropertyEditWhenIdle(SceneEditor editor)
+    {
+        if (_propertyEdit != PropertyKind.None && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !ImGui.IsAnyItemActive())
+        {
+            FinishPropertyEdit(editor);
+        }
+    }
+
+    private void FinishPropertyEdit(SceneEditor editor)
+    {
+        GameObject? target = _propertyEditTarget;
+        switch (_propertyEdit)
+        {
+            case PropertyKind.Material when target?.GetComponent<MeshRenderer>() is not null && _materialBefore is MaterialState material:
+                editor.RecordMaterialChange(target, material);
+                Log.Info($"Material de '{target.Name}' cambiado.");
+                break;
+
+            case PropertyKind.Light when target?.GetComponent<Light>() is not null && _lightBefore is LightState light:
+                editor.RecordLightChange(target, light);
+                Log.Info($"Luz '{target.Name}' cambiada.");
+                break;
+
+            case PropertyKind.Ambient when _ambientBefore is Vector3 ambient:
+                editor.RecordAmbientChange(ambient);
+                Log.Info("Luz ambiente cambiada.");
+                break;
+        }
+
+        ForgetPropertyEdit();
+    }
+
+    private void ForgetPropertyEdit()
+    {
+        _propertyEdit = PropertyKind.None;
+        _propertyEditTarget = null;
+        _materialBefore = null;
+        _lightBefore = null;
+        _ambientBefore = null;
     }
 
     /// <summary>Con padre, los campos son relativos a él: por eso se dice de quién y dónde queda en el mundo.</summary>
@@ -955,6 +1235,7 @@ internal sealed class EditorUi
             ImGui.Separator();
             GameScene scene = data.Editor.Scene;
             ImGui.TextUnformatted($"Objetos: {scene.Objects.Count}");
+            ImGui.TextUnformatted(DescribeLights(scene));
             ImGui.TextUnformatted($"Escena: {scene.CountTriangles()} triángulos, {data.SceneLines} líneas");
             ImGui.TextUnformatted($"Imagen: {SceneViewport.PixelWidth} x {SceneViewport.PixelHeight} píxeles");
             ImGui.Separator();

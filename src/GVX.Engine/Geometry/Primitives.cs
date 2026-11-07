@@ -6,8 +6,8 @@ namespace GVX.Engine.Geometry;
 public static class Primitives
 {
     /// <summary>
-    /// Color de cada cara del cubo, en el orden +X, -X, +Y, -Y, +Z, -Z.
-    /// Cada cara tiene un color propio para que se perciba la forma 3D aunque aún no haya iluminación.
+    /// Color de cada cara del cubo, en el orden +X, -X, +Y, -Y, +Z, -Z. Cada cara tiene un color propio: así se distingue
+    /// cada una aunque la luz las deje casi iguales. El material de cada objeto lo multiplica.
     /// </summary>
     public static IReadOnlyList<Vector3> CubeFaceColors { get; } =
     [
@@ -68,7 +68,7 @@ public static class Primitives
 
     /// <summary>
     /// Cubo centrado en el origen con 24 vértices (4 por cara) y 36 índices (2 triángulos por cara).
-    /// Las caras no comparten vértices porque cada una tiene su propio color.
+    /// Las caras no comparten vértices porque cada una tiene su propio color y su propia normal.
     /// </summary>
     /// <param name="size">Longitud de cada arista.</param>
     public static MeshData CreateCube(float size = 1f)
@@ -87,10 +87,11 @@ public static class Primitives
             int first = face * 4;
 
             // Esquinas en sentido antihorario: abajo-izquierda, abajo-derecha, arriba-derecha, arriba-izquierda.
-            vertices[first + 0] = new Vertex(center + ((-u - v) * half), color);
-            vertices[first + 1] = new Vertex(center + ((u - v) * half), color);
-            vertices[first + 2] = new Vertex(center + ((u + v) * half), color);
-            vertices[first + 3] = new Vertex(center + ((-u + v) * half), color);
+            // Los cuatro vértices de una cara comparten su normal: la cara es plana y la luz la ilumina por igual.
+            vertices[first + 0] = new Vertex(center + ((-u - v) * half), color, normal);
+            vertices[first + 1] = new Vertex(center + ((u - v) * half), color, normal);
+            vertices[first + 2] = new Vertex(center + ((u + v) * half), color, normal);
+            vertices[first + 3] = new Vertex(center + ((-u + v) * half), color, normal);
 
             // Dos triángulos por cara: (0, 1, 2) y (0, 2, 3).
             int index = face * 6;
@@ -139,10 +140,10 @@ public static class Primitives
         float half = size / 2f;
         Vertex[] vertices =
         [
-            new(new Vector3(-half, 0f, half), PlaneColor),
-            new(new Vector3(half, 0f, half), PlaneColor),
-            new(new Vector3(half, 0f, -half), PlaneColor),
-            new(new Vector3(-half, 0f, -half), PlaneColor),
+            new(new Vector3(-half, 0f, half), PlaneColor, Vector3.UnitY),
+            new(new Vector3(half, 0f, half), PlaneColor, Vector3.UnitY),
+            new(new Vector3(half, 0f, -half), PlaneColor, Vector3.UnitY),
+            new(new Vector3(-half, 0f, -half), PlaneColor, Vector3.UnitY),
         ];
 
         uint[] indices = [0, 1, 2, 0, 2, 3];
@@ -151,8 +152,9 @@ public static class Primitives
     }
 
     /// <summary>
-    /// Esfera centrada en el origen, hecha de anillos paralelos entre dos polos. Sin luces, un solo color la haría
-    /// parecer un círculo: el color de cada vértice sale de su dirección (+X rojizo, +Y verdoso, +Z azulado).
+    /// Esfera centrada en el origen, hecha de anillos paralelos entre dos polos. El color de cada vértice sale de su
+    /// dirección (+X rojizo, +Y verdoso, +Z azulado), y su normal es esa misma dirección: en una esfera, la superficie
+    /// mira siempre hacia fuera desde el centro.
     /// </summary>
     /// <param name="radius">Radio.</param>
     /// <param name="segments">Divisiones alrededor de la esfera; al menos 3.</param>
@@ -164,7 +166,7 @@ public static class Primitives
         ArgumentOutOfRangeException.ThrowIfLessThan(rings, 2);
 
         static Vertex CreateVertex(Vector3 direction, float radius) =>
-            new(direction * radius, (direction + Vector3.One) / 2f);
+            new(direction * radius, (direction + Vector3.One) / 2f, direction);
 
         // Polo norte, los anillos intermedios y polo sur.
         var vertices = new Vertex[2 + ((rings - 1) * segments)];

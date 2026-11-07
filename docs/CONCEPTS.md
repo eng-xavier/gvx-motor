@@ -508,3 +508,45 @@ deshacer y escalar -> estado 10: hay cambios, aunque se hayan dado los mismos pa
 ```
 
 No basta con contar los pasos: tras deshacer uno y hacer otro distinto hay los mismos pasos, pero la escena es otra.
+
+## 47. Normales: hacia dónde mira una superficie (Fase 9A)
+
+La **normal** de un punto es la dirección perpendicular a la superficie, hacia fuera, de longitud 1. La luz depende de ella: una cara que mira de frente a la luz
+recibe toda su fuerza, y una que le da la espalda, ninguna. Cada vértice lleva su normal:
+
+- en el **cubo**, los cuatro vértices de una cara comparten la de esa cara. Por eso el cubo tiene 24 vértices y no 8: una esquina pertenece a tres caras con tres
+  normales distintas;
+- en la **esfera**, la normal es la dirección desde el centro;
+- entre vértices, la GPU **interpola** las normales, y el shader las vuelve a dejar en longitud 1, porque la media de dos vectores de longitud 1 mide menos.
+
+## 48. Blinn-Phong: ambiente, difusa y reflejo (Fase 9A)
+
+El color de un punto se calcula sumando tres partes:
+
+```
+color = ambiente × base
+      + por cada luz: color de la luz × (base × difusa + reflejo)
+
+difusa  = max(normal · hacia_la_luz, 0)
+reflejo = brillo × max(normal · intermedia, 0) ^ exponente
+intermedia = normalizar(hacia_la_luz + hacia_el_ojo)
+```
+
+- La **ambiente** imita la luz que rebota por todas partes: sin ella, lo que no da a ninguna luz sería negro.
+- La **difusa** es la ley del coseno de Lambert: el producto escalar de dos vectores de longitud 1 es el coseno del ángulo entre ellos.
+- El **reflejo** depende también de desde dónde se mira. Phong compara el rayo reflejado con el ojo; Blinn simplificó el cálculo con la **dirección intermedia**
+  entre la luz y el ojo. Cuanto mayor el exponente, más pequeño y concentrado el brillo.
+
+## 49. Luces direccionales y puntuales (Fase 9A)
+
+Una **direccional** imita al sol: está tan lejos que sus rayos llegan paralelos, con la misma dirección y fuerza a toda la escena. Solo importa hacia dónde apunta.
+Una **puntual** imita una bombilla: sale de un punto en todas direcciones, y cada superficie la recibe desde un ángulo distinto. Además se debilita con la
+distancia (**atenuación**). La física dice que con el cuadrado de la distancia, pero así nunca llegaría a cero; aquí se usa una curva que vale 1 en la luz y 0
+justo en su **alcance**, para que cada luz solo afecte a lo que tiene cerca.
+
+## 50. La matriz de normales (Fase 9A)
+
+Las posiciones se llevan al mundo con la matriz del modelo, pero las normales no pueden usar esa misma matriz. Si un objeto se estira el doble en X, una
+superficie inclinada se tumba, y su normal debería levantarse; la matriz del modelo la tumbaría también, y dejaría de ser perpendicular. La matriz correcta es
+la **traspuesta de la inversa** de la del modelo (sin la traslación, que no afecta a una dirección). Si el objeto solo gira o escala por igual en los tres ejes,
+ambas dan la misma dirección, y por eso el error solo se nota en objetos estirados.

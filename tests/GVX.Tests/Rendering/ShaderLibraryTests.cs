@@ -47,6 +47,33 @@ public class ShaderLibraryTests
     }
 
     [Fact]
+    public void TheLitShader_DeclaresEveryUniformTheRendererSends()
+    {
+        string source = ShaderLibrary.Load($"{Renderer.LitShaderName}.vert") + ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
+
+        foreach (string uniform in Renderer.LitUniforms)
+        {
+            Assert.Matches($@"uniform \w+ {uniform}(\[MAX_LIGHTS\])?;", source);
+        }
+    }
+
+    [Theory]
+    [InlineData("layout(location = 0) in vec3 a_Position;", GVX.Rendering.OpenGL.GpuMesh.PositionAttribute)]
+    [InlineData("layout(location = 1) in vec3 a_Color;", GVX.Rendering.OpenGL.GpuMesh.ColorAttribute)]
+    [InlineData("layout(location = 2) in vec3 a_Normal;", GVX.Rendering.OpenGL.GpuMesh.NormalAttribute)]
+    public void TheLitShader_ReadsTheAttributesWhereGpuMeshPutsThem(string declaration, int location)
+    {
+        Assert.Contains(declaration, ShaderLibrary.Load($"{Renderer.LitShaderName}.vert"));
+        Assert.Contains($"location = {location})", declaration);
+    }
+
+    [Fact]
+    public void TheLitShader_UsesAsManyLightsAsTheEngine()
+    {
+        Assert.Contains($"const int MAX_LIGHTS = {GVX.Engine.Scene.Lighting.MaxLights};", ShaderLibrary.Load($"{Renderer.LitShaderName}.frag"));
+    }
+
+    [Fact]
     public void AvailableShaders_IncludesUiPair()
     {
         IReadOnlyList<string> shaders = ShaderLibrary.AvailableShaders();

@@ -23,7 +23,8 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ✅ Completada |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ✅ Completada |
 | 8 | Guardar y cargar escenas | ✅ Completada |
-| 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
+| 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
+| 9B | Texturas: coordenadas de textura, imágenes en el material | ⏳ Pendiente |
 | 10 | Importación de modelos (glTF) | ⏳ Pendiente |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
@@ -369,7 +370,7 @@ el usuario. Está en orden de cuánto limita su ausencia:
   - UI Automation no veía el cuadro del nombre ni los botones del diálogo, y se pasó a mensajes Win32;
   - **un archivo creado por error fuera de la carpeta temporal:** al poner la ruta con `WM_SETTEXT`, el diálogo la ignoró y guardó `Escena.gvxscene`
     en la carpeta Documentos del usuario (en OneDrive). Ahora el script escribe la ruta carácter a carácter y solo pulsa Guardar si el cuadro dice
-    exactamente esa ruta. Borrar ese archivo queda pendiente de que el usuario lo decida.
+    exactamente esa ruta. El usuario pidió borrarlo y se envió a la Papelera de reciclaje (2026-11-07).
 - Limitaciones conocidas:
   - mientras un diálogo de Windows está abierto, el editor no se redibuja;
   - no se guardan la cámara ni los paneles, y no hay archivos recientes ni guardado automático;
@@ -377,3 +378,41 @@ el usuario. Está en orden de cuánto limita su ausencia:
   - una malla que no sea una forma básica no se puede guardar; hoy no existen, y llegarán con los modelos (Fase 10);
   - al abrir, los objetos se crean de nuevo en el orden de la jerarquía, con números nuevos.
 - Pendiente de una persona: 8.17 (leer un archivo con el Bloc de notas) y 8.18 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 9A: resultado verificado (2026-11-07)
+
+- Sin dependencias nuevas. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 674 de 674 pruebas correctas (108 nuevas):
+  - normales de cada forma (miden 1, apuntan hacia fuera y coinciden con el sentido de los triángulos) y vértice de 36 bytes;
+  - matriz de normales: perpendicular a la superficie en objetos estirados (y la del modelo no lo sería), giros, traslación, reflejo y escala 0;
+  - el cálculo de la luz: ambiente, coseno, reflejo, límite a 1, atenuación, hasta 4 luces y la luz por defecto;
+  - qué luces se usan: orden de la jerarquía, dirección girada como su objeto y su padre, posición en el mundo y color por intensidad;
+  - material, luz y luz ambiente: valores por defecto, límites y vuelta a un estado guardado; crear luces y deshacer sus cambios;
+  - formato versión 2: ida y vuelta exacta, valores por defecto, archivos de la versión 1 y 21 archivos con valores no válidos;
+  - el shader con luz: sus uniforms, sus atributos donde los pone `GpuMesh` y el mismo número de luces que el Engine.
+- `--smoke-test` en Debug y Release: la escena de prueba tiene una luz de cada clase, un material teñido y brillante, luz ambiente propia y una esfera aplastada.
+  Cada color iluminado que se lee de la imagen coincide con el que calcula `Lighting.Shade` en C#: en este equipo, byte a byte (centro del cubo inicial, dos caras del
+  cubo creado, el plano y la esfera). La luz puntual añade hasta 105 en un canal del plano. Recursos de GPU: 25 y 25. 120 fotogramas: código 0.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase: 13 sesiones en Debug y 13 en Release, todas correctas. Cada una
+  guarda la escena en una carpeta temporal y comprueba los valores leyendo el archivo. Cubren crear luces, el alcance escrito, el tipo con su lista, la intensidad
+  arrastrada y deshecha de una vez, el color escrito y arrastrado (deshacer y rehacer), abrir el selector de color, el brillo, la luz ambiente, elegir una luz por su
+  icono (también delante de un objeto), guardar y abrir con luces (el archivo vuelve idéntico) y abrir una escena de la Fase 8.
+- Errores provocados temporalmente y retirados después; los 23 se detectan:
+  - en el shader y el renderer (normales con la matriz del modelo, normal sin normalizar, media luz ambiente, sin color del material, puntuales como direccionales,
+    sin reflejos, solo la primera luz, normal leída donde está el color) → prueba de humo, código 4;
+  - en el cálculo en C# (difusa sin coseno, atenuación sin suavizar) → tests y prueba de humo; sin limitar a 1, dirección que no sigue al objeto, sin límite de luces y
+    luz por defecto aunque haya luces → tests (la última, también la prueba de humo);
+  - normales del cubo hacia dentro → tests y prueba de humo; no guardar el color del material o no leer la luz ambiente → tests y prueba de humo;
+  - colores fuera de 0 a 1, propiedades de luz en un `MeshRenderer`, cambios de material sin anotar, deshacer la luz ambiente sin quitar la selección, luz nueva sin
+    inclinar y un material compartido por todos → tests.
+- **Sin comprobar:** arrastrar dentro del selector de color (se comprobó que se abre, y el arrastre de una vez en el campo G), girar una luz con el manipulador y que los
+  atajos no actúen durante una edición del Inspector. Tampoco con errores provocados las guardas de la interfaz.
+- Errores míos en los scripts, no en el motor: una sesión esperaba la línea "Seleccionado" al crear una luz, pero esa línea solo aparece al elegir con un clic.
+- Limitaciones conocidas:
+  - **el color del material multiplica el de las caras del cubo:** un cubo con material rojo no se ve rojo, porque su cara azul por rojo da un azul oscuro. Está pendiente
+    de que el usuario decida si el cubo pasa a ser blanco;
+  - sin corrección de gamma, los degradados se ven algo más oscuros que en motores con sRGB;
+  - en caras planas, un brillo alto deja un reflejo tan pequeño que casi no se ve;
+  - hasta 4 luces; el selector de color de ImGui tiene algunos textos en inglés ("Current", "Original");
+  - las luces no se ven en la imagen final de un juego (solo su icono en el editor) y no hay sombras (Fase 11).
+- Pendiente de una persona: 9A.1, 9A.3, 9A.7 (ver el reflejo moverse), 9A.13 (comodidad) y el arrastre dentro del selector (9A.8), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

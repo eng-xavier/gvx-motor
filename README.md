@@ -7,10 +7,11 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.8.0, Fase 8 completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
-y esferas, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
+**Versión 0.9.0, Fase 9A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+esferas y luces, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja blanca,
-sobre una cuadrícula y con una cámara orbital. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
+sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
+tiene su material, con color y brillo. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
 de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -92,6 +93,7 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Cambiar el nombre | Campo **Nombre** del Inspector; se aplica con Intro o al hacer clic en otro sitio, y Esc lo cancela |
 | Cambiar posición, rotación o escala | Arrastrar un asa en la **Escena** (ver abajo), arrastrar el número en el Inspector, o doble clic para escribirlo |
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
+| Material | En el Inspector, **Color** (con su selector) y **Brillo**, de mate a pulido |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
 
@@ -108,6 +110,19 @@ Con padre, la posición, la rotación y la escala son relativas a él: el Inspec
 
 Se deshacen crear, eliminar, cambiar nombres, valores y padres, hasta 200 pasos. Un arrastre entero es un solo paso. Seleccionar no se deshace.
 
+### Luces
+
+| Acción | Control |
+|---|---|
+| Crear | **Crear → Luz direccional** (como el sol) o **Crear → Luz puntual** (como una bombilla). Aparecen encima de lo que se mira |
+| Elegir | Clic en su icono de la **Escena** (un círculo de su color; las direccionales, con una flecha) o en su fila de la **Jerarquía** |
+| Orientar o mover | Con los manipuladores: una direccional ilumina hacia donde apunta su flecha (gírala con **E**); una puntual, desde donde esté |
+| Ajustar | En el Inspector: **Tipo**, **Color**, **Intensidad** y, en las puntuales, **Alcance** |
+| Luz ambiente | En el Inspector, sin nada seleccionado |
+
+Se usan hasta 4 luces, las primeras de la jerarquía. Una escena sin luces usa una luz por defecto, para que nada se vea negro. Los cambios de
+material, de luz y de luz ambiente se deshacen con **Ctrl+Z**, una edición entera de una vez.
+
 ### Paneles
 
 Arrastra una pestaña para sacar un panel, y suéltalo en una diana para acoplarlo. El divisor entre paneles cambia su
@@ -119,7 +134,7 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 |---|---|
 | Archivo | Nuevo, Abrir, Guardar, Guardar como, Salir |
 | Editar | Deshacer, Rehacer, Eliminar |
-| Crear | Cubo, Plano, Esfera, Objeto vacío |
+| Crear | Cubo, Plano, Esfera, Objeto vacío, Luz direccional, Luz puntual |
 | Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
 | Herramientas | Mover, Rotar, Escalar |
 | Ayuda | Acerca de |
@@ -137,8 +152,8 @@ solo a lo seleccionado, un clic debe elegir lo que se ve en cada punto, los ejes
 que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
 la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
 manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
-cambio, mueve un objeto con el manipulador y pasa la escena entera por el formato de archivo, en memoria: todo lo demás se comprueba
-sobre la copia leída. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
+cambio, mueve un objeto con el manipulador, añade luces y materiales y pasa la escena entera por el formato de archivo, en memoria: todo lo
+demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
 pruebas automáticas se cierran sin preguntar por los cambios. El código de salida indica el resultado:
 
 | Código | Significado |

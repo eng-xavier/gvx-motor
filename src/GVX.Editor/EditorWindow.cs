@@ -48,7 +48,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     private readonly EditorUi _editorUi = new();
     private readonly FrameStats _frameStats = new();
     private Renderer? _renderer;
+    // Sin luz, para la cuadrícula y el resaltado; con luz, para los objetos.
     private Shader? _shader;
+    private Shader? _litShader;
     private SceneRenderer? _sceneRenderer;
     private GpuMesh? _grid;
     private GpuMesh? _selectionBox;
@@ -116,8 +118,10 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         try
         {
-            _shader = Shader.FromLibrary("vertex_color");
+            _shader = Shader.FromLibrary(Renderer.UnlitShaderName);
             _shader.RequireUniforms([.. Renderer.RequiredUniforms]);
+            _litShader = Shader.FromLibrary(Renderer.LitShaderName);
+            _litShader.RequireUniforms([.. Renderer.LitUniforms]);
 
             // Tamaño provisional: en cuanto se sabe el del panel, el framebuffer se adapta a él.
             _sceneFramebuffer = new Framebuffer(1, 1);
@@ -133,6 +137,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             Log.Error(ex.Message);
             _shader?.Dispose();
             _shader = null;
+            _litShader?.Dispose();
+            _litShader = null;
             return false;
         }
         catch (FramebufferException ex)
@@ -149,7 +155,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         Log.Info($"Interfaz: Dear ImGui {ImGuiController.Version}");
 
-        _sceneRenderer = new SceneRenderer(_renderer, _shader);
+        _sceneRenderer = new SceneRenderer(_renderer, _litShader!);
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
         _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
@@ -552,6 +558,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _selectionBox?.Dispose();
         _grid?.Dispose();
         _sceneRenderer?.Dispose();
+        _litShader?.Dispose();
         _shader?.Dispose();
         base.OnUnload();
     }

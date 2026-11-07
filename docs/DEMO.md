@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 11 minutos. Corresponde a la versión 0.8.0 (Fase 8).
+Guía para enseñar el editor en unos 13 minutos. Corresponde a la versión 0.9.0 (Fase 9A).
 
 ## Antes de empezar
 
@@ -83,7 +83,22 @@ actualiza en directo.
 > Idea que contar: guardar nunca deja el archivo a medias. Se escribe uno nuevo al lado y, solo cuando está completo, sustituye al
 > anterior. Y un archivo roto no se abre a medias: el editor explica qué falla y la escena actual no cambia.
 
-### 6. La cámara (1 minuto)
+### 6. Luz y materiales (2 minutos)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Mira el cubo inicial | Cada cara tiene un tono distinto: la de arriba recibe más luz. Sin luces en la escena, se usa una luz por defecto |
+| Selecciona el cubo y cambia su **Color** en el Inspector | El cubo se tiñe, pero sus caras siguen siendo distintas: el color del material multiplica el de cada cara |
+| Sube su **Brillo** | Aparece un reflejo, que se mueve si giras la cámara: depende de desde dónde se mira |
+| **Crear → Luz direccional** | Aparece un círculo con una flecha encima de la escena. La luz por defecto deja de usarse |
+| Pulsa **E** y gira esa luz | Las caras iluminadas cambian según hacia dónde apunte la flecha |
+| **Crear → Luz puntual**, muévela cerca de un objeto y baja su **Alcance** | Ilumina solo lo que tiene cerca, y se apaga con la distancia |
+| Haz clic donde no hay nada y cambia la **Luz ambiente** | Cambia lo que no recibe ninguna luz |
+| **Ctrl+Z** | Cada cambio de color o de luz se deshace de una vez, aunque arrastraras mucho rato |
+
+> Idea que contar: la GPU calcula la luz de cada píxel con el modelo de Blinn-Phong. La prueba de humo calcula ese mismo color en C# y lo compara
+> con la imagen: en este equipo coinciden byte a byte.
+### 7. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -93,7 +108,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 7. Ratón compartido (30 segundos)
+### 8. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -101,7 +116,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 8. Paneles acoplables (2 minutos)
+### 9. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -111,7 +126,7 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 9. Cierre (30 segundos)
+### 10. Cierre (30 segundos)
 
 **Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** (si hay cambios, elige **No guardar**) y enseña la consola:
 dice cómo quedó cada objeto, de qué archivo salió la escena y si tenía cambios sin guardar, y al final:
@@ -122,7 +137,7 @@ GVX Motor se cerró correctamente.
 ```
 
 > Idea que contar: cada objeto que se crea en la tarjeta gráfica se cuenta y se libera. Si alguno quedara sin liberar,
-> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 18 con solo el cubo, y 3 más por
+> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 19 con solo el cubo, y 3 más por
 > cada forma distinta.
 
 ## Si alguien pregunta
@@ -130,7 +145,7 @@ GVX Motor se cerró correctamente.
 | Pregunta | Respuesta |
 |---|---|
 | ¿Se guarda algo? | La escena sí, en un archivo `.gvxscene` de texto. La cámara y la disposición de los paneles, no |
-| ¿Hay luces o texturas? | Todavía no: los colores son fijos. Llegan en la Fase 9 |
+| ¿Hay luces o texturas? | Luces sí: direccionales y puntuales, hasta 4. Texturas, todavía no: llegan en la Fase 9B |
 | ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
 | ¿Cómo se sabe que funciona? | Pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
 

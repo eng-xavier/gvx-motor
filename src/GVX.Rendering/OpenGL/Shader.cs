@@ -96,9 +96,64 @@ public sealed class Shader : IDisposable
         GL.UniformMatrix4(GetUniformLocation(name), 1, false, ref value.M11);
     }
 
+    /// <summary>
+    /// Envía la parte de 3×3 de una matriz como <c>mat3</c>, con el mismo convenio que <see cref="SetMatrix4"/>. Sirve para
+    /// la matriz de normales. El shader debe estar activo (<see cref="Use"/>).
+    /// </summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetMatrix3(string name, Matrix4x4 value)
+    {
+        float[] upperLeft =
+        [
+            value.M11, value.M12, value.M13,
+            value.M21, value.M22, value.M23,
+            value.M31, value.M32, value.M33,
+        ];
+        GL.UniformMatrix3(GetUniformLocation(name), 1, false, upperLeft);
+    }
+
     /// <summary>Envía un número entero al shader. El shader debe estar activo (<see cref="Use"/>).</summary>
     /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
     public void SetInt(string name, int value) => GL.Uniform1(GetUniformLocation(name), value);
+
+    /// <summary>Envía un número decimal al shader. El shader debe estar activo (<see cref="Use"/>).</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetFloat(string name, float value) => GL.Uniform1(GetUniformLocation(name), value);
+
+    /// <summary>Envía un vector de tres números al shader. El shader debe estar activo (<see cref="Use"/>).</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetVector3(string name, Vector3 value) => GL.Uniform3(GetUniformLocation(name), value.X, value.Y, value.Z);
+
+    /// <summary>Envía una lista de <c>vec4</c>, desde su primer elemento. El shader debe estar activo.</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetVector4Array(string name, ReadOnlySpan<Vector4> values)
+    {
+        float[] flat = new float[values.Length * 4];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i].CopyTo(flat, i * 4);
+        }
+
+        GL.Uniform4(GetUniformLocation(name), values.Length, flat);
+    }
+
+    /// <summary>Envía una lista de <c>vec3</c>, desde su primer elemento. El shader debe estar activo.</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetVector3Array(string name, ReadOnlySpan<Vector3> values)
+    {
+        float[] flat = new float[values.Length * 3];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i].CopyTo(flat, i * 3);
+        }
+
+        GL.Uniform3(GetUniformLocation(name), values.Length, flat);
+    }
+
+    /// <summary>Envía una lista de <c>float</c>, desde su primer elemento. El shader debe estar activo.</summary>
+    /// <exception cref="MissingUniformException">Si el shader no tiene ese uniform.</exception>
+    public void SetFloatArray(string name, ReadOnlySpan<float> values) =>
+        GL.Uniform1(GetUniformLocation(name), values.Length, values.ToArray());
 
     public void Dispose()
     {

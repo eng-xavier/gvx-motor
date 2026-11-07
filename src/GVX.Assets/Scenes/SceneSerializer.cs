@@ -35,8 +35,8 @@ public static class SceneSerializer
     /// <summary>Valor de <c>"format"</c>: dice que el archivo es una escena de GVX Motor.</summary>
     public const string FormatName = "gvx-scene";
 
-    /// <summary>La versión del formato que se escribe y la más nueva que se sabe leer.</summary>
-    public const int FormatVersion = 1;
+    /// <summary>La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente.</summary>
+    public const int FormatVersion = 2;
 
     /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
     public const int MaxTextLength = 16 * 1024 * 1024;
@@ -53,8 +53,11 @@ public static class SceneSerializer
     /// <summary>Bytes UTF-8 que puede ocupar un nombre: los mismos que admite el campo Nombre del Inspector.</summary>
     public const int MaxNameBytes = 127;
 
-    /// <summary>Tipo del único componente que existe por ahora.</summary>
+    /// <summary>Tipo del componente que dibuja una malla, con su material.</summary>
     public const string MeshRendererType = "MeshRenderer";
+
+    /// <summary>Tipo del componente de luz.</summary>
+    public const string LightType = "Light";
 
     private const string FormatProperty = "format";
     private const string VersionProperty = "version";
@@ -69,6 +72,14 @@ public static class SceneSerializer
     private const string ComponentsProperty = "components";
     private const string TypeProperty = "type";
     private const string MeshProperty = "mesh";
+    private const string AmbientProperty = "ambient";
+    private const string ColorProperty = "color";
+    private const string GlossinessProperty = "glossiness";
+    private const string KindProperty = "kind";
+    private const string IntensityProperty = "intensity";
+    private const string RangeProperty = "range";
+    private const string DirectionalKind = "directional";
+    private const string PointKind = "point";
 
     // Lo más hondo que llega el formato es 5 (escena, lista, objeto, lista de componentes, componente); el resto sobra.
     private const int MaxJsonDepth = 16;
@@ -84,7 +95,7 @@ public static class SceneSerializer
     // Lo que se cita de un archivo en un mensaje: lo suficiente para encontrarlo, sin llenar la pantalla.
     private const int MaxQuotedLength = 40;
 
-    private static readonly string[] SceneProperties = [FormatProperty, VersionProperty, ObjectsProperty];
+    private static readonly string[] SceneProperties = [FormatProperty, VersionProperty, AmbientProperty, ObjectsProperty];
 
     private static readonly string[] ObjectProperties =
     [
@@ -92,7 +103,11 @@ public static class SceneSerializer
         ComponentsProperty,
     ];
 
-    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty];
+    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty, ColorProperty, GlossinessProperty];
+
+    private static readonly string[] LightProperties = [TypeProperty, KindProperty, ColorProperty, IntensityProperty, RangeProperty];
+
+    private static readonly string[] AnyComponentProperties = [.. MeshRendererProperties.Union(LightProperties)];
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -127,6 +142,7 @@ public static class SceneSerializer
             writer.WriteStartObject();
             writer.WriteString(FormatProperty, FormatName);
             writer.WriteNumber(VersionProperty, FormatVersion);
+            WriteNumbers(writer, AmbientProperty, [scene.AmbientColor.X, scene.AmbientColor.Y, scene.AmbientColor.Z], "La escena", "la luz ambiente");
             writer.WriteStartArray(ObjectsProperty);
 
             foreach ((GameObject gameObject, int depth) in InHierarchyOrder(scene))
@@ -238,26 +254,46 @@ public static class SceneSerializer
         WriteNumbers(writer, RotationDegreesProperty, [degrees.X, degrees.Y, degrees.Z], context, "la rotación en grados");
         WriteNumbers(writer, ScaleProperty, [transform.Scale.X, transform.Scale.Y, transform.Scale.Z], context, "la escala");
 
+        // Los textos que se escriben aquí salen de listas fijas de palabras en minúsculas: no hay nada que escapar.
         var components = new List<string>();
+        var types = new HashSet<string>(StringComparer.Ordinal);
         foreach (Component component in gameObject.Components)
         {
-            if (component is not MeshRenderer meshRenderer)
+            string type = component switch
             {
-                throw new SceneFileException($"{context} no se puede guardar: tiene un componente de tipo {component.GetType().Name}, que aún no se sabe guardar.");
+                MeshRenderer => MeshRendererType,
+                Light => LightType,
+                _ => throw new SceneFileException(
+                    $"{context} no se puede guardar: tiene un componente de tipo {component.GetType().Name}, que aún no se sabe guardar."),
+            };
+
+            if (!types.Add(type))
+            {
+                throw new SceneFileException($"{context} no se puede guardar: tiene más de un {type}.");
             }
 
-            if (components.Count > 0)
+            if (component is MeshRenderer meshRenderer)
             {
-                throw new SceneFileException($"{context} no se puede guardar: tiene más de un {MeshRendererType}.");
-            }
+                if (!BuiltinMeshes.TryGetKey(meshRenderer.Mesh, out string? meshKey))
+                {
+                    throw new SceneFileException($"{context} no se puede guardar: su malla no es una de las formas básicas.");
+                }
 
-            if (!BuiltinMeshes.TryGetKey(meshRenderer.Mesh, out string? meshKey))
+                Material material = meshRenderer.Material;
+                components.Add(
+                    $"{{ \"{TypeProperty}\": \"{MeshRendererType}\", \"{MeshProperty}\": \"{meshKey}\", " +
+                    $"\"{ColorProperty}\": {FormatNumbers(material.Color, context, "el color del material")}, " +
+                    $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")} }}");
+            }
+            else if (component is Light light)
             {
-                throw new SceneFileException($"{context} no se puede guardar: su malla no es una de las formas básicas.");
+                string kind = light.Kind == LightKind.Directional ? DirectionalKind : PointKind;
+                components.Add(
+                    $"{{ \"{TypeProperty}\": \"{LightType}\", \"{KindProperty}\": \"{kind}\", " +
+                    $"\"{ColorProperty}\": {FormatNumbers(light.Color, context, "el color de la luz")}, " +
+                    $"\"{IntensityProperty}\": {FormatNumber(light.Intensity, context, "la intensidad")}, " +
+                    $"\"{RangeProperty}\": {FormatNumber(light.Range, context, "el alcance")} }}");
             }
-
-            // La clave sale de una lista fija de palabras en minúsculas: no hay nada que escapar.
-            components.Add($"{{ \"{TypeProperty}\": \"{MeshRendererType}\", \"{MeshProperty}\": \"{meshKey}\" }}");
         }
 
         // En una sola línea, como los números: un componente se lee de un vistazo.
@@ -269,16 +305,30 @@ public static class SceneSerializer
     /// <summary>Una lista de números en una sola línea, como <c>[0, 0.5, 0]</c>: más fácil de leer que uno por línea.</summary>
     private static void WriteNumbers(Utf8JsonWriter writer, string property, float[] values, string context, string what)
     {
+        writer.WritePropertyName(property);
+        writer.WriteRawValue(FormatNumbers(values, context, what));
+    }
+
+    private static string FormatNumbers(Vector3 value, string context, string what) =>
+        FormatNumbers([value.X, value.Y, value.Z], context, what);
+
+    private static string FormatNumbers(float[] values, string context, string what)
+    {
         if (!Array.TrueForAll(values, float.IsFinite))
         {
             throw new SceneFileException($"{context} no se puede guardar: {what} tiene un valor que no es un número finito.");
         }
 
-        // "R": el texto más corto que, al leerlo, da exactamente el mismo número. Y con punto decimal siempre.
-        string text = string.Join(", ", values.Select(value => value.ToString("R", CultureInfo.InvariantCulture)));
-        writer.WritePropertyName(property);
-        writer.WriteRawValue($"[{text}]");
+        return $"[{string.Join(", ", values.Select(FormatFloat))}]";
     }
+
+    private static string FormatNumber(float value, string context, string what) =>
+        float.IsFinite(value)
+            ? FormatFloat(value)
+            : throw new SceneFileException($"{context} no se puede guardar: {what} no es un número finito.");
+
+    // "R": el texto más corto que, al leerlo, da exactamente el mismo número. Y con punto decimal siempre.
+    private static string FormatFloat(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     private static SceneLoadResult ReadScene(JsonElement root)
     {
@@ -322,6 +372,13 @@ public static class SceneSerializer
         }
 
         var scene = new GameScene();
+
+        // Las escenas de la versión 1 no tienen luz ambiente: se quedan con la de una escena nueva.
+        if (properties.TryGetValue(AmbientProperty, out JsonElement ambient))
+        {
+            scene.AmbientColor = ReadColor(ambient, context, "la luz ambiente");
+        }
+
         var warnings = new List<string>();
         var byId = new Dictionary<int, (GameObject Object, int Depth)>(count);
         int index = 0;
@@ -375,7 +432,7 @@ public static class SceneSerializer
             ? ReadDegrees(degreesElement, rotation, context, warnings)
             : EulerAngles.FromQuaternion(rotation);
         Vector3 scale = ToVector3(ReadNumbers(Require(properties, ScaleProperty, context), 3, context, "la escala"));
-        MeshData? mesh = ReadComponents(Require(properties, ComponentsProperty, context), context);
+        ComponentData components = ReadComponents(Require(properties, ComponentsProperty, context), context);
 
         // Todo está comprobado: ahora se crea el objeto.
         GameObject gameObject = scene.CreateObject(name);
@@ -386,9 +443,16 @@ public static class SceneSerializer
         }
 
         gameObject.Transform.Restore(new TransformState(position, rotation, degrees, scale));
-        if (mesh is not null)
+        if (components.Mesh is not null)
         {
-            gameObject.AddComponent(new MeshRenderer(mesh));
+            gameObject.AddComponent(new MeshRenderer(components.Mesh)).Material.Restore(components.Material);
+        }
+
+        if (components.Light is LightState lightState)
+        {
+            var light = new Light(lightState.Kind);
+            light.Restore(lightState);
+            gameObject.AddComponent(light);
         }
 
         byId.Add(id, (gameObject, depth));
@@ -459,15 +523,25 @@ public static class SceneSerializer
         return fromRotation;
     }
 
-    /// <returns>La malla del objeto, o <c>null</c> si no tiene ninguna (un objeto vacío).</returns>
-    private static MeshData? ReadComponents(JsonElement element, string context)
+    /// <summary>Lo que dicen los componentes de un objeto, ya comprobado.</summary>
+    /// <param name="Mesh">La malla, o <c>null</c> si no tiene <c>MeshRenderer</c>.</param>
+    /// <param name="Material">El material de esa malla.</param>
+    /// <param name="Light">La luz, o <c>null</c> si no tiene.</param>
+    private readonly record struct ComponentData(MeshData? Mesh, MaterialState Material, LightState? Light);
+
+    /// <summary>
+    /// Los componentes de un objeto: como mucho un <c>MeshRenderer</c> y una <c>Light</c>. Las propiedades que faltan toman
+    /// su valor por defecto: así un archivo de la versión 1, sin materiales, se lee como antes.
+    /// </summary>
+    private static ComponentData ReadComponents(JsonElement element, string context)
     {
         if (element.ValueKind != JsonValueKind.Array)
         {
             throw new SceneFileException($"{context}: \"{ComponentsProperty}\" debe ser una lista entre corchetes.");
         }
 
-        MeshData? mesh = null;
+        var data = new ComponentData(null, new Material().Capture(), null);
+        bool hasMeshRenderer = false;
         int number = 0;
         foreach (JsonElement component in element.EnumerateArray())
         {
@@ -478,29 +552,114 @@ public static class SceneSerializer
                 throw new SceneFileException($"{componentContext}: debería ser un objeto entre llaves.");
             }
 
-            Dictionary<string, JsonElement> properties = ReadProperties(component, componentContext, MeshRendererProperties);
+            Dictionary<string, JsonElement> properties = ReadProperties(component, componentContext, AnyComponentProperties);
             string type = ReadText(Require(properties, TypeProperty, componentContext), componentContext, "el tipo");
 
             // Una lista cerrada: el archivo elige entre los componentes que el motor conoce, nunca crea uno cualquiera.
-            if (type != MeshRendererType)
+            switch (type)
             {
-                throw new SceneFileException($"{componentContext}: tipo de componente desconocido \"{Quote(type)}\" (se admite: {MeshRendererType}).");
-            }
+                case MeshRendererType:
+                    RejectOtherProperties(properties, MeshRendererProperties, componentContext, type);
+                    if (hasMeshRenderer)
+                    {
+                        throw new SceneFileException($"{componentContext}: el objeto ya tiene un {MeshRendererType}.");
+                    }
 
-            if (mesh is not null)
-            {
-                throw new SceneFileException($"{componentContext}: el objeto ya tiene un {MeshRendererType}.");
-            }
+                    hasMeshRenderer = true;
+                    data = data with { Mesh = ReadMesh(properties, componentContext), Material = ReadMaterial(properties, componentContext) };
+                    break;
 
-            string key = ReadText(Require(properties, MeshProperty, componentContext), componentContext, "la malla");
-            if (!BuiltinMeshes.TryGet(key, out mesh))
-            {
-                throw new SceneFileException(
-                    $"{componentContext}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
+                case LightType:
+                    RejectOtherProperties(properties, LightProperties, componentContext, type);
+                    if (data.Light is not null)
+                    {
+                        throw new SceneFileException($"{componentContext}: el objeto ya tiene una {LightType}.");
+                    }
+
+                    data = data with { Light = ReadLight(properties, componentContext) };
+                    break;
+
+                default:
+                    throw new SceneFileException(
+                        $"{componentContext}: tipo de componente desconocido \"{Quote(type)}\" (se admiten: {MeshRendererType}, {LightType}).");
             }
         }
 
-        return mesh;
+        return data;
+    }
+
+    /// <summary>Cada tipo de componente admite solo sus propiedades: un "range" en un MeshRenderer es una errata.</summary>
+    private static void RejectOtherProperties(Dictionary<string, JsonElement> properties, string[] allowed, string context, string type)
+    {
+        foreach (string name in properties.Keys)
+        {
+            if (!allowed.Contains(name, StringComparer.Ordinal))
+            {
+                throw new SceneFileException($"{context}: un {type} no tiene la propiedad \"{name}\".");
+            }
+        }
+    }
+
+    private static MeshData ReadMesh(Dictionary<string, JsonElement> properties, string context)
+    {
+        string key = ReadText(Require(properties, MeshProperty, context), context, "la malla");
+        return BuiltinMeshes.TryGet(key, out MeshData? mesh)
+            ? mesh
+            : throw new SceneFileException($"{context}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
+    }
+
+    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context)
+    {
+        Vector3 color = properties.TryGetValue(ColorProperty, out JsonElement colorElement)
+            ? ReadColor(colorElement, context, "el color del material")
+            : Material.DefaultColor;
+        float glossiness = properties.TryGetValue(GlossinessProperty, out JsonElement glossinessElement)
+            ? ReadNumberInRange(glossinessElement, 0f, 1f, context, "el brillo")
+            : Material.DefaultGlossiness;
+        return new MaterialState(color, glossiness);
+    }
+
+    private static LightState ReadLight(Dictionary<string, JsonElement> properties, string context)
+    {
+        string kindText = ReadText(Require(properties, KindProperty, context), context, "la clase de luz");
+        LightKind kind = kindText switch
+        {
+            DirectionalKind => LightKind.Directional,
+            PointKind => LightKind.Point,
+            _ => throw new SceneFileException(
+                $"{context}: clase de luz desconocida \"{Quote(kindText)}\" (se admiten: {DirectionalKind}, {PointKind})."),
+        };
+
+        Vector3 color = properties.TryGetValue(ColorProperty, out JsonElement colorElement)
+            ? ReadColor(colorElement, context, "el color de la luz")
+            : Vector3.One;
+        float intensity = properties.TryGetValue(IntensityProperty, out JsonElement intensityElement)
+            ? ReadNumberInRange(intensityElement, 0f, Light.MaxIntensity, context, "la intensidad")
+            : 1f;
+        float range = properties.TryGetValue(RangeProperty, out JsonElement rangeElement)
+            ? ReadNumberInRange(rangeElement, float.Epsilon, Light.MaxRange, context, "el alcance")
+            : Light.DefaultRange;
+        return new LightState(kind, color, intensity, range);
+    }
+
+    private static Vector3 ReadColor(JsonElement element, string context, string what)
+    {
+        Vector3 color = ToVector3(ReadNumbers(element, 3, context, what));
+        return Material.IsValidColor(color)
+            ? color
+            : throw new SceneFileException($"{context}: {what} debe tener cada componente entre 0 y 1.");
+    }
+
+    private static float ReadNumberInRange(JsonElement element, float min, float max, string context, string what)
+    {
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetSingle(out float value) || !float.IsFinite(value))
+        {
+            throw new SceneFileException($"{context}: {what} no es un número válido: {Quote(element.GetRawText())}.");
+        }
+
+        return value >= min && value <= max
+            ? value
+            : throw new SceneFileException(FormattableString.Invariant($"{context}: {what} ({value}) debe estar entre {(min == float.Epsilon ? 0f : min)} y {max}."));
     }
 
     /// <summary>

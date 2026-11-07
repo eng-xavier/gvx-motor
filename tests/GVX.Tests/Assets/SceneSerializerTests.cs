@@ -20,11 +20,13 @@ public class SceneSerializerTests
         GameObject sphere = editor.CreatePrimitive(PrimitiveShape.Sphere, new Vector3(5f, 0f, 0f));
         sphere.SetParent(group, keepWorldTransform: false);
         sphere.Transform.Position = Vector3.Zero;
+        editor.CreateLight(LightKind.Point, Vector3.Zero);
 
         string expected = """
             {
               "format": "gvx-scene",
-              "version": 1,
+              "version": 2,
+              "ambient": [0.25, 0.25, 0.25],
               "objects": [
                 {
                   "id": 1,
@@ -34,7 +36,7 @@ public class SceneSerializerTests
                   "rotation": [0, 0, 0, 1],
                   "rotationDegrees": [0, 0, 0],
                   "scale": [1, 1, 1],
-                  "components": [{ "type": "MeshRenderer", "mesh": "cube" }]
+                  "components": [{ "type": "MeshRenderer", "mesh": "cube", "color": [1, 1, 1], "glossiness": 0.25 }]
                 },
                 {
                   "id": 2,
@@ -54,7 +56,17 @@ public class SceneSerializerTests
                   "rotation": [0, 0, 0, 1],
                   "rotationDegrees": [0, 0, 0],
                   "scale": [1, 1, 1],
-                  "components": [{ "type": "MeshRenderer", "mesh": "sphere" }]
+                  "components": [{ "type": "MeshRenderer", "mesh": "sphere", "color": [1, 1, 1], "glossiness": 0.25 }]
+                },
+                {
+                  "id": 4,
+                  "name": "Luz puntual",
+                  "parent": null,
+                  "position": [0, 2.5, 0],
+                  "rotation": [0, 0, 0, 1],
+                  "rotationDegrees": [0, 0, 0],
+                  "scale": [1, 1, 1],
+                  "components": [{ "type": "Light", "kind": "point", "color": [1, 1, 1], "intensity": 1, "range": 10 }]
                 }
               ]
             }

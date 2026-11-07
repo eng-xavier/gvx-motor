@@ -14,6 +14,9 @@ public sealed class MeshRenderer : Component
 
     public MeshData Mesh { get; }
 
+    /// <summary>Cómo responde la superficie a la luz. Cada objeto tiene el suyo: cambiarlo no afecta a otros.</summary>
+    public Material Material { get; } = new();
+
     /// <summary>
     /// Matriz que convierte un cubo de arista 1 centrado en el origen en la caja que envuelve a la malla, en el lugar
     /// del mundo donde está el objeto. Sirve para dibujar el resaltado del objeto seleccionado.
