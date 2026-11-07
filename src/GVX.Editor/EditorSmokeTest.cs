@@ -1,4 +1,5 @@
 using System.Numerics;
+using GVX.Assets.Scenes;
 using GVX.Editor.Panels;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
@@ -69,6 +70,7 @@ internal sealed class EditorSmokeTest
     private GameObject? _createdSphere;
     private GameObject? _createdPlane;
     private bool _sceneIsCorrect;
+    private bool _reloadIsCorrect;
 
     public EditorSmokeTest(Renderer renderer, Camera camera, EditorUi ui, SceneEditor editor, SceneRenderer sceneRenderer)
     {
@@ -113,7 +115,62 @@ internal sealed class EditorSmokeTest
         _editor.History.Undo();
         _editor.History.Redo();
 
+        ReloadThroughTheSceneFormat();
         _editor.Select(_createdCube);
+    }
+
+    /// <summary>
+    /// La escena entera se escribe con el formato de los archivos y se lee en una escena nueva, que pasa a ser la que se
+    /// edita. Todo lo que se comprueba después, píxeles incluidos, se comprueba sobre la copia leída: si guardar o abrir
+    /// perdiera algo (una escala, un padre, una malla...), la imagen no sería la esperada. Es en memoria, sin tocar el disco;
+    /// los archivos los prueban los tests.
+    /// </summary>
+    private void ReloadThroughTheSceneFormat()
+    {
+        List<GameObject> original = InHierarchyOrder(_editor.Scene);
+        string text = SceneSerializer.Serialize(_editor.Scene);
+        SceneLoadResult loaded = SceneSerializer.Deserialize(text);
+        List<GameObject> copy = InHierarchyOrder(loaded.Scene);
+
+        // Comparación objeto a objeto, hecha aquí con lo que se ve desde fuera y no con el código que lee y escribe.
+        int matches = 0;
+        for (int i = 0; i < Math.Min(original.Count, copy.Count); i++)
+        {
+            GameObject before = original[i];
+            GameObject after = copy[i];
+            int beforeParent = before.Parent is null ? -1 : original.IndexOf(before.Parent);
+            int afterParent = after.Parent is null ? -1 : copy.IndexOf(after.Parent);
+            if (before.Name == after.Name && before.Transform.Capture() == after.Transform.Capture() && beforeParent == afterParent &&
+                ReferenceEquals(before.GetComponent<MeshRenderer>()?.Mesh, after.GetComponent<MeshRenderer>()?.Mesh))
+            {
+                matches++;
+            }
+        }
+
+        _reloadIsCorrect = original.Count == copy.Count && matches == original.Count && loaded.Warnings.Count == 0;
+        Log.Info($"Prueba de humo, guardar y abrir: {text.Length} caracteres; {matches} de {original.Count} objetos iguales en la copia " +
+                 $"({copy.Count} leídos); {loaded.Warnings.Count} aviso(s) -> {(_reloadIsCorrect ? "correcto" : "NO coinciden")}.");
+
+        GameObject? CopyOf(GameObject? item) =>
+            item is not null && original.IndexOf(item) is int index and >= 0 && index < copy.Count ? copy[index] : null;
+
+        _createdCube = CopyOf(_createdCube);
+        _createdSphere = CopyOf(_createdSphere);
+        _createdPlane = CopyOf(_createdPlane);
+        _editor.ReplaceScene(loaded.Scene);
+    }
+
+    /// <summary>Los objetos de la escena tal como se ven en la jerarquía: cada padre seguido de sus hijos.</summary>
+    private static List<GameObject> InHierarchyOrder(GameScene scene)
+    {
+        var ordered = new List<GameObject>();
+        foreach (GameObject root in scene.Roots)
+        {
+            ordered.Add(root);
+            ordered.AddRange(root.Descendants);
+        }
+
+        return ordered;
     }
 
     /// <summary>
@@ -198,7 +255,7 @@ internal sealed class EditorSmokeTest
         bool panelShowsScene = CheckScenePanel(framebufferHeight);
         bool gizmoIsShown = CheckGizmo(framebufferHeight);
 
-        return _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene && gizmoIsShown;
+        return _reloadIsCorrect && _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene && gizmoIsShown;
     }
 
     /// <summary>

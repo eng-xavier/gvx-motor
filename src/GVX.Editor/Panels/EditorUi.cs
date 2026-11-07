@@ -1,4 +1,5 @@
 using System.Numerics;
+using GVX.Assets.Scenes;
 using GVX.Editor.ImGuiBackend;
 using GVX.Engine;
 using GVX.Engine.Core;
@@ -35,8 +36,16 @@ internal sealed class EditorUi
     // Tipo de lo que se arrastra en la jerarquía. El objeto en sí se guarda en _draggedObject.
     private const string ObjectPayload = "GVX_OBJECT";
 
-    // Bytes UTF-8 que admite el campo del nombre, incluido el final de la cadena.
-    private const uint MaxNameBytes = 128;
+    // Bytes UTF-8 que admite el campo del nombre, incluido el final de la cadena: lo mismo que un archivo de escena, más uno.
+    private const uint MaxNameBytes = SceneSerializer.MaxNameBytes + 1;
+
+    private const string SavePromptTitle = "¿Guardar los cambios?";
+
+    // El título visible cambia; lo que va tras "###" identifica la ventana y no cambia.
+    private const string MessageWindowId = "###GvxMessage";
+
+    // Ancho de los textos largos de los mensajes, en letras: así se parten en líneas en lugar de ocupar toda la ventana.
+    private const float MessageWrapLetters = 45f;
 
     // Límite de los campos numéricos. Un número mayor no sirve para nada y acabaría en infinito al multiplicarlo.
     private const float MaxTransformValue = 1_000_000f;
@@ -96,8 +105,24 @@ internal sealed class EditorUi
 
     private GizmoAxis _hoveredAxis;
 
-    /// <summary>Se activa cuando el usuario elige Archivo > Salir.</summary>
-    public bool ExitRequested { get; private set; }
+    // Lo pedido en el menú Archivo o con un atajo; el editor lo atiende al terminar el fotograma.
+    private DocumentCommand? _requestedCommand;
+
+    // "¿Guardar los cambios?": la escena por la que se pregunta, si se debe abrir la ventana y la respuesta que aún no se recogió.
+    private string? _savePromptScene;
+    private bool _openSavePrompt;
+    private SaveChoice? _saveAnswer;
+
+    // Un mensaje para el usuario: un error al guardar o abrir, o avisos al abrir.
+    private string? _messageTitle;
+    private string? _messageText;
+    private bool _openMessage;
+
+    /// <summary>
+    /// Indica si hay una ventana que espera respuesta ("¿Guardar los cambios?" o un mensaje). Mientras tanto no actúan los
+    /// atajos ni la tecla F.
+    /// </summary>
+    public bool IsModalOpen => _savePromptScene is not null || _messageText is not null;
 
     /// <summary>Lugar del primer elemento del menú, en píxeles de ventana (esquina superior izquierda y tamaño).</summary>
     public (Vector2 Position, Vector2 Size) FirstMenuRect { get; private set; }
@@ -143,7 +168,66 @@ internal sealed class EditorUi
         BuildInspectorPanel(data.Editor);
         BuildStatsPanel(data);
         BuildAboutWindow(data);
+        BuildSavePrompt();
+        BuildMessageWindow();
         ApplyPendingChanges(data.Editor);
+    }
+
+    /// <summary>Recoge lo pedido en el menú Archivo o con un atajo, si hay algo, y lo olvida.</summary>
+    public DocumentCommand? TakeRequestedCommand()
+    {
+        DocumentCommand? command = _requestedCommand;
+        _requestedCommand = null;
+        return command;
+    }
+
+    /// <summary>Muestra "¿Guardar los cambios?" hasta que se responda. La respuesta se recoge con <see cref="TakeSaveAnswer"/>.</summary>
+    public void AskToSave(string sceneName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneName);
+
+        _savePromptScene = sceneName;
+        _openSavePrompt = true;
+        _saveAnswer = null;
+    }
+
+    /// <summary>Recoge la respuesta a "¿Guardar los cambios?", si ya la hay, y la olvida.</summary>
+    public SaveChoice? TakeSaveAnswer()
+    {
+        SaveChoice? answer = _saveAnswer;
+        _saveAnswer = null;
+        return answer;
+    }
+
+    /// <summary>Muestra un mensaje en una ventana que hay que cerrar con Aceptar.</summary>
+    public void ShowMessage(string title, string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
+        _messageTitle = title;
+        _messageText = text;
+        _openMessage = true;
+    }
+
+    /// <summary>
+    /// Olvida todo lo que apuntaba a objetos de la escena anterior: selección o padre pendientes, arrastres y campos que se
+    /// estaban editando. Se llama al abrir otra escena o empezar una nueva.
+    /// </summary>
+    public void ResetForNewScene()
+    {
+        _selectionPending = false;
+        _pendingSelection = null;
+        _draggedObject = null;
+        _pendingChild = null;
+        _pendingParent = null;
+        _nameFieldActive = false;
+        _transformFieldActive = false;
+        _hoveredAxis = GizmoAxis.None;
+        if (Gizmo.IsDragging)
+        {
+            Gizmo.CancelDrag();
+        }
     }
 
     private void ApplyPendingChanges(SceneEditor editor)
@@ -180,11 +264,13 @@ internal sealed class EditorUi
         FirstMenuRect = (ImGui.GetItemRectMin(), ImGui.GetItemRectSize());
         if (fileMenuOpen)
         {
-            if (ImGui.MenuItem("Salir"))
-            {
-                ExitRequested = true;
-            }
-
+            BuildFileItem("Nuevo", "Ctrl+N", DocumentCommand.New);
+            BuildFileItem("Abrir...", "Ctrl+O", DocumentCommand.Open);
+            ImGui.Separator();
+            BuildFileItem("Guardar", "Ctrl+S", DocumentCommand.Save);
+            BuildFileItem("Guardar como...", "Ctrl+Mayús+S", DocumentCommand.SaveAs);
+            ImGui.Separator();
+            BuildFileItem("Salir", string.Empty, DocumentCommand.Exit);
             ImGui.EndMenu();
         }
 
@@ -254,6 +340,20 @@ internal sealed class EditorUi
         ImGui.EndMainMenuBar();
     }
 
+    private void BuildFileItem(string label, string shortcut, DocumentCommand command)
+    {
+        if (ImGui.MenuItem(label, shortcut))
+        {
+            RequestCommand(command, $"Menú Archivo > {label}");
+        }
+    }
+
+    private void RequestCommand(DocumentCommand command, string origin)
+    {
+        _requestedCommand = command;
+        Log.Info($"{origin}.");
+    }
+
     private static void BuildCreateItem(EditorUiData data, string label, PrimitiveShape shape)
     {
         if (ImGui.MenuItem(label))
@@ -303,15 +403,39 @@ internal sealed class EditorUi
         description is null ? verb : $"{verb}: {description}";
 
     /// <summary>
-    /// Atajos de edición. Mientras se escribe, esas teclas son del campo: Supr borra letras y Ctrl+Z deshace lo escrito. Y
-    /// mientras se arrastra un valor o un asa, deshacer cambiaría lo que se está editando.
+    /// Atajos de teclado. Mientras se escribe, esas teclas son del campo: Supr borra letras y Ctrl+Z deshace lo escrito. Y
+    /// mientras se arrastra un valor o un asa, deshacer o guardar cambiaría o se llevaría algo a medias. Con una ventana que
+    /// espera respuesta, tampoco: Supr no debe borrar nada detrás de "¿Guardar los cambios?".
     /// </summary>
     private void HandleKeyboardShortcuts(SceneEditor editor)
     {
         ImGuiIOPtr io = ImGui.GetIO();
-        if (io.WantTextInput || ImGui.IsAnyItemActive() || Gizmo.IsDragging)
+        if (io.WantTextInput || ImGui.IsAnyItemActive() || Gizmo.IsDragging || IsModalOpen)
         {
             return;
+        }
+
+        if (io.KeyCtrl)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.N, false))
+            {
+                RequestCommand(DocumentCommand.New, "Atajo Ctrl+N: Nuevo");
+            }
+            else if (ImGui.IsKeyPressed(ImGuiKey.O, false))
+            {
+                RequestCommand(DocumentCommand.Open, "Atajo Ctrl+O: Abrir");
+            }
+            else if (ImGui.IsKeyPressed(ImGuiKey.S, false))
+            {
+                if (io.KeyShift)
+                {
+                    RequestCommand(DocumentCommand.SaveAs, "Atajo Ctrl+Mayús+S: Guardar como");
+                }
+                else
+                {
+                    RequestCommand(DocumentCommand.Save, "Atajo Ctrl+S: Guardar");
+                }
+            }
         }
 
         if (ImGui.IsKeyPressed(ImGuiKey.Delete, false))
@@ -866,5 +990,118 @@ internal sealed class EditorUi
         }
 
         ImGui.End();
+    }
+
+    /// <summary>
+    /// "¿Guardar los cambios?" con tres botones. Es modal: hasta que se responde no se puede tocar nada más. Esc equivale a
+    /// Cancelar, la respuesta que no pierde nada.
+    /// </summary>
+    private void BuildSavePrompt()
+    {
+        if (_savePromptScene is null)
+        {
+            return;
+        }
+
+        if (_openSavePrompt)
+        {
+            ImGui.OpenPopup(SavePromptTitle);
+            _openSavePrompt = false;
+        }
+
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
+        if (!ImGui.BeginPopupModal(SavePromptTitle))
+        {
+            // Si la ventana se cerró sin responder, cuenta como Cancelar, lo que no pierde nada. Si no, los atajos
+            // quedarían bloqueados esperando una respuesta que no llegará.
+            if (!ImGui.IsPopupOpen(SavePromptTitle))
+            {
+                _saveAnswer = SaveChoice.Cancel;
+                _savePromptScene = null;
+            }
+
+            return;
+        }
+
+        ImGui.TextUnformatted($"La escena '{_savePromptScene}' tiene cambios sin guardar.");
+        ImGui.TextUnformatted("¿Quieres guardarlos antes de continuar?");
+        ImGui.Separator();
+
+        SaveChoice? choice = null;
+        if (ImGui.Button("Guardar"))
+        {
+            choice = SaveChoice.Save;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("No guardar"))
+        {
+            choice = SaveChoice.DontSave;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancelar") || ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            choice = SaveChoice.Cancel;
+        }
+
+        if (choice is SaveChoice answer)
+        {
+            _saveAnswer = answer;
+            _savePromptScene = null;
+            ImGui.CloseCurrentPopup();
+            Log.Info($"¿Guardar los cambios?: {DescribeChoice(answer)}.");
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private static string DescribeChoice(SaveChoice choice) => choice switch
+    {
+        SaveChoice.Save => "Guardar",
+        SaveChoice.DontSave => "No guardar",
+        _ => "Cancelar",
+    };
+
+    /// <summary>Un mensaje con un botón Aceptar. Enter y Esc también lo cierran.</summary>
+    private void BuildMessageWindow()
+    {
+        if (_messageText is null || _messageTitle is null)
+        {
+            return;
+        }
+
+        string id = _messageTitle + MessageWindowId;
+        if (_openMessage)
+        {
+            ImGui.OpenPopup(id);
+            _openMessage = false;
+        }
+
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
+        if (!ImGui.BeginPopupModal(id))
+        {
+            if (!ImGui.IsPopupOpen(id))
+            {
+                _messageTitle = null;
+                _messageText = null;
+            }
+
+            return;
+        }
+
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * MessageWrapLetters);
+        ImGui.TextUnformatted(_messageText);
+        ImGui.PopTextWrapPos();
+        ImGui.Separator();
+
+        if (ImGui.Button("Aceptar") || ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            _messageTitle = null;
+            _messageText = null;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
     }
 }

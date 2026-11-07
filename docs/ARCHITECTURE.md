@@ -30,7 +30,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 4. **Solo GVX.Editor usa ImGui y la ventana.** Un futuro reproductor de juegos exportados no cargará la interfaz del editor.
 5. **Sin ciclos.** El compilador lo garantiza: un proyecto no puede referenciar a otro que ya lo referencia.
 
-`ArchitectureTests` comprueba las reglas 1 y 4 sobre las bibliotecas compiladas.
+`ArchitectureTests` comprueba las reglas 1, 3 y 4 sobre las bibliotecas compiladas.
 
 ## Decisiones de diseño
 
@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 7)
+## Contenido actual (Fase 8)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -53,13 +53,15 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 24 bytes (posición y color) con disposición fija para la GPU. |
 | `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
 | `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (figuras completas, índices dentro de rango). |
+| `GVX.Engine` | `Geometry/BuiltinMeshes` | Las mallas de las formas básicas, una de cada y compartida, con su clave (`cube`, `plane`, `sphere`): lo que escribe un archivo de escena en lugar de los vértices. |
 | `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara, plano, esfera, cuadrícula con los ejes destacados y cubo de líneas para el resaltado. |
 | `GVX.Engine` | `Scene/GameScene` | Los objetos de un mundo y los que no tienen padre: crear, quitar una rama entera, nombres sin repetir, primer punto libre y recuento de triángulos. |
 | `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform`, componentes, padre e hijos, y su matriz en el mundo. |
 | `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer` | Capacidades de un objeto; la primera, indicar qué malla se dibuja y dónde queda su caja. |
 | `GVX.Engine` | `Scene/Ray`, `Scene/ScenePicker` | Un rayo, y qué objeto toca: el más cercano, con las mismas reglas que el dibujo. |
-| `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar, eliminar y cambiar nombres, valores y padres, de modo que todo se pueda deshacer. No conoce la interfaz. |
-| `GVX.Engine` | `Scene/EditHistory`, `Scene/TransformState` | Deshacer y rehacer: dos pilas de cambios, con un límite de 200, y los valores de un `Transform` para poder volver a ellos. |
+| `GVX.Engine` | `Scene/SceneEditor` | Lo que el editor hace con una escena: crear formas (con una malla compartida por forma), seleccionar, eliminar y cambiar nombres, valores y padres, de modo que todo se pueda deshacer, y pasar a editar otra escena. No conoce la interfaz. |
+| `GVX.Engine` | `Scene/SceneDocument` | La escena como documento: su archivo, si tiene cambios sin guardar y qué hacer con Nuevo, Abrir, Guardar, Guardar como y Salir para no perder trabajo. Lo que necesita del editor (elegir, leer y escribir archivos y preguntar) lo pide por `ISceneDocumentHost`. |
+| `GVX.Engine` | `Scene/EditHistory`, `Scene/TransformState` | Deshacer y rehacer: dos pilas de cambios, con un límite de 200, y los valores de un `Transform` para poder volver a ellos. Sabe si hay cambios desde el último guardado. |
 | `GVX.Engine` | `Scene/TransformGizmo` | El manipulador de la escena: la forma de sus asas, cuál hay bajo un píxel y cómo un arrastre mueve, rota o escala. Recibe rayos y píxeles; no conoce la interfaz. |
 | `GVX.Engine` | `Scene/Transform` | Posición, rotación (cuaternión, y también en grados para editarla) y escala; matriz de modelo en orden escalar → rotar → trasladar. |
 | `GVX.Engine` | `Scene/EulerAngles` | Conversión entre cuaterniones y grados, incluido el bloqueo de cardán. |
@@ -67,6 +69,9 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Scene/OrbitCamera` | Maneja una `Camera` con un objetivo, una distancia y dos ángulos: órbita, desplazamiento, zoom y encuadre, con sus límites. Recibe números, no eventos de ratón. |
 | `GVX.Engine` | `Scene/SceneViewport` | El lugar de la ventana donde se ve la escena: su tamaño en píxeles y la traducción entre ambos sistemas de coordenadas. |
 | `GVX.Engine` | `Scene/OrbitCameraInput` | Reglas del ratón: un arrastre mueve la cámara según dónde empezó la pulsación. |
+| `GVX.Assets` | `Scenes/SceneSerializer` | Escena a texto JSON y al revés. Al leer, trata el archivo como un dato que no es de fiar: lista cerrada de componentes, límites y comprobaciones, y nada a medias. |
+| `GVX.Assets` | `Scenes/SceneFile`, `Scenes/SceneFileException` | Guardar y abrir archivos `.gvxscene`, con mensajes en español que dicen qué falla. |
+| `GVX.Assets` | `SafeFile` | Escribir un archivo sin arriesgar el anterior: un temporal en la misma carpeta que lo sustituye cuando está completo. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
 | `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo con matrices (y sentido de las caras en objetos reflejados) y lectura de píxeles. |
 | `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer` y guarda una `GpuMesh` por malla distinta. |
@@ -79,11 +84,12 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU, versión del contexto OpenGL y bits de profundidad de la ventana. |
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
-| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. |
-| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), comprueba la escena en su framebuffer y después la ventana ya compuesta. |
+| `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. Como `ISceneDocumentHost`, abre los diálogos y lee y escribe las escenas; el título dice qué escena está abierta. |
+| `GVX.Editor` | `FileDialogs` | Los diálogos de Windows para elegir un archivo (`comdlg32`). |
+| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), pasa la escena por el formato de archivo y sigue con la copia leída, comprueba la escena en su framebuffer y después la ventana ya compuesta. |
 | `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y el teclado y traduce sus listas de dibujo a `UiRenderer`. |
 | `GVX.Editor` | `ImGuiBackend/DockBuilder` | Disposición inicial de los paneles, con funciones de `cimgui` que ImGui.NET no ofrece. |
-| `GVX.Editor` | `Panels/EditorUi` | Menú principal, atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), asas del manipulador sobre la escena y ventana "Acerca de". |
+| `GVX.Editor` | `Panels/EditorUi` | Menú principal, atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), asas del manipulador sobre la escena y ventanas "Acerca de", "¿Guardar los cambios?" y de mensajes. |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
@@ -103,15 +109,20 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 5. Crear el `Renderer` (`glClipControl`), compilar los shaders, crear el framebuffer de la escena e iniciar ImGui. Si un
    shader no compila, le falta un uniform, el driver no acepta el framebuffer, falta la biblioteca `cimgui` o los vértices
    de ImGui no tienen la disposición esperada, salir con código 1 mostrando el motivo.
-6. Subir la cuadrícula a la GPU, activar la sincronización vertical, mostrar la ventana y entrar en el bucle. Los
+6. Subir la cuadrícula a la GPU. Si se indicó `--scene`, abrir esa escena; si no se puede, salir con código 1 explicando por qué.
+7. Activar la sincronización vertical, mostrar la ventana y entrar en el bucle. Los
    eventos del ratón van a la interfaz y, si empezaron sobre la escena, a la cámara; los del teclado van a la interfaz y,
-   si no se está escribiendo, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
+   si no se está escribiendo ni hay una ventana esperando respuesta, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
    1. Se declara la interfaz, y así se sabe el tamaño del panel Escena. Al terminar, se aplican la selección y el cambio de
       padre pendientes.
    2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan los objetos, la cuadrícula y el
       resaltado de lo seleccionado. Cada malla sube a la GPU la primera vez que hace falta.
    3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena.
-7. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
+   4. Después de presentar la imagen se atiende lo pedido en el menú Archivo, la respuesta a "¿Guardar los cambios?" o la X de la
+      ventana, por `SceneDocument`. Los diálogos de Windows se abren aquí, fuera del fotograma de la interfaz, y se actualiza el título.
+8. Cerrar la ventana (la X, Alt+F4 o Archivo → Salir) con cambios sin guardar no cierra todavía: primero se pregunta. Las pruebas
+   automáticas (`--exit-after-frames`, `--smoke-test`) cierran sin preguntar.
+9. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
    código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;
    0 si todo fue correcto.
 
@@ -132,6 +143,7 @@ Las carpetas se crean cuando reciben su primer archivo:
 ```
 GVX.Engine/     Scene/  Geometry/  Core/
 GVX.Rendering/  OpenGL/  Shaders/
+GVX.Assets/     Scenes/
 GVX.Editor/     ImGuiBackend/  Camera/  Panels/
 GVX.Tests/      Engine/  Rendering/  Assets/
 ```

@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 9 minutos. Corresponde a la versión 0.7.0 (Fase 7).
+Guía para enseñar el editor en unos 11 minutos. Corresponde a la versión 0.8.0 (Fase 8).
 
 ## Antes de empezar
 
@@ -68,7 +68,22 @@ actualiza en directo.
 
 > Idea que contar: cada arrastre calcula desde cómo estaba el objeto al empezar, y por eso los errores de redondeo no se acumulan.
 
-### 5. La cámara (1 minuto)
+### 5. Guardar y abrir (2 minutos)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Mira el título de la ventana tras los cambios anteriores | Dice "Sin título" y lleva un `*`: hay cambios sin guardar |
+| Pulsa **Ctrl+S**, elige una carpeta y un nombre, y guarda | Se abre el diálogo de Windows. Después, el título dice el nombre del archivo, sin `*` |
+| Abre el archivo con el Bloc de notas o VS Code | Es texto: cada objeto con su nombre, su padre, sus números y su forma |
+| Mueve algo y pulsa **Ctrl+Z** | El `*` aparece y desaparece: deshacer hasta lo guardado cuenta como sin cambios |
+| Mueve algo y pulsa **Ctrl+N** | Pregunta si se guardan los cambios. Elige **No guardar**: vuelve la escena inicial |
+| **Archivo → Abrir...** y elige el archivo guardado | Vuelve la escena tal como estaba, con sus padres e hijos, y la cámara a la vista inicial |
+| Cambia algo y pulsa la X de la ventana | Pregunta antes de cerrar. **Cancelar** o **Esc** dejan todo como estaba |
+
+> Idea que contar: guardar nunca deja el archivo a medias. Se escribe uno nuevo al lado y, solo cuando está completo, sustituye al
+> anterior. Y un archivo roto no se abre a medias: el editor explica qué falla y la escena actual no cambia.
+
+### 6. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -78,7 +93,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 6. Ratón compartido (30 segundos)
+### 7. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -86,7 +101,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 7. Paneles acoplables (2 minutos)
+### 8. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -96,10 +111,10 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 8. Cierre (30 segundos)
+### 9. Cierre (30 segundos)
 
-**Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** y enseña la consola: dice cómo quedó cada objeto, y
-al final:
+**Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** (si hay cambios, elige **No guardar**) y enseña la consola:
+dice cómo quedó cada objeto, de qué archivo salió la escena y si tenía cambios sin guardar, y al final:
 
 ```
 Recursos de GPU: 24 creados, 24 liberados.
@@ -114,7 +129,7 @@ GVX Motor se cerró correctamente.
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Se guarda algo? | No: ni la escena ni la disposición de los paneles. Guardar llega con la Fase 8 |
+| ¿Se guarda algo? | La escena sí, en un archivo `.gvxscene` de texto. La cámara y la disposición de los paneles, no |
 | ¿Hay luces o texturas? | Todavía no: los colores son fijos. Llegan en la Fase 9 |
 | ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
 | ¿Cómo se sabe que funciona? | Pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
@@ -125,3 +140,4 @@ GVX Motor se cerró correctamente.
 - **Un panel se perdió:** recupéralo desde **Ver**. Escena no se puede cerrar.
 - **Un objeto nuevo no se ve:** puede haber quedado fuera de la vista. Selecciónalo en la Jerarquía y pulsa **F**.
 - **La ventana no abre:** ejecuta `--smoke-test` y mira el `[ERROR]` de la consola y el código de salida (ver README).
+- **Una escena no se abre:** la ventana que aparece dice qué objeto y qué dato fallan. La escena que había sigue igual.

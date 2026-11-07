@@ -22,7 +22,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 6A | Objetos en la escena: `GameScene`, `GameObject`, `MeshRenderer`; paneles Jerarquía e Inspector; crear plano, esfera y cubo; eliminar; teclado en la interfaz | ✅ Completada |
 | 6B | Padres e hijos, selección con clic en la escena y resaltado del objeto seleccionado | ✅ Completada |
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ✅ Completada |
-| 8 | Guardar y cargar escenas | ⏳ Pendiente |
+| 8 | Guardar y cargar escenas | ✅ Completada |
 | 9 | Materiales, texturas e iluminación básica | ⏳ Pendiente |
 | 10 | Importación de modelos (glTF) | ⏳ Pendiente |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
@@ -318,3 +318,62 @@ el usuario. Está en orden de cuánto limita su ausencia:
 - Limitaciones conocidas: las asas no tienen profundidad, y la parte trasera de un anillo se ve igual que la delantera; mover y rotar solo usan los ejes del mundo; un eje visto de
   frente o un anillo de canto no se pueden arrastrar hasta que cambia la vista; seleccionar no se deshace.
 - Pendiente de una persona: 7.14 (comodidad de las asas), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 8: resultado verificado (2026-11-07)
+
+- Sin dependencias nuevas: `System.Text.Json` viene con .NET. Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`: 566 de 566 pruebas correctas (165 nuevas):
+  - mallas básicas, cambios sin guardar en el historial y cambio de escena;
+  - `SceneDocument` con un editor de mentira: Nuevo, Abrir, Guardar, Guardar como y Salir, con las tres respuestas, diálogos cancelados y
+    guardados que fallan;
+  - el formato exacto, la ida y vuelta bit a bit (con 3000 posiciones al azar, -0 y los valores extremos), la jerarquía y el orden de los
+    hermanos, nombres con acentos, `%`, `##` y emojis;
+  - unos 60 archivos rotos o malintencionados, como `"type": "System.IO.File"`, números infinitos, ciclos, ids repetidos o 1000 corchetes anidados;
+  - archivos de verdad: guardado seguro con un fallo simulado a mitad, archivos en uso, de solo lectura, enormes o que no son UTF-8;
+  - la regla de arquitectura de Assets (solo depende del Engine y de .NET).
+- `--smoke-test` en Debug y Release: la escena de prueba pasa por el formato de archivo (5 de 5 objetos iguales, sin avisos) y todas las
+  comprobaciones de píxeles se hacen sobre la copia leída. Recursos de GPU: 24 y 24. 120 fotogramas: código 0.
+- `--scene`: con un archivo bueno abre la escena (código 0); inexistente o roto, sale con el motivo y código 1; sin ruta, repetido o junto a
+  `--smoke-test`, código 3.
+- **Pruebas con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase. Los diálogos de Windows se manejaron con mensajes a
+  sus controles, sin mover el cursor, y los archivos se guardaron en una carpeta temporal:
+
+  | Batería | Debug | Release |
+  |---|---|---|
+  | Fase 8 | 24 de 24 | 24 de 24 |
+  | Fase 6A, las 18 sesiones que faltaban desde la Fase 7 | — | 18 de 18 |
+
+  Cubren el menú y los cuatro atajos, el `*` del título, guardar, guardar encima (con la confirmación de Windows), guardar como, abrir, la pregunta
+  con sus tres respuestas desde la X, Alt+F4, Salir, Nuevo y Abrir, Esc y Supr con la pregunta abierta, deshacer hasta lo guardado, un archivo
+  roto, uno con avisos, uno en uso, Ctrl+S mientras se escribe y que Esc ya no cierra.
+- Con mensajes a la ventana: el título, que Esc no cierra y que la X cierra sin preguntar si no hay cambios.
+- Errores provocados temporalmente y retirados después; los 28 se detectan:
+  - en el historial, el cambio de escena y `SceneDocument`: guardar sin recordar el estado, números de estado repetidos, la base que no avanza al
+    olvidar, cambiar de escena conservando historial o selección, preguntar dónde guardar cada vez, seguir adelante tras Cancelar o tras un guardado
+    fallido, atender órdenes durante la pregunta, perder trabajo sin preguntar, cambiar de archivo aunque abrir falle y una malla nueva en cada uso →
+    fallan tests;
+  - al leer y escribir: aceptar componentes cualquiera, números infinitos, propiedades desconocidas, nombres con caracteres de control, jerarquías
+    sin límite, archivos enormes o que no son UTF-8, no usar los grados guardados, escribir directamente sobre el archivo o dejar el temporal →
+    fallan tests;
+  - no guardar la escala y dejar a los hijos sin padre → fallan tests y la prueba de humo (código 4); perder el orden de los hermanos → solo
+    tests, porque en la escena de la prueba de humo ningún padre tiene dos hijos;
+  - Esc que vuelve a cerrar el editor → lo detecta la prueba con mensajes.
+- **Sin errores provocados:** las guardas de la interfaz, es decir, la pregunta al cerrar la ventana, los atajos bloqueados con la pregunta abierta y
+  olvidar lo pendiente al cambiar de escena. Las sesiones con ratón real comprueban que funcionan, pero no que fallarían sin ellas: no se hizo para no
+  alargar el uso del equipo del usuario.
+- **La prueba de resistencia** sigue sin repetirse desde la Fase 6B.
+- Defecto corregido gracias a las pruebas: al guardar sobre un archivo abierto en otro programa, el mensaje decía "no hay permiso o es de solo
+  lectura", porque Windows lo comunica como acceso denegado. Ahora menciona también que otro programa puede tenerlo abierto, y un test lo comprueba.
+- Errores míos en los scripts, no en el motor:
+  - Esc no cierra un menú de ImGui (el editor no activa la navegación con teclado), y mi clic en "Crear" cerró el menú abierto en lugar de abrir otro;
+  - UI Automation no veía el cuadro del nombre ni los botones del diálogo, y se pasó a mensajes Win32;
+  - **un archivo creado por error fuera de la carpeta temporal:** al poner la ruta con `WM_SETTEXT`, el diálogo la ignoró y guardó `Escena.gvxscene`
+    en la carpeta Documentos del usuario (en OneDrive). Ahora el script escribe la ruta carácter a carácter y solo pulsa Guardar si el cuadro dice
+    exactamente esa ruta. Borrar ese archivo queda pendiente de que el usuario lo decida.
+- Limitaciones conocidas:
+  - mientras un diálogo de Windows está abierto, el editor no se redibuja;
+  - no se guardan la cámara ni los paneles, y no hay archivos recientes ni guardado automático;
+  - Esc no cierra los menús abiertos, como antes;
+  - una malla que no sea una forma básica no se puede guardar; hoy no existen, y llegarán con los modelos (Fase 10);
+  - al abrir, los objetos se crean de nuevo en el orden de la jerarquía, con números nuevos.
+- Pendiente de una persona: 8.17 (leer un archivo con el Bloc de notas) y 8.18 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

@@ -1,0 +1,637 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using GVX.Engine;
+using GVX.Engine.Geometry;
+using GVX.Engine.Scene;
+
+namespace GVX.Assets.Scenes;
+
+/// <summary>Una escena leída de un archivo, con los avisos que dejó la lectura (cosas que se corrigieron).</summary>
+public sealed record SceneLoadResult(GameScene Scene, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// Convierte una escena en texto JSON y al revés. El texto es legible: se puede abrir con un editor y comparar en Git.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Los objetos se escriben en el orden de la jerarquía: cada padre antes que sus hijos, y los hermanos en su orden. Cada
+/// uno lleva un <c>id</c> que solo sirve dentro del archivo, para que los hijos digan quién es su padre. Como el padre
+/// siempre va antes, un archivo no puede describir un ciclo.
+/// </para>
+/// <para>
+/// Al leer, el archivo se trata como un dato que pudo modificar cualquiera: solo se crean los componentes de una lista
+/// cerrada (nunca "la clase que diga el archivo"), y se comprueban los tamaños, los números, los nombres y las
+/// referencias. Si algo no encaja, se lanza <see cref="SceneFileException"/> con el motivo y no se devuelve nada a medias.
+/// </para>
+/// <para>
+/// Lo que se puede guardar se puede volver a abrir: al guardar se aplican las mismas reglas que al leer.
+/// </para>
+/// </remarks>
+public static class SceneSerializer
+{
+    /// <summary>Valor de <c>"format"</c>: dice que el archivo es una escena de GVX Motor.</summary>
+    public const string FormatName = "gvx-scene";
+
+    /// <summary>La versión del formato que se escribe y la más nueva que se sabe leer.</summary>
+    public const int FormatVersion = 1;
+
+    /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
+    public const int MaxTextLength = 16 * 1024 * 1024;
+
+    /// <summary>Objetos que puede tener una escena.</summary>
+    public const int MaxObjects = 100_000;
+
+    /// <summary>
+    /// Niveles de la jerarquía. Varias partes del motor la recorren de forma recursiva, y una cadena de miles de hijos
+    /// podría agotar la pila del programa y cerrarlo de golpe.
+    /// </summary>
+    public const int MaxHierarchyDepth = 256;
+
+    /// <summary>Bytes UTF-8 que puede ocupar un nombre: los mismos que admite el campo Nombre del Inspector.</summary>
+    public const int MaxNameBytes = 127;
+
+    /// <summary>Tipo del único componente que existe por ahora.</summary>
+    public const string MeshRendererType = "MeshRenderer";
+
+    private const string FormatProperty = "format";
+    private const string VersionProperty = "version";
+    private const string ObjectsProperty = "objects";
+    private const string IdProperty = "id";
+    private const string NameProperty = "name";
+    private const string ParentProperty = "parent";
+    private const string PositionProperty = "position";
+    private const string RotationProperty = "rotation";
+    private const string RotationDegreesProperty = "rotationDegrees";
+    private const string ScaleProperty = "scale";
+    private const string ComponentsProperty = "components";
+    private const string TypeProperty = "type";
+    private const string MeshProperty = "mesh";
+
+    // Lo más hondo que llega el formato es 5 (escena, lista, objeto, lista de componentes, componente); el resto sobra.
+    private const int MaxJsonDepth = 16;
+
+    // Si los grados guardados y el cuaternión difieren en más de medio grado, se avisa y mandan el cuaternión.
+    private const float RotationMismatchTolerance = 1e-5f;
+
+    // Un cuaternión algo más largo o más corto que 1 se normaliza; uno escrito por el editor se deja intacto.
+    private const float UnitQuaternionTolerance = 1e-5f;
+
+    private const float MinQuaternionLengthSquared = 1e-12f;
+
+    // Lo que se cita de un archivo en un mensaje: lo suficiente para encontrarlo, sin llenar la pantalla.
+    private const int MaxQuotedLength = 40;
+
+    private static readonly string[] SceneProperties = [FormatProperty, VersionProperty, ObjectsProperty];
+
+    private static readonly string[] ObjectProperties =
+    [
+        IdProperty, NameProperty, ParentProperty, PositionProperty, RotationProperty, RotationDegreesProperty, ScaleProperty,
+        ComponentsProperty,
+    ];
+
+    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty];
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>Escribe la escena como texto JSON.</summary>
+    /// <exception cref="SceneFileException">
+    /// Si algo de la escena no se podría volver a abrir: un nombre vacío o demasiado largo, un número infinito, una malla
+    /// que no es una forma básica, demasiados objetos o niveles...
+    /// </exception>
+    public static string Serialize(GameScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+
+        if (scene.Objects.Count > MaxObjects)
+        {
+            throw new SceneFileException($"La escena tiene {scene.Objects.Count} objetos y el máximo es {MaxObjects}.");
+        }
+
+        var options = new JsonWriterOptions
+        {
+            Indented = true,
+            NewLine = "\n",
+
+            // Escribe los acentos tal cual ("Vacío" y no "Vacío"). Lo de "unsafe" se refiere a meter el texto en una
+            // página web; en un archivo de datos no hay ese riesgo. Las comillas y los caracteres de control se siguen escapando.
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+
+        var ids = new Dictionary<GameObject, int>(ReferenceEqualityComparer.Instance);
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, options))
+        {
+            writer.WriteStartObject();
+            writer.WriteString(FormatProperty, FormatName);
+            writer.WriteNumber(VersionProperty, FormatVersion);
+            writer.WriteStartArray(ObjectsProperty);
+
+            foreach ((GameObject gameObject, int depth) in InHierarchyOrder(scene))
+            {
+                int id = ids.Count + 1;
+                WriteObject(writer, gameObject, id, depth, ids);
+                ids.Add(gameObject, id);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length) + "\n";
+    }
+
+    /// <summary>Lee una escena escrita con <see cref="Serialize"/>, o a mano con el mismo formato.</summary>
+    /// <returns>Una escena nueva, independiente de cualquier otra, y los avisos de la lectura.</returns>
+    /// <exception cref="SceneFileException">Si el texto no es una escena válida; el mensaje dice por qué.</exception>
+    public static SceneLoadResult Deserialize(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        if (json.Length > MaxTextLength)
+        {
+            throw new SceneFileException($"El texto de la escena es demasiado grande: el máximo es {MaxTextLength / (1024 * 1024)} MB.");
+        }
+
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxJsonDepth });
+        }
+        catch (JsonException ex)
+        {
+            throw new SceneFileException($"El archivo no es un JSON válido{DescribeLocation(ex)}.", ex);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new SceneFileException("El texto de la escena tiene caracteres mal codificados.", ex);
+        }
+
+        using (document)
+        {
+            return ReadScene(document.RootElement);
+        }
+    }
+
+    /// <summary>Los objetos en el orden de la jerarquía, con su nivel (1 para los que no tienen padre). Sin recursión.</summary>
+    private static List<(GameObject Object, int Depth)> InHierarchyOrder(GameScene scene)
+    {
+        var ordered = new List<(GameObject, int)>(scene.Objects.Count);
+        var pending = new Stack<(GameObject, int)>();
+        for (int i = scene.Roots.Count - 1; i >= 0; i--)
+        {
+            pending.Push((scene.Roots[i], 1));
+        }
+
+        while (pending.Count > 0)
+        {
+            (GameObject gameObject, int depth) = pending.Pop();
+            ordered.Add((gameObject, depth));
+
+            // Al revés, para que el primer hijo salga el primero de la pila.
+            for (int i = gameObject.Children.Count - 1; i >= 0; i--)
+            {
+                pending.Push((gameObject.Children[i], depth + 1));
+            }
+        }
+
+        return ordered;
+    }
+
+    private static void WriteObject(Utf8JsonWriter writer, GameObject gameObject, int id, int depth, Dictionary<GameObject, int> ids)
+    {
+        if (DescribeNameProblem(gameObject.Name) is string nameProblem)
+        {
+            throw new SceneFileException($"El objeto número {id} de la jerarquía no se puede guardar: {nameProblem}.");
+        }
+
+        string context = $"El objeto '{gameObject.Name}'";
+        if (depth > MaxHierarchyDepth)
+        {
+            throw new SceneFileException($"{context} no se puede guardar: está a más de {MaxHierarchyDepth} niveles de profundidad en la jerarquía.");
+        }
+
+        Transform transform = gameObject.Transform;
+        Quaternion rotation = transform.Rotation;
+        if (!IsFinite(rotation) || rotation.LengthSquared() < MinQuaternionLengthSquared)
+        {
+            throw new SceneFileException($"{context} no se puede guardar: su rotación no es un giro válido.");
+        }
+
+        writer.WriteStartObject();
+        writer.WriteNumber(IdProperty, id);
+        writer.WriteString(NameProperty, gameObject.Name);
+        if (gameObject.Parent is GameObject parent)
+        {
+            writer.WriteNumber(ParentProperty, ids[parent]);
+        }
+        else
+        {
+            writer.WriteNull(ParentProperty);
+        }
+
+        WriteNumbers(writer, PositionProperty, [transform.Position.X, transform.Position.Y, transform.Position.Z], context, "la posición");
+        WriteNumbers(writer, RotationProperty, [rotation.X, rotation.Y, rotation.Z, rotation.W], context, "la rotación");
+        Vector3 degrees = transform.RotationDegrees;
+        WriteNumbers(writer, RotationDegreesProperty, [degrees.X, degrees.Y, degrees.Z], context, "la rotación en grados");
+        WriteNumbers(writer, ScaleProperty, [transform.Scale.X, transform.Scale.Y, transform.Scale.Z], context, "la escala");
+
+        var components = new List<string>();
+        foreach (Component component in gameObject.Components)
+        {
+            if (component is not MeshRenderer meshRenderer)
+            {
+                throw new SceneFileException($"{context} no se puede guardar: tiene un componente de tipo {component.GetType().Name}, que aún no se sabe guardar.");
+            }
+
+            if (components.Count > 0)
+            {
+                throw new SceneFileException($"{context} no se puede guardar: tiene más de un {MeshRendererType}.");
+            }
+
+            if (!BuiltinMeshes.TryGetKey(meshRenderer.Mesh, out string? meshKey))
+            {
+                throw new SceneFileException($"{context} no se puede guardar: su malla no es una de las formas básicas.");
+            }
+
+            // La clave sale de una lista fija de palabras en minúsculas: no hay nada que escapar.
+            components.Add($"{{ \"{TypeProperty}\": \"{MeshRendererType}\", \"{MeshProperty}\": \"{meshKey}\" }}");
+        }
+
+        // En una sola línea, como los números: un componente se lee de un vistazo.
+        writer.WritePropertyName(ComponentsProperty);
+        writer.WriteRawValue($"[{string.Join(", ", components)}]");
+        writer.WriteEndObject();
+    }
+
+    /// <summary>Una lista de números en una sola línea, como <c>[0, 0.5, 0]</c>: más fácil de leer que uno por línea.</summary>
+    private static void WriteNumbers(Utf8JsonWriter writer, string property, float[] values, string context, string what)
+    {
+        if (!Array.TrueForAll(values, float.IsFinite))
+        {
+            throw new SceneFileException($"{context} no se puede guardar: {what} tiene un valor que no es un número finito.");
+        }
+
+        // "R": el texto más corto que, al leerlo, da exactamente el mismo número. Y con punto decimal siempre.
+        string text = string.Join(", ", values.Select(value => value.ToString("R", CultureInfo.InvariantCulture)));
+        writer.WritePropertyName(property);
+        writer.WriteRawValue($"[{text}]");
+    }
+
+    private static SceneLoadResult ReadScene(JsonElement root)
+    {
+        const string context = "El archivo";
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new SceneFileException("El archivo no contiene una escena: debería empezar con '{'.");
+        }
+
+        Dictionary<string, JsonElement> properties = ReadProperties(root, context, SceneProperties);
+
+        if (!properties.TryGetValue(FormatProperty, out JsonElement format) ||
+            format.ValueKind != JsonValueKind.String ||
+            !format.ValueEquals(FormatName))
+        {
+            throw new SceneFileException($"No es una escena de {EngineInfo.Name}: le falta \"{FormatProperty}\": \"{FormatName}\".");
+        }
+
+        int version = ReadInteger(Require(properties, VersionProperty, context), context, "la versión");
+        if (version > FormatVersion)
+        {
+            throw new SceneFileException(
+                $"La escena usa la versión {version} del formato, más nueva que esta versión de {EngineInfo.Name}, que lee hasta la {FormatVersion}.");
+        }
+
+        if (version < 1)
+        {
+            throw new SceneFileException($"La versión del formato ({version}) no es válida.");
+        }
+
+        JsonElement objects = Require(properties, ObjectsProperty, context);
+        if (objects.ValueKind != JsonValueKind.Array)
+        {
+            throw new SceneFileException($"\"{ObjectsProperty}\" debe ser una lista entre corchetes.");
+        }
+
+        int count = objects.GetArrayLength();
+        if (count > MaxObjects)
+        {
+            throw new SceneFileException($"La escena tiene {count} objetos y el máximo es {MaxObjects}.");
+        }
+
+        var scene = new GameScene();
+        var warnings = new List<string>();
+        var byId = new Dictionary<int, (GameObject Object, int Depth)>(count);
+        int index = 0;
+        foreach (JsonElement element in objects.EnumerateArray())
+        {
+            index++;
+            ReadObject(element, index, scene, byId, warnings);
+        }
+
+        return new SceneLoadResult(scene, warnings);
+    }
+
+    private static void ReadObject(
+        JsonElement element,
+        int index,
+        GameScene scene,
+        Dictionary<int, (GameObject Object, int Depth)> byId,
+        List<string> warnings)
+    {
+        string context = $"Objeto {index} de la lista";
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new SceneFileException($"{context}: debería ser un objeto entre llaves.");
+        }
+
+        Dictionary<string, JsonElement> properties = ReadProperties(element, context, ObjectProperties);
+
+        int id = ReadInteger(Require(properties, IdProperty, context), context, "el id");
+        if (id < 1)
+        {
+            throw new SceneFileException($"{context}: el id ({id}) debe ser mayor que 0.");
+        }
+
+        if (byId.ContainsKey(id))
+        {
+            throw new SceneFileException($"{context}: el id {id} está repetido.");
+        }
+
+        string name = ReadText(Require(properties, NameProperty, context), context, "el nombre");
+        if (DescribeNameProblem(name) is string nameProblem)
+        {
+            throw new SceneFileException($"{context}: {nameProblem}.");
+        }
+
+        context = $"{context} ('{name}')";
+        (GameObject? parent, int depth) = ReadParent(Require(properties, ParentProperty, context), id, context, byId);
+
+        Vector3 position = ToVector3(ReadNumbers(Require(properties, PositionProperty, context), 3, context, "la posición"));
+        Quaternion rotation = ReadRotation(Require(properties, RotationProperty, context), context);
+        Vector3 degrees = properties.TryGetValue(RotationDegreesProperty, out JsonElement degreesElement)
+            ? ReadDegrees(degreesElement, rotation, context, warnings)
+            : EulerAngles.FromQuaternion(rotation);
+        Vector3 scale = ToVector3(ReadNumbers(Require(properties, ScaleProperty, context), 3, context, "la escala"));
+        MeshData? mesh = ReadComponents(Require(properties, ComponentsProperty, context), context);
+
+        // Todo está comprobado: ahora se crea el objeto.
+        GameObject gameObject = scene.CreateObject(name);
+        if (parent is not null)
+        {
+            // Los valores del archivo ya son relativos al padre: no hay que recalcularlos.
+            gameObject.SetParent(parent, keepWorldTransform: false);
+        }
+
+        gameObject.Transform.Restore(new TransformState(position, rotation, degrees, scale));
+        if (mesh is not null)
+        {
+            gameObject.AddComponent(new MeshRenderer(mesh));
+        }
+
+        byId.Add(id, (gameObject, depth));
+    }
+
+    private static (GameObject? Parent, int Depth) ReadParent(
+        JsonElement element,
+        int id,
+        string context,
+        Dictionary<int, (GameObject Object, int Depth)> byId)
+    {
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            return (null, 1);
+        }
+
+        int parentId = ReadInteger(element, context, "el padre");
+        if (parentId == id)
+        {
+            throw new SceneFileException($"{context}: no puede ser su propio padre.");
+        }
+
+        if (!byId.TryGetValue(parentId, out (GameObject Object, int Depth) parent))
+        {
+            throw new SceneFileException($"{context}: su padre (id {parentId}) no aparece antes que él en la lista.");
+        }
+
+        int depth = parent.Depth + 1;
+        if (depth > MaxHierarchyDepth)
+        {
+            throw new SceneFileException($"{context}: la jerarquía tiene más de {MaxHierarchyDepth} niveles.");
+        }
+
+        return (parent.Object, depth);
+    }
+
+    private static Quaternion ReadRotation(JsonElement element, string context)
+    {
+        float[] values = ReadNumbers(element, 4, context, "la rotación");
+        var rotation = new Quaternion(values[0], values[1], values[2], values[3]);
+
+        float lengthSquared = rotation.LengthSquared();
+        if (lengthSquared < MinQuaternionLengthSquared)
+        {
+            throw new SceneFileException($"{context}: la rotación (0, 0, 0, 0) no es un giro válido.");
+        }
+
+        return MathF.Abs(lengthSquared - 1f) > UnitQuaternionTolerance ? Quaternion.Normalize(rotation) : rotation;
+    }
+
+    /// <summary>
+    /// Los grados se guardan para que un 200 no vuelva como -160 (ver <see cref="Transform.RotationDegrees"/>). Si no
+    /// describen el mismo giro que el cuaternión, por ejemplo porque el archivo se editó a mano, manda el cuaternión.
+    /// </summary>
+    private static Vector3 ReadDegrees(JsonElement element, Quaternion rotation, string context, List<string> warnings)
+    {
+        Vector3 degrees = ToVector3(ReadNumbers(element, 3, context, "la rotación en grados"));
+        float match = MathF.Abs(Quaternion.Dot(Quaternion.Normalize(rotation), EulerAngles.ToQuaternion(degrees)));
+        if (match >= 1f - RotationMismatchTolerance)
+        {
+            return degrees;
+        }
+
+        Vector3 fromRotation = EulerAngles.FromQuaternion(rotation);
+        warnings.Add(FormattableString.Invariant(
+            $"{context}: los grados guardados ({degrees.X:0.##}, {degrees.Y:0.##}, {degrees.Z:0.##}) no corresponden a su rotación; ") +
+            FormattableString.Invariant($"se usan los de la rotación ({fromRotation.X:0.##}, {fromRotation.Y:0.##}, {fromRotation.Z:0.##})."));
+        return fromRotation;
+    }
+
+    /// <returns>La malla del objeto, o <c>null</c> si no tiene ninguna (un objeto vacío).</returns>
+    private static MeshData? ReadComponents(JsonElement element, string context)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new SceneFileException($"{context}: \"{ComponentsProperty}\" debe ser una lista entre corchetes.");
+        }
+
+        MeshData? mesh = null;
+        int number = 0;
+        foreach (JsonElement component in element.EnumerateArray())
+        {
+            number++;
+            string componentContext = $"{context}, componente {number}";
+            if (component.ValueKind != JsonValueKind.Object)
+            {
+                throw new SceneFileException($"{componentContext}: debería ser un objeto entre llaves.");
+            }
+
+            Dictionary<string, JsonElement> properties = ReadProperties(component, componentContext, MeshRendererProperties);
+            string type = ReadText(Require(properties, TypeProperty, componentContext), componentContext, "el tipo");
+
+            // Una lista cerrada: el archivo elige entre los componentes que el motor conoce, nunca crea uno cualquiera.
+            if (type != MeshRendererType)
+            {
+                throw new SceneFileException($"{componentContext}: tipo de componente desconocido \"{Quote(type)}\" (se admite: {MeshRendererType}).");
+            }
+
+            if (mesh is not null)
+            {
+                throw new SceneFileException($"{componentContext}: el objeto ya tiene un {MeshRendererType}.");
+            }
+
+            string key = ReadText(Require(properties, MeshProperty, componentContext), componentContext, "la malla");
+            if (!BuiltinMeshes.TryGet(key, out mesh))
+            {
+                throw new SceneFileException(
+                    $"{componentContext}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
+            }
+        }
+
+        return mesh;
+    }
+
+    /// <summary>
+    /// Las propiedades de un objeto JSON. Una desconocida o repetida es un error: suele ser una errata ("scael") que, si se
+    /// ignorara, haría perder un valor sin avisar.
+    /// </summary>
+    private static Dictionary<string, JsonElement> ReadProperties(JsonElement element, string context, string[] allowed)
+    {
+        var properties = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            string name;
+            try
+            {
+                name = property.Name;
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new SceneFileException($"{context} tiene una propiedad cuyo nombre no es un texto válido.", ex);
+            }
+
+            if (!allowed.Contains(name, StringComparer.Ordinal))
+            {
+                throw new SceneFileException($"{context} tiene una propiedad desconocida: \"{Quote(name)}\".");
+            }
+
+            if (!properties.TryAdd(name, property.Value))
+            {
+                throw new SceneFileException($"{context} repite la propiedad \"{name}\".");
+            }
+        }
+
+        return properties;
+    }
+
+    private static JsonElement Require(Dictionary<string, JsonElement> properties, string name, string context) =>
+        properties.TryGetValue(name, out JsonElement value)
+            ? value
+            : throw new SceneFileException($"{context}: falta la propiedad \"{name}\".");
+
+    private static int ReadInteger(JsonElement element, string context, string what) =>
+        element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int value)
+            ? value
+            : throw new SceneFileException($"{context}: {what} debe ser un número entero, y es {Quote(element.GetRawText())}.");
+
+    private static string ReadText(JsonElement element, string context, string what)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            throw new SceneFileException($"{context}: {what} debe ser un texto entre comillas.");
+        }
+
+        try
+        {
+            return element.GetString()!;
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Por ejemplo, "\uD800": media letra de un emoji, que no forma un carácter.
+            throw new SceneFileException($"{context}: {what} no es un texto válido.", ex);
+        }
+    }
+
+    private static float[] ReadNumbers(JsonElement element, int count, string context, string what)
+    {
+        if (element.ValueKind != JsonValueKind.Array || element.GetArrayLength() != count)
+        {
+            throw new SceneFileException($"{context}: {what} debe ser una lista de {count} números entre corchetes.");
+        }
+
+        var values = new float[count];
+        int i = 0;
+        foreach (JsonElement item in element.EnumerateArray())
+        {
+            // Un número enorme como 1e39 no cabe en un float: daría infinito.
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetSingle(out float value) || !float.IsFinite(value))
+            {
+                throw new SceneFileException($"{context}: {what} tiene un valor que no es un número válido: {Quote(item.GetRawText())}.");
+            }
+
+            values[i++] = value;
+        }
+
+        return values;
+    }
+
+    /// <returns>Qué le pasa al nombre, o <c>null</c> si se puede guardar y leer.</returns>
+    private static string? DescribeNameProblem(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "el nombre está vacío";
+        }
+
+        int bytes;
+        try
+        {
+            bytes = StrictUtf8.GetByteCount(name);
+        }
+        catch (EncoderFallbackException)
+        {
+            return "el nombre no es un texto válido";
+        }
+
+        if (bytes > MaxNameBytes)
+        {
+            return $"el nombre ocupa {bytes} bytes y el máximo es {MaxNameBytes}";
+        }
+
+        if (name.Any(char.IsControl))
+        {
+            return "el nombre tiene caracteres de control (saltos de línea, tabuladores...)";
+        }
+
+        return null;
+    }
+
+    private static string DescribeLocation(JsonException ex) =>
+        ex.LineNumber is long line && ex.BytePositionInLine is long position
+            ? $" (línea {line + 1}, posición {position + 1})"
+            : string.Empty;
+
+    /// <summary>Un trozo del archivo para citarlo en un mensaje: corto y sin caracteres de control.</summary>
+    private static string Quote(string text)
+    {
+        string clean = new(text.Select(c => char.IsControl(c) ? '?' : c).ToArray());
+        return clean.Length <= MaxQuotedLength ? clean : string.Concat(clean.AsSpan(0, MaxQuotedLength), "...");
+    }
+
+    private static Vector3 ToVector3(float[] values) => new(values[0], values[1], values[2]);
+
+    private static bool IsFinite(Quaternion value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z) && float.IsFinite(value.W);
+}

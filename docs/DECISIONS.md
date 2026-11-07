@@ -547,3 +547,85 @@ ImGui, encima de la imagen de la escena, y no con OpenGL en el framebuffer.
 - **El asa gana a lo que hay detrás:** un clic sobre un asa la coge, aunque detrás haya otro objeto.
 - **Esc cancela el arrastre** y devuelve el objeto a como estaba. No cierra el editor.
 - **Teclas W, E y R,** las mismas que en Unity, para que quien venga de allí no tenga que aprender otras.
+
+## D-060 · Formato de escena: JSON legible, con versión (2026-11-07)
+
+Una escena se guarda en un archivo `.gvxscene` de texto JSON, escrito y leído con `System.Text.Json`, que viene con .NET: no hay dependencias
+nuevas. Se descartó un formato binario: ocupa menos, pero no se puede leer, editar a mano ni comparar en Git, y hoy las escenas son pequeñas.
+
+- **Cabecera:** `"format": "gvx-scene"` y `"version": 1`. Un archivo de una versión más nueva se rechaza con un mensaje claro en lugar de leerse a medias.
+- **Lista plana en el orden de la jerarquía:** cada padre va antes que sus hijos, y los hermanos en su orden. Cada objeto lleva un `id` que solo vale
+  dentro del archivo, y sus hijos lo citan en `"parent"`. Como el padre siempre va antes, un archivo no puede describir un ciclo. Se descartó anidar
+  los hijos dentro del padre: con jerarquías hondas, el JSON sería igual de hondo.
+- **Al abrir, los objetos se crean de nuevo:** reciben números nuevos, y el orden de creación pasa a ser el de la jerarquía. Ninguno de los dos se ve en el editor.
+- **Números en una línea** (`"position": [0, 0.5, 0]`) y con el texto más corto que vuelve al mismo `float` (formato `"R"`): ningún valor cambia al
+  guardar y abrir, ni en un solo bit. Un test lo comprueba con miles de números al azar.
+- **Acentos tal cual** y saltos de línea `\n`, para que el archivo se lea bien y no cambie al pasar por Windows.
+- **No se guardan** la cámara, la selección, el historial ni los paneles: son del editor, no de la escena.
+
+## D-061 · Un archivo de escena es un dato que no es de fiar (2026-11-07)
+
+Un archivo se puede editar a mano, estropearse o venir de otra persona. Por eso se lee propiedad a propiedad con `JsonDocument`, sin convertirlo
+automáticamente en objetos de C#:
+
+- **Lista cerrada de componentes:** el archivo elige entre los que el motor conoce (hoy, solo `MeshRenderer`). Nunca se crea "la clase que diga el
+  archivo": esa función, que tienen algunos serializadores, permite a un archivo malintencionado ejecutar código.
+- **Una propiedad desconocida o repetida es un error:** suele ser una errata (`"scael"`) que, si se ignorara, haría perder un valor sin avisar.
+- **Límites:** 16 MB, 100 000 objetos, 256 niveles de jerarquía y 127 bytes por nombre, los mismos que admite el campo Nombre. Los niveles importan:
+  varias partes del motor recorren la jerarquía de forma recursiva, y una cadena de miles de hijos agotaría la pila y cerraría el programa de golpe.
+- **Números finitos, nombres sin caracteres de control, ids únicos y padres existentes.**
+- **Nada a medias:** la escena se lee entera aparte y solo sustituye a la actual si todo es correcto. Un error explica qué objeto y qué propiedad fallan.
+- **Lo que se guarda se puede abrir:** al guardar se aplican las mismas reglas. Un nombre con un tabulador o un número infinito no se guardan, en lugar de
+  producir un archivo que luego no se podría abrir.
+
+## D-062 · Las mallas básicas tienen una clave (2026-11-07)
+
+El archivo no copia los vértices: dice `"mesh": "cube"`. `BuiltinMeshes` guarda las tres mallas compartidas, que antes estaban en `SceneEditor`, y traduce
+entre clave y malla. La clave se busca por la instancia: un cubo creado aparte, aunque sea igual, no es una forma básica y no se puede guardar. Cuando lleguen
+los modelos (Fase 10), una malla importada necesitará otra clave: la ruta de su archivo.
+
+## D-063 · Se guardan el cuaternión y los grados (2026-11-07)
+
+Si solo se guardara el cuaternión, un 200 escrito en el Inspector volvería como -160 (D-052). Se guardan los dos. **Manda el cuaternión**, que es lo que se
+dibuja: si los grados no describen el mismo giro (con medio grado de margen), por ejemplo porque alguien los cambió a mano, se recalculan y queda un aviso
+que el editor muestra al abrir. `"rotationDegrees"` es opcional para quien escriba un archivo a mano.
+
+## D-064 · Guardado seguro: un temporal que sustituye al anterior (2026-11-07)
+
+`SafeFile` escribe primero un archivo temporal en la misma carpeta, lo lleva al disco y después lo pone en lugar del anterior con un cambio de nombre, que el
+sistema de archivos hace de una vez. Si algo falla a medias (el disco se llena, el programa se cierra, el archivo está abierto en otro programa), el archivo
+anterior sigue entero y el temporal se borra. Un test simula un fallo a mitad de la escritura. Lo que no se puede probar es un corte de luz: para eso está
+el paso de llevarlo al disco antes de cambiar el nombre.
+
+## D-065 · Cambios sin guardar y "¿Guardar los cambios?" (2026-11-07)
+
+- **El historial sabe si hay cambios:** cada cambio anotado recibe un número que no se repite y que nombra el estado en que deja la escena. Guardar recuerda el
+  estado actual. Si se deshace hasta el punto guardado, el `*` del título desaparece; un cambio nuevo lleva un número nuevo, así que nunca se confunde con el
+  guardado. Si el estado guardado se olvida por el límite de 200 pasos, ya no se puede volver a él.
+- **`SceneDocument` en el Engine:** decide qué hacer con Nuevo, Abrir, Guardar, Guardar como y Salir. Lo que necesita del editor (elegir archivos, leerlos,
+  escribirlos y preguntar) lo pide por `ISceneDocumentHost`. Así la parte que evita perder trabajo se prueba sin ventanas ni archivos, con un editor de mentira.
+- **Antes de perder cambios se pregunta:** Guardar, No guardar o Cancelar. Si se elige guardar y no se llega a guardar (se cancela el diálogo o falla), no se
+  sigue adelante. Mientras se espera la respuesta no se atiende ninguna otra orden.
+- **Esc ya no cierra el editor.** Cierra lo que anunciaba D-054: con escenas que guardar, cerrar sin querer perdería trabajo. Esc cancela lo que se esté
+  haciendo: un texto, un arrastre o la pregunta. Para cerrar quedan la X de la ventana, Alt+F4 y Archivo → Salir, que pasan por la misma pregunta.
+- **Las pruebas automáticas no preguntan:** con `--exit-after-frames` o `--smoke-test`, el editor se cierra sin preguntar, porque nadie puede responder.
+- **Nuevo** pone la misma escena que al arrancar (un cubo), y **Nuevo** y **Abrir** devuelven la cámara a la vista inicial.
+
+## D-066 · El diálogo de Windows para elegir archivos (2026-11-07)
+
+Se usan `GetOpenFileNameW` y `GetSaveFileNameW` de `comdlg32`, los diálogos de siempre de Windows, por `DllImport` y sin código `unsafe`. Se descartó un explorador
+de archivos propio hecho con ImGui: es más código y más incómodo, aunque no dependería de Windows (D-002 ya fija Windows como sistema).
+
+- **`[STAThread]`:** el diálogo funciona mejor en un hilo STA. Las instrucciones de nivel superior no admiten ese atributo, y por eso `Program.cs` pasó a tener un `Main`.
+- **Se abre fuera del fotograma de la interfaz:** el menú solo anota la orden, y el editor la atiende después de presentar la imagen. Mientras el diálogo está abierto,
+  el editor espera y no se redibuja.
+- **`OFN_NOCHANGEDIR`:** sin ella, el diálogo cambiaría la carpeta de trabajo del programa. **`OFN_DONTADDTORECENT`:** el archivo no se añade a "Recientes".
+- **Lo que hace Windows por su cuenta:** recuerda en el perfil del usuario la última carpeta usada en estos diálogos, como con cualquier programa.
+- **El editor no crea carpetas ni asocia `.gvxscene` con él:** asociar una extensión cambiaría el registro de Windows. Para abrir una escena al arrancar está
+  `--scene <ruta>`; si no se puede abrir, el editor sale con código 1 y explica por qué. No se combina con `--smoke-test`, que prepara su propia escena.
+
+## D-067 · La prueba de humo pasa la escena por el formato de archivo (2026-11-07)
+
+Tras preparar sus objetos, la prueba de humo escribe la escena con el formato de los archivos, la lee en una escena nueva y sigue con la copia. Todas las
+comprobaciones de píxeles se hacen sobre lo leído: si guardar o abrir perdiera una escala, un padre o una malla, la imagen no sería la esperada. Además compara
+objeto a objeto, con su propio código, el original y la copia. Se hace en memoria; el disco lo prueban los tests.

@@ -15,6 +15,16 @@ public class ArchitectureTests
     }
 
     [Fact]
+    public void Assets_DependsOnlyOnTheEngineAndDotNet()
+    {
+        string[] references = ReferencedAssemblies(typeof(GVX.Assets.SafeFile));
+
+        Assert.All(references, name => Assert.True(
+            name.StartsWith("System", StringComparison.Ordinal) || name == "GVX.Engine",
+            $"Assets depende de {name}."));
+    }
+
+    [Fact]
     public void Rendering_DoesNotKnowImGui()
     {
         Assert.DoesNotContain("ImGui.NET", ReferencedAssemblies(typeof(UiRenderer)));

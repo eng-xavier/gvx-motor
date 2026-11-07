@@ -7,11 +7,11 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.7.0, Fase 7 completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
+**Versión 0.8.0, Fase 8 completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos
 y esferas, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja blanca,
-sobre una cuadrícula y con una cámara orbital. La guía para enseñarlo está en
-[docs/DEMO.md](docs/DEMO.md). Todavía no se guarda nada: llega en la Fase 8. Consulta el plan completo en
+sobre una cuadrícula y con una cámara orbital. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
+de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
@@ -45,8 +45,29 @@ dotnet test --solution GVXMotor.slnx
 dotnet run --project src/GVX.Editor
 ```
 
-En el editor, **Esc** (si no se está escribiendo en un campo) o el botón de cerrar terminan la aplicación. La consola
-muestra el registro: versión de OpenGL, GPU, cómo queda la escena al cerrar y cualquier error que informe el driver.
+El editor se cierra con la X de la ventana, **Alt+F4** o **Archivo → Salir**; si hay cambios sin guardar, primero pregunta. **Esc** ya
+no lo cierra: cancela lo que se esté haciendo. La consola muestra el registro: versión de OpenGL, GPU, cómo queda la escena al cerrar y
+cualquier error que informe el driver.
+
+Para arrancar con una escena guardada:
+
+```powershell
+dotnet run --project src/GVX.Editor -- --scene ruta\a\nivel.gvxscene
+```
+
+### Guardar y abrir
+
+| Acción | Control |
+|---|---|
+| Escena nueva | **Ctrl+N** o **Archivo → Nuevo**: la misma que al arrancar, con un cubo |
+| Abrir | **Ctrl+O** o **Archivo → Abrir...** |
+| Guardar | **Ctrl+S** o **Archivo → Guardar**. La primera vez pregunta dónde |
+| Guardar con otro nombre | **Ctrl+Mayús+S** o **Archivo → Guardar como...** |
+
+El título de la ventana dice qué escena está abierta y lleva un `*` si tiene cambios sin guardar. Antes de abrir otra, empezar una
+nueva o salir con cambios, el editor pregunta: **Guardar**, **No guardar** o **Cancelar** (Esc). Guardar nunca deja el archivo a medias:
+se escribe uno temporal que sustituye al anterior solo cuando está completo. Un archivo roto o de otra versión no se abre a medias:
+el editor explica qué falla y la escena actual no cambia. El formato está en [D-060](docs/DECISIONS.md).
 
 ### Controles de la cámara
 
@@ -96,7 +117,7 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 
 | Menú | Opción |
 |---|---|
-| Archivo | Salir |
+| Archivo | Nuevo, Abrir, Guardar, Guardar como, Salir |
 | Editar | Deshacer, Rehacer, Eliminar |
 | Crear | Cubo, Plano, Esfera, Objeto vacío |
 | Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
@@ -116,13 +137,14 @@ solo a lo seleccionado, un clic debe elegir lo que se ve en cada punto, los ejes
 que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
 la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
 manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
-cambio y mueve un objeto con el manipulador: si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. El
-código de salida indica el resultado:
+cambio, mueve un objeto con el manipulador y pasa la escena entera por el formato de archivo, en memoria: todo lo demás se comprueba
+sobre la copia leída. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
+pruebas automáticas se cierran sin preguntar por los cambios. El código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|
 | 0 | Todo correcto |
-| 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5, un shader no compiló o no se pudo iniciar la interfaz |
+| 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5, un shader no compiló, no se pudo iniciar la interfaz o no se pudo abrir la escena de `--scene` |
 | 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug), recursos de GPU sin liberar o un framebuffer que dejó de ser válido |
 | 3 | Argumentos de la línea de comandos no válidos |
 | 4 | La prueba de humo no encontró la imagen esperada |

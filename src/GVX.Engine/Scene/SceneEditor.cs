@@ -21,20 +21,29 @@ public sealed class SceneEditor
     // Separación entre un objeto nuevo y los que ya hay: algo más que la arista del cubo.
     private static readonly Vector3 FreeSpotStep = new(1.5f, 0f, 0f);
 
-    // Una sola malla por forma: los objetos solo las leen, así que todos pueden compartirla.
-    private static readonly MeshData CubeMesh = Primitives.CreateCube();
-    private static readonly MeshData PlaneMesh = Primitives.CreatePlane();
-    private static readonly MeshData SphereMesh = Primitives.CreateSphere();
-
     private GameObject? _selected;
 
-    public GameScene Scene { get; } = new();
+    /// <summary>La escena que se edita. Cambia con <see cref="ReplaceScene"/>, al abrir otra o empezar una nueva.</summary>
+    public GameScene Scene { get; private set; } = new();
 
     /// <summary>Lo que se puede deshacer y rehacer. Deshacer un cambio selecciona el objeto al que afecta.</summary>
     public EditHistory History { get; } = new();
 
     /// <summary>El objeto seleccionado. Si se quitó de la escena, deja de estarlo.</summary>
     public GameObject? Selected => _selected?.Scene is null ? null : _selected;
+
+    /// <summary>
+    /// Pasa a editar otra escena, ya cargada o recién creada. Lo de la anterior deja de tener sentido: no queda nada
+    /// seleccionado ni nada que deshacer, y la nueva cuenta como sin cambios.
+    /// </summary>
+    public void ReplaceScene(GameScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+
+        Scene = scene;
+        _selected = null;
+        History.Clear();
+    }
 
     /// <summary>Selecciona un objeto de esta escena, o ninguno con <c>null</c>. Seleccionar no se deshace.</summary>
     /// <exception cref="ArgumentException">Si el objeto no está en esta escena.</exception>
@@ -53,9 +62,9 @@ public sealed class SceneEditor
     {
         (string name, MeshData mesh) = shape switch
         {
-            PrimitiveShape.Cube => ("Cubo", CubeMesh),
-            PrimitiveShape.Plane => ("Plano", PlaneMesh),
-            PrimitiveShape.Sphere => ("Esfera", SphereMesh),
+            PrimitiveShape.Cube => ("Cubo", BuiltinMeshes.Cube),
+            PrimitiveShape.Plane => ("Plano", BuiltinMeshes.Plane),
+            PrimitiveShape.Sphere => ("Esfera", BuiltinMeshes.Sphere),
             _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Forma desconocida."),
         };
 

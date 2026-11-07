@@ -265,3 +265,37 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 - `--smoke-test` en Debug y Release: deshacer y rehacer dejan la escena igual, un plano movido con el manipulador llega a su sitio, y las tres asas se ven con su color y se pueden coger. Código 0.
 - La lista de errores provocados y de sesiones con ratón y teclado reales está en [ROADMAP.md](ROADMAP.md).
+
+> Desde la Fase 8, **Esc ya no cierra el editor** (D-065): en 5B y 6A, donde se cerraba con Esc, ahora se cierra con la X o con
+> **Archivo → Salir**. El menú **Archivo** tiene también Nuevo, Abrir, Guardar y Guardar como.
+
+## Fase 8: guardar y abrir escenas
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 8.1 | Abrir el menú **Archivo** | Nuevo (Ctrl+N), Abrir... (Ctrl+O), Guardar (Ctrl+S), Guardar como... (Ctrl+Mayús+S) y Salir | 🖱️ Con ratón real |
+| 8.2 | Crear un objeto y mirar el título | "GVX Motor - Sin título*" | 🖱️ Con ratón real |
+| 8.3 | **Ctrl+S**, elegir un nombre y guardar | Diálogo de Windows "Guardar escena"; después, el título dice el nombre del archivo, sin `*` | 🖱️ Con ratón real |
+| 8.4 | Cambiar algo y **Archivo → Guardar** | Guarda en el mismo archivo sin volver a preguntar | 🖱️ Con ratón real |
+| 8.5 | **Ctrl+Mayús+S** | Propone el nombre actual; con otro nombre, el título cambia a ese archivo | 🖱️ Con ratón real |
+| 8.6 | Guardar encima de un archivo que existe | Windows pide confirmar. Con **No**, el archivo no cambia | 🖱️ Con ratón real |
+| 8.7 | **Ctrl+O** y elegir una escena con padres e hijos | Vuelve tal como era; la jerarquía la muestra y sus filas se pueden elegir; la cámara vuelve a la vista inicial | 🖱️ Con ratón real |
+| 8.8 | Con cambios, pulsar la X de la ventana o **Alt+F4** | Pregunta "¿Guardar los cambios?" en lugar de cerrar | 🖱️ Con ratón real |
+| 8.9 | En esa pregunta: **Cancelar** o **Esc** | No pasa nada: la escena sigue igual y con `*` | 🖱️ Con ratón real |
+| 8.10 | En esa pregunta: **No guardar** | Sigue adelante (cierra, abre otra o empieza una nueva) sin guardar | 🖱️ Con ratón real |
+| 8.11 | En esa pregunta: **Guardar**, y cancelar el diálogo | No sigue adelante: la escena y sus cambios siguen ahí | 🖱️ Con ratón real |
+| 8.12 | Con la pregunta abierta, pulsar **Supr** o **Ctrl+Z** | No borran ni deshacen nada detrás de la pregunta | 🖱️ Con ratón real |
+| 8.13 | Guardar, cambiar algo y **Ctrl+Z** | El `*` desaparece al volver a lo guardado; con **Ctrl+Y** vuelve | 🖱️ Con ratón real |
+| 8.14 | Abrir un archivo roto | Ventana que dice qué objeto y qué dato fallan; la escena no cambia | 🖱️ Con ratón real |
+| 8.15 | Guardar sobre un archivo abierto en otro programa | Ventana que lo explica; el archivo no cambia y la escena sigue con `*` | 🖱️ Con ratón real |
+| 8.16 | Pulsar **Esc** sin nada que cancelar | El editor no se cierra | 🖱️ Con ratón real |
+| 8.17 | Abrir un `.gvxscene` con el Bloc de notas | Se lee: cada objeto con su nombre, padre, números y forma, y los acentos tal cual | ⬜ Pendiente |
+| 8.18 | Guardar y abrir escenas un rato, en carpetas propias | Resulta cómodo; el diálogo recuerda la última carpeta | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: la escena de prueba pasa por el formato de archivo y todo se comprueba sobre la copia leída. Código 0.
+- `--scene` con un archivo bueno, roto, inexistente, repetido o junto con `--smoke-test`: abre la escena, o sale con el mensaje y el código que corresponden.
+- Con mensajes a la ventana, sin mover el cursor: el título, Esc que no cierra y la X que cierra sin preguntar si no hay cambios.

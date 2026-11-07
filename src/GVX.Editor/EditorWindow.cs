@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Numerics;
+using GVX.Assets.Scenes;
 using GVX.Editor.ImGuiBackend;
 using GVX.Editor.Panels;
 using GVX.Engine;
@@ -16,9 +18,10 @@ namespace GVX.Editor;
 
 /// <summary>
 /// Ventana principal del editor. Gestiona el ciclo de vida de la ventana, el ratón, el teclado y la escena;
-/// el dibujo lo delega en <see cref="Renderer"/> y la interfaz, en <see cref="EditorUi"/>.
+/// el dibujo lo delega en <see cref="Renderer"/> y la interfaz, en <see cref="EditorUi"/>. Como
+/// <see cref="ISceneDocumentHost"/>, elige, lee y escribe los archivos de escena por <see cref="SceneDocument"/>.
 /// </summary>
-internal sealed class EditorWindow : GameWindow
+internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 {
     // El cubo inicial (de arista 1) se apoya sobre la cuadrícula: su centro queda a media arista por encima del origen.
     private static readonly Vector3 CubePosition = new(0f, 0.5f, 0f);
@@ -28,9 +31,18 @@ internal sealed class EditorWindow : GameWindow
     private const float HomeAzimuthDegrees = 35f;
     private const float HomeElevationDegrees = 25f;
 
+    // Tipos de archivo de los diálogos: pares de descripción y patrón, separados por \0.
+    private const string SceneFilter = "Escenas de GVX Motor (*.gvxscene)\0*.gvxscene\0";
+    private const string OpenFilter = SceneFilter + "Todos los archivos (*.*)\0*.*\0";
+
+    // Nombre que se propone al guardar por primera vez.
+    private const string SuggestedFileName = "Escena" + SceneFile.Extension;
+
     private readonly int? _exitAfterFrames;
     private readonly bool _smokeTest;
+    private readonly string? _startupScenePath;
     private readonly SceneEditor _sceneEditor = new();
+    private readonly SceneDocument _document;
     private readonly OrbitCamera _orbitCamera = new(CubePosition, HomeDistance, HomeAzimuthDegrees, HomeElevationDegrees);
     private readonly OrbitCameraInput _cameraInput = new();
     private readonly EditorUi _editorUi = new();
@@ -46,16 +58,23 @@ internal sealed class EditorWindow : GameWindow
     private int _sceneLines;
     private int _framesRendered;
 
+    // Salir ya está decidido: cerrar la ventana no debe volver a preguntar.
+    private bool _exitConfirmed;
+
+    // La X de la ventana con cambios sin guardar: se atiende al terminar el fotograma, como el menú.
+    private bool _exitRequestedByWindow;
+
+    private string _shownTitle = string.Empty;
+
     public EditorWindow(EditorOptions options)
         : base(GameWindowSettings.Default, CreateNativeWindowSettings())
     {
         _exitAfterFrames = options.ExitAfterFrames;
         _smokeTest = options.SmokeTest;
-
-        // El editor arranca con un cubo y sin nada seleccionado. Ese cubo es el punto de partida: no se puede deshacer.
-        _sceneEditor.CreatePrimitive(PrimitiveShape.Cube, CubePosition);
-        _sceneEditor.Select(null);
-        _sceneEditor.History.Clear();
+        _startupScenePath = options.ScenePath;
+        _document = new SceneDocument(_sceneEditor.History, this);
+        PutStartScene();
+        UpdateTitle();
     }
 
     /// <summary>Resultado de la prueba de humo; <c>null</c> si no llegó a ejecutarse.</summary>
@@ -135,6 +154,14 @@ internal sealed class EditorWindow : GameWindow
         _grid = new GpuMesh(grid);
         _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
         _sceneLines = grid.LineCount;
+
+        // Una escena indicada al arrancar que no se puede abrir es un fallo de arranque: quien la pidió espera verla.
+        if (_startupScenePath is not null && !_document.OpenWithoutAsking(_startupScenePath))
+        {
+            Log.Error($"No se pudo abrir la escena indicada con {EditorOptions.SceneFlag}.");
+            return false;
+        }
+
         Log.Info($"Escena: {_sceneEditor.Scene.Objects.Count} objeto(s) y {_sceneEditor.Scene.CountTriangles()} triángulos; " +
                  $"cuadrícula de {grid.LineCount} líneas.");
         Log.Info($"Cámara inicial: {DescribeCamera()}");
@@ -154,17 +181,12 @@ internal sealed class EditorWindow : GameWindow
     {
         base.OnUpdateFrame(args);
 
-        // Mientras se escribe en un campo, el teclado es de ese campo: Esc cancela el texto y F es una letra más. Y
-        // mientras se arrastra un asa, Esc cancela el arrastre, no cierra el editor.
-        if (_imGui is { WantsTextInput: true } || _editorUi.Gizmo.IsDragging)
+        // Mientras se escribe en un campo, el teclado es de ese campo: F es una letra más. Mientras se arrastra un asa o una
+        // ventana espera respuesta, F tampoco actúa. Esc ya no cierra el editor: con escenas que guardar, cerrar sin querer
+        // perdería trabajo. Solo cancela lo que se esté haciendo (un texto, un arrastre, una pregunta).
+        if (_imGui is { WantsTextInput: true } || _editorUi.Gizmo.IsDragging || _editorUi.IsModalOpen)
         {
             return;
-        }
-
-        if (KeyboardState.IsKeyPressed(Keys.Escape))
-        {
-            Log.Info("Tecla Esc: cerrando el editor.");
-            Close();
         }
 
         // F encuadra lo seleccionado (o, si no hay nada, el centro de la vista inicial) sin cambiar el ángulo.
@@ -330,12 +352,6 @@ internal sealed class EditorWindow : GameWindow
             GLResources.Alive,
             _sceneLines));
 
-        if (_editorUi.ExitRequested)
-        {
-            Log.Info("Menú Archivo > Salir: cerrando el editor.");
-            Close();
-        }
-
         bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
         EditorSmokeTest? smokeTest = isLastFrame ? _smokeTestRun : null;
 
@@ -359,11 +375,168 @@ internal sealed class EditorWindow : GameWindow
         SwapBuffers();
         _framesRendered++;
 
+        // Fuera del fotograma de la interfaz: los diálogos de Windows detienen el bucle hasta que se cierran.
+        HandleDocumentRequests();
+        UpdateTitle();
+
         if (isLastFrame)
         {
             Log.Info($"Prueba automática: {_framesRendered} fotogramas dibujados, cerrando.");
             Close();
         }
+    }
+
+    /// <summary>
+    /// La X de la ventana, Alt+F4 o Archivo > Salir. Con cambios sin guardar, no se cierra todavía: primero se pregunta
+    /// (ver <see cref="SceneDocument"/>). Las pruebas automáticas y un fallo del dibujo cierran sin preguntar.
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (_exitConfirmed || _exitAfterFrames is not null || !_document.HasUnsavedChanges)
+        {
+            return;
+        }
+
+        if (RenderingFailed)
+        {
+            Log.Warning("El editor se cierra por un fallo del dibujo y la escena tenía cambios sin guardar.");
+            return;
+        }
+
+        e.Cancel = true;
+        _exitRequestedByWindow = true;
+    }
+
+    /// <summary>Atiende lo pedido en este fotograma: una orden del menú Archivo, la X de la ventana o una respuesta.</summary>
+    private void HandleDocumentRequests()
+    {
+        if (_editorUi.TakeSaveAnswer() is SaveChoice answer)
+        {
+            _document.Answer(answer);
+        }
+
+        if (_editorUi.TakeRequestedCommand() is DocumentCommand command)
+        {
+            _document.Execute(command);
+        }
+
+        if (_exitRequestedByWindow)
+        {
+            _exitRequestedByWindow = false;
+            Log.Info("Cerrar la ventana con cambios sin guardar.");
+            _document.Execute(DocumentCommand.Exit);
+        }
+    }
+
+    private void UpdateTitle()
+    {
+        string title = _document.Title;
+        if (title != _shownTitle)
+        {
+            Title = title;
+            _shownTitle = title;
+        }
+    }
+
+    /// <summary>La escena de partida: un cubo y nada seleccionado. Ese cubo no se puede deshacer y no cuenta como cambio.</summary>
+    private void PutStartScene()
+    {
+        _sceneEditor.ReplaceScene(new GameScene());
+        _sceneEditor.CreatePrimitive(PrimitiveShape.Cube, CubePosition);
+        _sceneEditor.Select(null);
+        _sceneEditor.History.Clear();
+    }
+
+    /// <summary>Tras cambiar de escena: nada de la anterior queda pendiente y la cámara vuelve a la vista inicial.</summary>
+    private void AfterSceneChanged()
+    {
+        _editorUi.ResetForNewScene();
+        _orbitCamera.Frame(CubePosition, HomeDistance);
+        _orbitCamera.Orbit(HomeAzimuthDegrees - _orbitCamera.AzimuthDegrees, HomeElevationDegrees - _orbitCamera.ElevationDegrees);
+    }
+
+    string? ISceneDocumentHost.ChooseSavePath(string? currentPath) =>
+        FileDialogs.ChooseSavePath("Guardar escena", SceneFilter, SceneFile.Extension.TrimStart('.'), currentPath ?? SuggestedFileName);
+
+    string? ISceneDocumentHost.ChooseOpenPath() => FileDialogs.ChooseOpenPath("Abrir escena", OpenFilter);
+
+    bool ISceneDocumentHost.TrySave(string path)
+    {
+        try
+        {
+            SceneFile.Save(_sceneEditor.Scene, path);
+        }
+        catch (SceneFileException ex)
+        {
+            ReportFileProblem("No se pudo guardar", ex);
+            return false;
+        }
+
+        Log.Info($"Escena guardada en '{path}': {_sceneEditor.Scene.Objects.Count} objeto(s).");
+        return true;
+    }
+
+    bool ISceneDocumentHost.TryOpen(string path)
+    {
+        SceneLoadResult result;
+        try
+        {
+            result = SceneFile.Load(path);
+        }
+        catch (SceneFileException ex)
+        {
+            ReportFileProblem("No se pudo abrir", ex);
+            return false;
+        }
+
+        // La escena se cargó entera en memoria aparte: solo ahora sustituye a la actual.
+        _sceneEditor.ReplaceScene(result.Scene);
+        AfterSceneChanged();
+        Log.Info($"Escena abierta: '{path}': {result.Scene.Objects.Count} objeto(s).");
+
+        foreach (string warning in result.Warnings)
+        {
+            Log.Warning(warning);
+        }
+
+        if (result.Warnings.Count > 0)
+        {
+            _editorUi.ShowMessage("La escena se abrió con avisos", string.Join(Environment.NewLine, result.Warnings));
+        }
+
+        return true;
+    }
+
+    void ISceneDocumentHost.StartNewScene()
+    {
+        PutStartScene();
+        AfterSceneChanged();
+        Log.Info("Escena nueva.");
+    }
+
+    void ISceneDocumentHost.Exit()
+    {
+        _exitConfirmed = true;
+        Log.Info("Cerrando el editor.");
+        Close();
+    }
+
+    void ISceneDocumentHost.AskToSave(string sceneName)
+    {
+        _editorUi.AskToSave(sceneName);
+        Log.Info($"La escena '{sceneName}' tiene cambios sin guardar: se pregunta si se guardan.");
+    }
+
+    /// <summary>
+    /// Un archivo que no se pudo guardar o abrir es algo que le pasa al usuario, no un fallo del editor: se avisa y se
+    /// explica en una ventana, y la escena sigue como estaba.
+    /// </summary>
+    private void ReportFileProblem(string title, SceneFileException ex)
+    {
+        Log.Warning(ex.InnerException is null ? ex.Message : $"{ex.Message} ({ex.InnerException.Message})");
+        _editorUi.ShowMessage(title, ex.Message);
     }
 
     protected override void OnUnload()
@@ -433,7 +606,9 @@ internal sealed class EditorWindow : GameWindow
     private void LogScene()
     {
         string selected = _sceneEditor.Selected is GameObject gameObject ? $"'{gameObject.Name}'" : "nada";
-        Log.Info($"Escena al cerrar: {_sceneEditor.Scene.Objects.Count} objeto(s), {_sceneEditor.Scene.CountTriangles()} triángulos; seleccionado: {selected}.");
+        string file = _document.FilePath is string path ? $"'{path}'" : "ninguno";
+        Log.Info($"Escena al cerrar: {_sceneEditor.Scene.Objects.Count} objeto(s), {_sceneEditor.Scene.CountTriangles()} triángulos; seleccionado: {selected}; " +
+                 $"archivo: {file}; cambios sin guardar: {(_document.HasUnsavedChanges ? "sí" : "no")}.");
 
         foreach (GameObject item in _sceneEditor.Scene.Objects)
         {

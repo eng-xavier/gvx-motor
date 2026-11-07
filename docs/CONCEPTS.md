@@ -449,3 +449,62 @@ de cuando empezó el arrastre.
 Hay dos formas de seguir un arrastre: sumar en cada fotograma lo que se movió el ratón, o calcular cada vez el resultado desde cómo estaba todo al empezar. La primera
 acumula los errores de redondeo de cada paso, y al volver al punto de partida el objeto ya no queda donde estaba. La segunda no acumula nada: siempre hay un solo cálculo
 entre el estado inicial y el actual.
+
+## 42. Serializar: de objetos en memoria a texto (Fase 8)
+
+En memoria, una escena es una red de objetos que se apuntan unos a otros: un hijo tiene una referencia a su padre, que es una dirección de memoria. Esa dirección
+no sirve en un archivo, porque al abrirlo los objetos estarán en otro sitio. **Serializar** es convertir esa red en una secuencia de datos que se pueda guardar, y
+**deserializar** es reconstruirla. Las referencias se sustituyen por números: cada objeto lleva un `id`, y su hijo dice `"parent": 2` en lugar de apuntar a él.
+
+Se usa **JSON**, un formato de texto con objetos entre llaves, listas entre corchetes, textos entre comillas y números:
+
+```json
+{ "id": 3, "name": "Esfera", "parent": 2, "position": [0, 1, 0], "components": [{ "type": "MeshRenderer", "mesh": "sphere" }] }
+```
+
+Un formato binario ocuparía menos y se leería más deprisa, pero JSON se puede abrir con cualquier editor de texto y Git puede mostrar qué cambió de una versión a otra.
+
+## 43. Un archivo es un dato, no una orden (Fase 8)
+
+Algunos serializadores guardan junto a cada objeto el nombre de su clase y, al leer, crean un objeto de esa clase. Es cómodo, pero peligroso: quien escriba el
+archivo decide qué clases se crean, y hay clases de .NET que al crearse leen archivos o ejecutan programas. Por eso GVX Motor lee cada propiedad a mano y solo
+admite componentes de una **lista cerrada**: si el archivo dice `"type": "System.IO.File"`, la respuesta es "tipo de componente desconocido".
+
+El mismo principio lleva a poner **límites**. Un archivo de escena no debería ocupar 2 GB ni tener una cadena de un millón de hijos: si se admitiera, abrir un archivo
+estropeado podría agotar la memoria o cerrar el programa. Es la misma idea que se aplica a todo lo que llega de fuera (formularios web, paquetes de red...):
+comprobarlo todo antes de usarlo.
+
+## 44. Guardar sin riesgo: escribir aparte y cambiar el nombre (Fase 8)
+
+Escribir directamente sobre un archivo tiene un problema: lo primero que se hace es vaciarlo. Si el programa falla a mitad, el archivo queda a medias y lo que había
+antes se pierde. La técnica habitual es:
+
+```
+1. escribir el contenido completo en un archivo temporal, junto al original
+2. asegurarse de que ha llegado al disco
+3. cambiar el nombre del temporal por el del original
+```
+
+Cambiar el nombre dentro de una misma carpeta es una operación **atómica**: el sistema de archivos la hace de una vez, así que en cualquier momento hay o el archivo
+anterior entero o el nuevo entero, nunca uno a medias. Por eso el temporal va en la misma carpeta: entre discos distintos habría que copiar, y copiar no es atómico.
+
+## 45. El texto más corto que da el mismo número (Fase 8)
+
+Un `float` guarda unos 7 dígitos significativos en binario, y casi ningún decimal se puede representar exactamente: `0.1` es en realidad `0.100000001490116...`.
+Al escribirlo como texto hay que elegir cuántos dígitos poner. Con pocos, al leerlo se obtiene otro número; con muchos, el archivo se llena de cifras inútiles.
+
+.NET puede escribir **el texto más corto que, al volver a leerlo, da exactamente el mismo `float`** (formato `"R"`). Para `0.1f` escribe `0.1`, y al leer `0.1` se obtiene
+de nuevo el mismo `float`. Así guardar y abrir no cambia ningún valor, ni en un solo bit, y el archivo sigue siendo legible.
+
+## 46. Cambios sin guardar (Fase 8)
+
+Para poner el `*` en el título, el editor necesita saber si la escena es igual que la última vez que se guardó. Comparar la escena entera cada vez sería caro. En su
+lugar, cada cambio del historial recibe un número que nunca se repite, y ese número nombra el estado en que deja la escena:
+
+```
+estado inicial 7 -> crear (8) -> mover (9)    guardar: se recuerda el 9
+deshacer -> estado 8: hay cambios              rehacer -> estado 9: no hay cambios
+deshacer y escalar -> estado 10: hay cambios, aunque se hayan dado los mismos pasos
+```
+
+No basta con contar los pasos: tras deshacer uno y hacer otro distinto hay los mismos pasos, pero la escena es otra.

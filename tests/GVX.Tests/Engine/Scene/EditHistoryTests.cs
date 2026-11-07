@@ -142,6 +142,99 @@ public class EditHistoryTests
         Assert.Equal(5, counter.Value);
     }
 
+    [Fact]
+    public void New_HasNoUnsavedChanges()
+    {
+        Assert.False(new EditHistory().HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void Record_LeavesUnsavedChanges_UntilMarkSaved()
+    {
+        var counter = new Counter();
+        var history = new EditHistory();
+
+        history.Record(counter.Add(1));
+        Assert.True(history.HasUnsavedChanges);
+
+        history.MarkSaved();
+        Assert.False(history.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void UndoAndRedo_BackToTheSavedPoint_LeaveNothingUnsaved()
+    {
+        var counter = new Counter();
+        var history = new EditHistory();
+        history.Record(counter.Add(1));
+        history.MarkSaved();
+        history.Record(counter.Add(10));
+
+        Assert.True(history.HasUnsavedChanges);
+        history.Undo();
+        Assert.False(history.HasUnsavedChanges);
+        history.Undo();
+        Assert.True(history.HasUnsavedChanges);
+        history.Redo();
+        Assert.False(history.HasUnsavedChanges);
+        history.Redo();
+        Assert.True(history.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void ANewChange_AfterUndo_IsNeverTheSavedOne()
+    {
+        // Se guarda tras "sumar 10", se deshace y se hace otro cambio: aunque haya el mismo número de pasos, es otra escena.
+        var counter = new Counter();
+        var history = new EditHistory();
+        history.Record(counter.Add(1));
+        history.Record(counter.Add(10));
+        history.MarkSaved();
+        history.Undo();
+
+        history.Record(counter.Add(100));
+
+        Assert.True(history.HasUnsavedChanges);
+        history.Undo();
+        Assert.True(history.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void Clear_TakesWhatThereIsAsTheStartingPoint()
+    {
+        var counter = new Counter();
+        var history = new EditHistory();
+        history.Record(counter.Add(1));
+
+        history.Clear();
+        Assert.False(history.HasUnsavedChanges);
+
+        history.Record(counter.Add(1));
+        Assert.True(history.HasUnsavedChanges);
+        history.Undo();
+        Assert.False(history.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void ForgottenChanges_CannotLeadBackToTheSavedPoint()
+    {
+        // Guardado al principio; después, más cambios de los que se recuerdan. Deshacerlo todo ya no llega al principio.
+        var counter = new Counter();
+        var history = new EditHistory();
+        history.MarkSaved();
+        for (int i = 0; i < EditHistory.MaxEntries + 1; i++)
+        {
+            history.Record(counter.Add(1));
+        }
+
+        while (history.Undo())
+        {
+        }
+
+        Assert.Equal(1, counter.Value);
+        Assert.True(history.HasUnsavedChanges);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
