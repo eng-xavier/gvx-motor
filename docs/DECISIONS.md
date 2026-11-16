@@ -702,3 +702,70 @@ color del plano: si no, la prueba no notaría que el shader la ignora.
 
 - **Tolerancia de 3/255** en las caras planas y de 0,03 en la esfera, cuyo color y cuya normal se interpolan entre vértices. En este equipo coinciden byte a byte.
 - **Qué no detecta:** un error en `Lighting.Collect` (qué luces se usan), porque lo usan tanto el dibujo como el cálculo. Eso lo cubren los tests.
+
+## D-077 · Lector de PNG propio (2026-11-14)
+
+Las texturas de la Fase 9B necesitan leer imágenes PNG. Se escribe un lector propio en `GVX.Assets` (`Images/PngReader`), sin dependencias nuevas: la
+descompresión la hace `ZLibStream`, que viene con .NET. Lo decidió el usuario ("Lector propio") entre estas opciones, comprobadas ese día en NuGet y GitHub:
+
+| Opción | A favor | En contra |
+|---|---|---|
+| StbImageSharp 2.30.16 | Madura (1,6 millones de descargas), licencia Unlicense o MIT, lee también JPG, BMP y TGA | Es código C traducido que trabaja con punteros (`AllowUnsafeBlocks`): un archivo mal formado podría leer o escribir fuera de su memoria. Su autor recomienda ya otra biblioteca |
+| StbImageNext 1.1.0 | Se presenta como la versión segura de la anterior | Dos semanas de vida y unas 1100 descargas; no explica qué cambió |
+| **Lector propio** | C# seguro, que comprueba cada acceso; ninguna dependencia; se aprende el formato | Solo PNG; hay que probarlo a fondo (ver D-080) |
+
+- **Lee todo el formato:** gris, color, paleta y transparencia (bloque tRNS), de 1 a 16 bits por muestra, **también con entrelazado** (Adam7). La propuesta de la
+  fase dejaba fuera el entrelazado; se incluyó porque eran pocas líneas más y así no hay ningún PNG válido que el motor no abra.
+- **Lo que no hace:** no aplica la gamma ni los perfiles de color del archivo (el motor todavía no corrige la gamma, D-069) y de un PNG animado solo lee la
+  imagen principal. Los JPG llegarán, si hacen falta, con los modelos glTF (Fase 10), y esa decisión se toma entonces.
+- **Un escritor mínimo** (`PngWriter`): siempre color con alfa de 8 bits, sin filtros ni entrelazado. Sirve para las pruebas y para guardar imágenes exactas.
+- **`ImageFile`** lee y guarda archivos, con el mismo guardado seguro de las escenas (`SafeFile`) y los mismos mensajes en español. Lo que explicaba los fallos
+  del sistema de archivos en `SceneFile` pasó a `FileProblems`, compartido.
+
+## D-078 · Una imagen es un dato que no es de fiar (2026-11-14)
+
+Igual que un archivo de escena (D-061), una imagen llega de fuera: puede estar dañada o preparada para hacer fallar al programa. La regla del lector:
+**todo lo que decide el color de un píxel tiene que ser correcto, y lo que no se usa se ignora.**
+
+- **Límites antes de reservar memoria:** 4096 × 4096 píxeles (`ImageData.MaxSize`: 64 MB con 4 bytes por píxel) y 64 MB de archivo. El tamaño lo dice el
+  archivo, y puede decir 4000 millones de píxeles de lado.
+- **Nunca se descomprime más de lo que la cabecera anuncia.** Se trabaja fila a fila y se pide a zlib justo lo necesario, así que una "bomba de descompresión"
+  (100 MB de ceros en 100 KB) se rechaza con solo ver que sobra un byte. Y unos datos comprimidos demasiado pequeños para el tamaño anunciado (zlib comprime como
+  mucho 1032 veces) se rechazan antes de reservar la imagen.
+- **Es un error, con su explicación:** una suma de comprobación que no cuadra en cualquier bloque (también en los que no se usan), una cabecera imposible, una
+  paleta que falta, está repetida o llega tarde, un píxel que nombra un color que la paleta no tiene, un filtro que no existe, datos de menos o de más para el
+  tamaño, bloques IDAT que no van seguidos y un bloque "imprescindible" desconocido.
+- **Los datos comprimidos tienen que llegar enteros.** Si se cortan justo antes de su suma de comprobación final, .NET no avisa: el lector calcula esa suma
+  (Adler-32) y la compara. Lo descubrió una prueba (D-080).
+- **Se ignora, porque no decide ningún píxel:** los bloques de información extra (texto, fecha, gamma...), una paleta en una imagen que no la usa, la
+  transparencia declarada en una imagen que ya trae alfa, los colores de paleta que ningún píxel puede nombrar, lo que haya detrás del final de los datos
+  comprimidos y lo que haya detrás del final del archivo (IEND). Esto último pasa en archivos reales: capturas recortadas y guardadas encima de otra mayor.
+- **Un solo tipo de error:** `ImageFileException`, con el motivo en español. Si el archivo es un JPEG, un GIF, un BMP o un WebP con la terminación cambiada, lo
+  dice; si la firma del PNG está estropeada por una copia "en modo texto", también.
+
+## D-079 · `ImageData`: siempre 4 bytes por píxel (2026-11-14)
+
+Sea como sea el archivo, el lector entrega `ImageData` (Engine): rojo, verde, azul y alfa de 8 bits, fila a fila y con la fila de arriba primero. Rendering no
+tiene que saber de paletas ni de bits. No cambia después de crearla y copia los píxeles que recibe, como `MeshData`.
+
+- **De 16 a 8 bits se redondea al valor más cercano** (`(v × 255 + 32767) / 65535`), no se corta el byte bajo. De 1, 2 y 4 bits se reparten los niveles de
+  negro a blanco (`v × 255 / máximo`).
+- **Un píxel transparente conserva su color.** Con un color declarado transparente, el píxel queda con alfa 0 y su color original, como hace libpng, la
+  biblioteca de referencia. El decodificador de Windows lo deja negro; no se nota, porque no se ve.
+
+## D-080 · Cómo se comprueba el lector de PNG (2026-11-14)
+
+Un lector propio solo vale si se demuestra que lee bien y que no se rompe. Se comprueba por cinco caminos que no dependen unos de otros:
+
+1. **Archivos construidos a partir de la especificación** (`PngBuilder`, en las pruebas): las 15 combinaciones del formato, con entrelazado y sin él, 14 tamaños
+   y los 5 filtros. La suma de comprobación, los filtros y el entrelazado están escritos allí de otra manera que en el lector (CRC bit a bit, la tabla de Adam7
+   tal como la dibuja la especificación), para que un mismo error de comprensión no se tape a sí mismo.
+2. **Archivos escritos por Windows** (`Fixtures/Png`, generados con `generar-png-de-referencia.ps1`): 31 imágenes de los codificadores WIC y GDI+ con una
+   fórmula conocida.
+3. **Comparación con el decodificador de Windows** (WIC), hecha a mano con herramientas temporales: los 317 archivos de una matriz propia y 9193 PNG reales de
+   programas instalados (665 millones de píxeles).
+4. **Robustez:** cada archivo cortado en cada byte, cada bit cambiado, y decenas de miles de archivos dañados al azar con semilla fija. El lector solo puede
+   devolver una imagen o lanzar `ImageFileException`.
+5. **Errores provocados** en el propio lector, para comprobar que las pruebas los detectan.
+
+Los resultados están en [ROADMAP.md](ROADMAP.md).

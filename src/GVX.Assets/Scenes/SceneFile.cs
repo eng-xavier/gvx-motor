@@ -32,9 +32,9 @@ public static class SceneFile
         {
             SafeFile.Write(path, stream => stream.Write(bytes));
         }
-        catch (Exception ex) when (IsFileProblem(ex))
+        catch (Exception ex) when (FileProblems.IsFileProblem(ex))
         {
-            throw new SceneFileException($"No se pudo guardar en '{path}': {DescribeFileProblem(ex)}.", ex);
+            throw new SceneFileException($"No se pudo guardar en '{path}': {FileProblems.Describe(ex)}.", ex);
         }
     }
 
@@ -59,9 +59,9 @@ public static class SceneFile
             bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
         }
-        catch (Exception ex) when (IsFileProblem(ex))
+        catch (Exception ex) when (FileProblems.IsFileProblem(ex))
         {
-            throw new SceneFileException($"No se pudo leer '{path}': {DescribeFileProblem(ex)}.", ex);
+            throw new SceneFileException($"No se pudo leer '{path}': {FileProblems.Describe(ex)}.", ex);
         }
 
         string text;
@@ -82,19 +82,4 @@ public static class SceneFile
 
         return SceneSerializer.Deserialize(text);
     }
-
-    private static bool IsFileProblem(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException;
-
-    // Los mensajes de .NET llegan en inglés: los casos frecuentes se explican en español, y el original queda en la excepción.
-    private static string DescribeFileProblem(Exception ex) => ex switch
-    {
-        FileNotFoundException => "el archivo no existe",
-        DirectoryNotFoundException => "la carpeta no existe",
-        PathTooLongException => "la ruta es demasiado larga",
-        // Windows también responde "acceso denegado" al reemplazar un archivo que otro programa tiene abierto.
-        UnauthorizedAccessException => "no hay permiso para usar ese archivo o esa carpeta, el archivo es de solo lectura o lo tiene abierto otro programa",
-        IOException => $"el archivo no está disponible; quizá lo tiene abierto otro programa ({ex.Message})",
-        _ => $"la ruta no es válida ({ex.Message})",
-    };
 }

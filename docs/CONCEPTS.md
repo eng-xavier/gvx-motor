@@ -550,3 +550,98 @@ Las posiciones se llevan al mundo con la matriz del modelo, pero las normales no
 superficie inclinada se tumba, y su normal debería levantarse; la matriz del modelo la tumbaría también, y dejaría de ser perpendicular. La matriz correcta es
 la **traspuesta de la inversa** de la del modelo (sin la traslación, que no afecta a una dirección). Si el objeto solo gira o escala por igual en los tres ejes,
 ambas dan la misma dirección, y por eso el error solo se nota en objetos estirados.
+
+## 51. Cómo es un PNG por dentro (Fase 9B)
+
+Un PNG empieza con una **firma** de 8 bytes y sigue con **bloques**. Todos los bloques tienen la misma forma:
+
+```
+4 bytes   longitud del contenido
+4 bytes   nombre: cuatro letras (IHDR, PLTE, IDAT, IEND...)
+n bytes   contenido
+4 bytes   suma de comprobación (CRC-32) del nombre y el contenido
+```
+
+- **IHDR**, la cabecera, va siempre primero: ancho, alto, bits por muestra (1, 2, 4, 8 o 16), tipo de color y si la imagen está entrelazada.
+- **PLTE** es la paleta: una lista de hasta 256 colores. En las imágenes con paleta, cada píxel guarda la posición de su color en la lista y no el color.
+- **tRNS** añade transparencia a las imágenes que no la traen: la opacidad de cada color de la paleta o el color exacto que se considera transparente.
+- **IDAT** contiene los píxeles, comprimidos. Puede haber varios seguidos: se leen como un solo tramo.
+- **IEND** marca el final y está vacío.
+
+La mayúscula o minúscula de la primera letra dice si un bloque es **imprescindible**. Un lector puede saltarse los que no conoce si empiezan por minúscula
+(texto, fecha, gamma...), pero no puede seguir si desconoce uno que empieza por mayúscula. Así el formato se ha podido ampliar sin romper los programas viejos.
+
+La firma tampoco es casual: su primer byte (`0x89`) no es texto, luego viene `PNG`, y después un salto de línea de Windows y otro de Unix. Si alguien copia el
+archivo "en modo texto", esos saltos cambian y el daño se detecta en los primeros 8 bytes.
+
+Los cinco **tipos de color** dicen cuántos números (muestras) guarda cada píxel: gris (1), gris con alfa (2), rojo-verde-azul (3), rojo-verde-azul con alfa (4) y
+paleta (1, la posición). Solo existen 15 combinaciones de tipo y bits por muestra. Los números de más de un byte se guardan con el byte más significativo
+primero (*big-endian*), al revés de como los guarda en memoria un procesador de PC.
+
+## 52. Los filtros de un PNG (Fase 9B)
+
+zlib comprime bien lo que se repite, y en una foto casi nada se repite: cada píxel es un poco distinto del de al lado. El truco del PNG es guardar, en lugar de
+cada byte, **su diferencia con un vecino** que ya se conoce. En un degradado suave las diferencias son casi todas 0, 1 o 2, y eso sí se repite.
+
+Cada fila empieza con un byte que dice qué filtro usa:
+
+| Filtro | A cada byte se le resta... |
+|---|---|
+| 0, ninguno | nada |
+| 1, *Sub* | el mismo byte del píxel de la izquierda |
+| 2, *Up* | el byte de arriba |
+| 3, *Average* | la media del de la izquierda y el de arriba |
+| 4, *Paeth* | el vecino (izquierda, arriba o esquina) más parecido a `izquierda + arriba − esquina` |
+
+Al leer se hace lo contrario: se suma. Como al reconstruir un byte ya están reconstruidos el de la izquierda y los de arriba, la cuenta siempre se puede
+deshacer. Las restas y las sumas "dan la vuelta" (255 + 1 = 0), así que no se pierde nada. El programa que guarda elige el filtro de cada fila probando cuál
+comprime mejor; el que lee solo obedece.
+
+## 53. Entrelazado Adam7 (Fase 9B)
+
+Un PNG entrelazado no guarda las filas de arriba abajo, sino en **siete pasadas**. La primera contiene 1 de cada 64 píxeles (uno por cada cuadrado de 8 × 8);
+las siguientes van rellenando los huecos hasta la séptima, que trae la mitad de la imagen. Se inventó para internet con módem: con una parte pequeña del archivo
+ya se veía la imagen entera, borrosa, y se iba afinando.
+
+```
+1 6 4 6 2 6 4 6      Qué pasada trae cada píxel de un cuadrado de 8 × 8.
+7 7 7 7 7 7 7 7      El dibujo se repite por toda la imagen.
+5 6 5 6 5 6 5 6
+7 7 7 7 7 7 7 7
+3 6 4 6 3 6 4 6
+7 7 7 7 7 7 7 7
+5 6 5 6 5 6 5 6
+7 7 7 7 7 7 7 7
+```
+
+Cada pasada es una imagen pequeña independiente, con sus filas y sus filtros. En una imagen muy pequeña hay pasadas a las que no les toca ningún píxel. Para una
+textura el entrelazado no sirve de nada y hace el archivo algo mayor, pero hay programas que lo usan, y el lector tiene que entenderlo.
+
+## 54. Sumas de comprobación: CRC-32 y Adler-32 (Fase 9B)
+
+Una **suma de comprobación** es un número corto calculado a partir de muchos bytes. Quien escribe el archivo la calcula y la guarda; quien lo lee la vuelve a
+calcular y compara. Si un bit cambió por el camino (un disco que falla, una descarga a medias), los números no coinciden.
+
+- **CRC-32** acompaña a cada bloque del PNG. Trata los bytes como un número enorme y se queda con el resto de dividirlo por un número fijo, con una aritmética sin
+  acarreos. Detecta siempre un bit cambiado, dos, o una ráfaga de hasta 32 seguidos.
+- **Adler-32** es la que zlib pone al final de los datos comprimidos, calculada sobre los datos ya descomprimidos. Son dos sumas: la de los bytes y la de los
+  resultados parciales de la primera, para que también importe el orden. Es más rápida y algo menos fiable.
+
+Ninguna protege contra cambios hechos **a propósito**: quien cambia los bytes puede recalcular la suma. Para eso existen las firmas digitales, que son otra cosa.
+Por eso el lector comprueba las sumas y, además, no se fía de lo que dicen los datos (sección 55).
+
+## 55. Bombas de descompresión y otros archivos con mala intención (Fase 9B)
+
+Un archivo que viene de fuera puede estar hecho para romper el programa que lo abre. Con las imágenes hay tres trucos clásicos:
+
+- **Decir un tamaño enorme.** La cabecera ocupa 13 bytes y puede anunciar 4000 millones de píxeles de lado. Si el programa reserva esa memoria antes de mirar
+  nada más, se queda sin ella. Defensa: un tamaño máximo, comprobado antes de reservar.
+- **La bomba de descompresión.** Cien megas de ceros caben comprimidos en cien kilobytes. Si el programa descomprime "todo lo que haya", un archivo pequeño le
+  llena la memoria. Defensa: la cabecera dice cuántos bytes hacen falta; se pide exactamente esa cantidad y, si sobra algo, el archivo se rechaza sin
+  descomprimir el resto.
+- **Números que apuntan fuera.** Un píxel que pide el color 200 de una paleta de 16, o un bloque que dice medir más que el archivo. En lenguajes sin
+  comprobaciones, eso lee o escribe en memoria ajena, y es la base de muchos ataques. C# comprueba cada acceso a un arreglo, pero un error de ese tipo seguiría
+  siendo un fallo del programa; por eso el lector lo comprueba antes y lo convierte en un mensaje.
+
+La forma de probar estas defensas es el **fuzzing**: generar miles de archivos estropeados al azar y exigir que el lector solo haga dos cosas, devolver una
+imagen o rechazar el archivo con su error. Con una semilla fija, los casos son siempre los mismos y un fallo se puede repetir.

@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Imágenes PNG escritas por Windows, para probar el lector con archivos que no ha construido el propio motor. -->
+    <EmbeddedResource Include="Assets\Fixtures\Png\*.png" LogicalName="Png/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\GVX.Engine\GVX.Engine.csproj" />
     <ProjectReference Include="..\..\src\GVX.Rendering\GVX.Rendering.csproj" />
     <ProjectReference Include="..\..\src\GVX.Assets\GVX.Assets.csproj" />

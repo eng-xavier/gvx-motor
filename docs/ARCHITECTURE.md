@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 9A)
+## Contenido actual (Fase 9A, más el lector de PNG de la 9B)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -71,9 +71,16 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Scene/OrbitCamera` | Maneja una `Camera` con un objetivo, una distancia y dos ángulos: órbita, desplazamiento, zoom y encuadre, con sus límites. Recibe números, no eventos de ratón. |
 | `GVX.Engine` | `Scene/SceneViewport` | El lugar de la ventana donde se ve la escena: su tamaño en píxeles y la traducción entre ambos sistemas de coordenadas. |
 | `GVX.Engine` | `Scene/OrbitCameraInput` | Reglas del ratón: un arrastre mueve la cámara según dónde empezó la pulsación. |
+| `GVX.Engine` | `Imaging/ImageData`, `Imaging/Rgba32` | Una imagen en memoria: siempre 4 bytes por píxel (rojo, verde, azul y alfa), la fila de arriba primero, de hasta 4096 × 4096. No cambia después de crearla. |
 | `GVX.Assets` | `Scenes/SceneSerializer` | Escena a texto JSON y al revés. Al leer, trata el archivo como un dato que no es de fiar: lista cerrada de componentes, límites y comprobaciones, y nada a medias. |
 | `GVX.Assets` | `Scenes/SceneFile`, `Scenes/SceneFileException` | Guardar y abrir archivos `.gvxscene`, con mensajes en español que dicen qué falla. |
 | `GVX.Assets` | `SafeFile` | Escribir un archivo sin arriesgar el anterior: un temporal en la misma carpeta que lo sustituye cuando está completo. |
+| `GVX.Assets` | `FileProblems` | Los fallos del sistema de archivos explicados en español; lo comparten las escenas y las imágenes. |
+| `GVX.Assets` | `Images/PngReader` | Lee un PNG: recorre y comprueba sus bloques (firma, cabecera, paleta, transparencia, datos y final). Trata el archivo como un dato que no es de fiar: lo que decide un píxel tiene que ser correcto y lo que no se usa se ignora. |
+| `GVX.Assets` | `Images/PngPixelDecoder`, `Images/PngFormat` | Los píxeles de un PNG, fila a fila: descomprimir, quitar el filtro, pasar las muestras a 4 bytes y colocarlas (también con entrelazado). Nunca descomprime más de lo que anuncia la cabecera. |
+| `GVX.Assets` | `Images/PngWriter` | Escribe un PNG sencillo y exacto: color con alfa de 8 bits, sin filtros. |
+| `GVX.Assets` | `Images/Crc32`, `Images/Adler32` | Las dos sumas de comprobación del formato: la de cada bloque y la de los datos comprimidos. |
+| `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer y guardar archivos de imagen, con límite de tamaño y mensajes en español que dicen qué falla. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
 | `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo sin luz y con luz (luces, material y matriz de normales), sentido de las caras en objetos reflejados y lectura de píxeles. |
 | `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer`, iluminado y con su material, y guarda una `GpuMesh` por malla distinta. |
@@ -144,9 +151,9 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 Las carpetas se crean cuando reciben su primer archivo:
 
 ```
-GVX.Engine/     Scene/  Geometry/  Core/
+GVX.Engine/     Scene/  Geometry/  Imaging/  Core/
 GVX.Rendering/  OpenGL/  Shaders/
-GVX.Assets/     Scenes/
+GVX.Assets/     Scenes/  Images/
 GVX.Editor/     ImGuiBackend/  Camera/  Panels/
-GVX.Tests/      Engine/  Rendering/  Assets/
+GVX.Tests/      Engine/  Rendering/  Assets/  (Assets/Fixtures: archivos de referencia)
 ```

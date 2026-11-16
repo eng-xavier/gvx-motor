@@ -24,7 +24,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ✅ Completada |
 | 8 | Guardar y cargar escenas | ✅ Completada |
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
-| 9B | Texturas: coordenadas de textura, imágenes en el material | ⏳ Pendiente |
+| 9B | Texturas: coordenadas de textura, imágenes en el material | ⏳ En curso: hecho y verificado el lector de PNG (D-077 a D-080) |
 | 10 | Importación de modelos (glTF) | ⏳ Pendiente |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
@@ -416,3 +416,49 @@ el usuario. Está en orden de cuánto limita su ausencia:
   - hasta 4 luces; el selector de color de ImGui tiene algunos textos en inglés ("Current", "Original");
   - las luces no se ven en la imagen final de un juego (solo su icono en el editor) y no hay sombras (Fase 11).
 - Pendiente de una persona: 9A.1, 9A.3, 9A.7 (ver el reflejo moverse), 9A.13 (comodidad) y el arrastre dentro del selector (9A.8), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 9B, primera parte: lector de PNG. Resultado verificado (2026-11-16)
+
+La fase se aprobó en dos pasos: primero el lector ("Lector propio") y después el resto, con el cubo blanco. Esta parte no cambia nada de lo que se ve en el
+editor ni la versión (0.9.0): añade a `GVX.Assets` la lectura de imágenes que usarán las texturas. Sin dependencias nuevas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores. `--smoke-test` en Debug y Release: código 0, como antes (25 recursos de GPU creados y liberados).
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 982 de 982 pruebas correctas (308 nuevas):
+  - las 15 combinaciones de tipo de color y bits del formato, con entrelazado y sin él, en 14 tamaños y con los 5 filtros, cada uno solo y mezclados;
+  - transparencia declarada (tRNS) en gris, color y paleta; redondeo de 16 a 8 bits y reparto de niveles de 1, 2 y 4 bits;
+  - 31 imágenes escritas por los codificadores de Windows (WIC y GDI+), en todas las variantes que saben escribir: los píxeles coinciden con su fórmula;
+  - cada motivo de rechazo con su mensaje: firma, otros formatos de imagen, bloques dañados, cortados, repetidos o fuera de sitio, cabeceras imposibles (las
+    65 536 parejas de tipo de color y bits: solo se aceptan las 15 del formato), paletas, filtros que no existen, datos de menos y de más;
+  - una bomba de descompresión (100 MB de ceros) y un archivo diminuto que anuncia 4096 × 4096: se rechazan sin reservar ni 1 MB;
+  - robustez: 30 archivos cortados en cada byte y con cada bit cambiado (todos se rechazan) y 61 000 archivos dañados al azar con semilla fija, con las sumas de
+    comprobación recalculadas para que el daño llegue dentro. El lector solo devuelve una imagen o lanza `ImageFileException`;
+  - el escritor (ida y vuelta exacta, también de 4096 × 4096), CRC-32 y Adler-32 con sus valores de referencia, `ImageFile` con archivos de verdad e `ImageData`.
+- **Un fallo real, encontrado por una prueba y corregido:** unos datos comprimidos cortados justo antes de su suma de comprobación final se leían como buenos,
+  porque .NET no avisa de ese corte. Ahora el lector calcula la suma (Adler-32) y la compara.
+- **Comparación con el decodificador de PNG de Windows (WIC),** hecha a mano con herramientas temporales que no están en el repositorio:
+
+  | Archivos | Idénticos byte a byte | Equivalentes | Distintos | Solo los lee Windows |
+  |---|---|---|---|---|
+  | 317 de una matriz propia (todas las variantes, con tRNS) | 279 | 38 | 0 | 0 |
+  | 9193 PNG de programas instalados (665 millones de píxeles) | 9157 | 26 | 0 | 10 |
+
+  - "Equivalentes": cambia el color oculto bajo píxeles del todo transparentes (Windows lo deja negro; el lector conserva el original, como libpng), o es gris de
+    16 bits, donde la conversión de formato de Windows no es exacta y sus valores sin convertir sí coinciden.
+  - Los 10 que solo lee Windows: 8 son JPEG con la terminación `.png` (el lector lo dice en su mensaje) y 2 superan los 4096 píxeles de lado (tiras de iconos
+    de 11 260 × 30 y 4800 × 48).
+  - Lo que escribe `PngWriter` lo leen igual WIC y GDI+: 0 píxeles distintos en 5 imágenes.
+- Velocidad, medida en este equipo: una imagen de 3840 × 2160 se lee en 70 a 140 ms.
+- Errores provocados temporalmente y retirados después (cada uno cambia una línea; los archivos vuelven a quedar idénticos, comprobado con su huella): 73.
+  - 71 hacen fallar alguna prueba: comprobaciones del lector quitadas una a una, los cinco filtros, el orden de bits y de bytes, los dos redondeos, la
+    transparencia, cada pieza del entrelazado, las dos sumas de comprobación, el escritor, el límite de archivo e `ImageData`;
+  - 1 no compila (quitar la exigencia de la paleta antes de tRNS): lo detiene el compilador, no una prueba;
+  - 1 no se detecta porque no cambia nada: en el filtro Paeth, que el empate entre izquierda y arriba lo gane uno u otro. Si empatan, o son el mismo valor o la
+    esquina está más cerca que los dos, así que el resultado es el mismo.
+- Errores míos en los guiones, no en el motor: en PowerShell la coma se evalúa antes que el resto de una división, y una variable `$from` pisaba al parámetro
+  `$From` (no distingue mayúsculas): el primer lote de errores provocados solo ejecutó uno y hubo que repetirlo.
+- **Sin comprobar:**
+  - la colección oficial de pruebas del formato (PngSuite): habría que descargarla, y no se pidió permiso para ello;
+  - archivos de más de 4096 píxeles de lado no se leen, por decisión (D-078): 2 de los 9193 reales lo superan;
+  - el daño al azar no es exhaustivo: prueba 61 000 casos, no todos los posibles.
+- Limitaciones conocidas: no se aplica la gamma ni el perfil de color del archivo; de un PNG animado solo se lee la imagen principal; solo PNG (los JPEG se
+  reconocen y se rechazan con un mensaje).
