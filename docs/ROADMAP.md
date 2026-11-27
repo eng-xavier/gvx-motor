@@ -25,7 +25,8 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 8 | Guardar y cargar escenas | ✅ Completada |
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
-| 10 | Importación de modelos (glTF) | ⏳ Pendiente |
+| 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
+| 10B | Modelos glTF, el aspecto: materiales y texturas del modelo | ⏳ Pendiente |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
@@ -502,3 +503,56 @@ Aprobada con "Sí, toda la 9B" y "Los tres blancos" (cubo, plano y esfera). Vers
 - Limitaciones conocidas: sin corrección de gamma ni filtrado anisótropo; el alfa de la imagen se ignora (objetos opacos); una imagen modificada fuera del
   editor no se vuelve a leer hasta elegirla de nuevo o abrir otra vez la escena; un objeto tiene una sola textura (sin mapas de normales ni de brillo).
 - Pendiente de una persona: 9B.3, 9B.5, 9B.12 y 9B.14 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 10A: modelos glTF, la forma. Resultado verificado (2026-11-27)
+
+Aprobada con "apruebo, ejecuta" sobre la propuesta de dividir la Fase 10 en 10A y 10B (D-090). Versión 0.10.0. Sin dependencias nuevas
+y sin descargas: el JSON lo lee `System.Text.Json`, que viene con .NET.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1321 de 1321 pruebas correctas (195 nuevas):
+  - el lector (39): `.gltf` con los datos dentro (base64) o en un archivo aparte, `.glb`, índices de 8, 16 y 32 bits, tiras y abanicos con su sentido,
+    normales que faltan (por cara), datos intercalados, accesores dispersos, enteros normalizados, matrices, jerarquías con el orden de los hijos,
+    varias escenas, avisos de lo que se ignora y valores que no son números (normales por cara; coordenadas a 0 y colores a blanco);
+  - los rechazos (90): cada motivo con su mensaje y su lugar ("el accesor 5"), los límites sin reservar memoria antes, extensiones necesarias
+    (las de aspecto avisan; Draco, meshopt y la cuantización se rechazan con una pista; una desconocida, sin pista equivocada), matrices con
+    inclinación (también pequeña) o de proyección, ciclos y nodos con dos padres, y otros formatos (FBX, OBJ, STL, `.blend`, ZIP);
+  - robustez (6): un `.glb` cortado en cada byte, cada bit cambiado, miles de daños al azar y de números extremos, con semilla fija; normales y
+    rotaciones enormes o diminutas siguen midiendo 1; y menos colores que vértices se rechazan enseguida (con tiempo límite, por si vuelve el
+    bucle sin fin de abajo);
+  - importar en la escena (25): nombres, sitio libre, una parte en el nodo o varias en hijos, la referencia de cada parte, la rotación con sus
+    grados, deshacer y rehacer de una vez, y mallas compartidas;
+  - el formato versión 4 (20): ida y vuelta, ruta relativa, un modelo que falta (cubo de aviso, conserva la referencia, un solo aviso por modelo),
+    una parte que ya no existe y 11 textos no válidos con su motivo; y `ModelFile` y `ModelLibrary` (15).
+- `--smoke-test` en Debug y Release: importa un modelo escrito en memoria (jerarquía, matriz y colores de vértice), comprueba su jerarquía, su
+  sitio, el color calculado de una rampa y que un clic lo elige; guarda y abre la escena (12 de 12 objetos iguales, modelo con ruta relativa, 1
+  aviso) y un objeto con un modelo que "no existe" se ve como el cubo con el tablero de aviso. Recursos de GPU: 34 y 34. Código 0.
+- **Modelos reales del equipo** (D-096), solo leídos con una herramienta temporal fuera del repositorio: 36 archivos, 19 distintos. Se leen 16
+  (de 1 a 1 930 nodos, hasta 1,1 millones de triángulos, en menos de 0,3 s cada uno) y 3 se rechazan por los límites (259 MB, más de 6 millones
+  de índices, más de 2 millones de vértices). Ninguno hizo fallar al lector. El editor abrió con `--scene` las 16 escenas de prueba, sin tocar el
+  ratón ni el teclado, y todas se dibujaron con su forma y se cerraron con el código 0.
+- Lo que cambió por los modelos reales: una extensión "necesaria" que solo cambia el aspecto (`KHR_materials_pbrSpecularGlossiness`) ya no
+  impide importar la forma, y las normales que no son números ya no rechazan el modelo (se calculan por cara). Lo mismo con las coordenadas de
+  textura y los colores (D-091, D-095).
+- Fallos encontrados y corregidos durante la fase: al normalizar números enormes (1e30) la longitud se desbordaba y la dirección quedaba en 0
+  (lo encontró la prueba de robustez); al arreglar un color no válido solo se cambiaba el número malo y no quedaba blanco; y un error mío al
+  escribir ese arreglo: el número de componentes del color salía de una división que podía dar 0, y el bucle no terminaba nunca. Ahora sale
+  del accesor, después de comprobar la cuenta, y una guarda y una prueba con tiempo límite lo vigilan.
+- Errores provocados temporalmente y retirados después (cada archivo vuelve a quedar como estaba, comprobado con su huella y, al final, buscando
+  que no quede ninguno en el código): 65.
+  - 64 se detectan: 55 solo con las pruebas, 7 con las pruebas y la prueba de humo (colores de 4 componentes leídos como de 3, la matriz
+    traspuesta, el nombre del objeto con la terminación del archivo, los grados de la rotación importada, la ruta completa del modelo, un modelo
+    que falta impide abrir la escena, la biblioteca que no recuerda) y 2 solo con la prueba de humo (un modelo perdido dibujado con su textura,
+    código 4; olvidar las mallas sin liberarlas de la GPU, código 2).
+  - 2 no se detectaban al principio (una matriz con una inclinación pequeña y los hijos de un nodo creados al revés): se añadieron pruebas y
+    ya se detectan.
+  - 1 lo detiene el compilador (quitar la comprobación de que hay cargador de modelos: el aviso de nulos es un error).
+- Errores míos en los guiones, no en el motor: la sesión se cortó con un error provocado puesto, y se restauró desde una copia limpia
+  comprobando la huella (desde entonces el guion guarda una copia antes de cada cambio); y PowerShell ignora `-Include` con `-LiteralPath`
+  al buscar modelos en el disco.
+- **Sin comprobar:** las pruebas con el ratón y el teclado reales (10A.1-10A.12): para esta fase no hay permiso todavía. Que la imagen se repita
+  fuera de 0 a 1 (pendiente de la 9B) sigue sin comprobarse: los modelos ya traen esas coordenadas, pero sus texturas llegan en la 10B.
+- Limitaciones conocidas: los materiales y texturas del modelo se ignoran (10B); no hay animaciones, esqueletos, deformaciones ni mallas
+  comprimidas o cuantizadas (`KHR_mesh_quantization`); un modelo modificado fuera del editor no se vuelve a leer hasta importarlo otra vez o
+  abrir de nuevo la escena; los límites (256 MB, 2 millones de vértices, 6 millones de índices) dejan fuera 3 de los 19 modelos del equipo.
+- Pendiente de una persona: 10A.1-10A.12, en [MANUAL_TESTS.md](MANUAL_TESTS.md).

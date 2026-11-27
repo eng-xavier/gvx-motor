@@ -1,5 +1,6 @@
 using System.Numerics;
 using GVX.Engine.Geometry;
+using GVX.Engine.Models;
 
 namespace GVX.Engine.Scene;
 
@@ -97,6 +98,62 @@ public sealed class SceneEditor
         gameObject.Transform.Position = position;
         RecordCreation(gameObject, previousSelection);
         return gameObject;
+    }
+
+    /// <summary>
+    /// Convierte un modelo en objetos de la escena y selecciona el de arriba. Ese objeto lleva el nombre del archivo y
+    /// queda en el primer punto libre desde <paramref name="near"/>; de él cuelgan los nodos del modelo, con sus
+    /// posiciones, rotaciones y escalas. Un nodo cuya malla tiene varias partes recibe un hijo por parte. Todo se deshace
+    /// de una vez.
+    /// </summary>
+    /// <param name="model">El modelo leído.</param>
+    /// <param name="modelPath">Ruta completa de su archivo: cada malla la recuerda, para guardarla en la escena.</param>
+    /// <param name="near">Desde dónde buscar el sitio.</param>
+    /// <exception cref="ArgumentException">Si la ruta no sirve como modelo (ver <see cref="ModelPaths"/>).</exception>
+    public GameObject ImportModel(ModelData model, string modelPath, Vector3 near)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (ModelPaths.DescribeProblem(modelPath) is string problem)
+        {
+            throw new ArgumentException($"No se puede usar ese modelo: {problem}.", nameof(modelPath));
+        }
+
+        Vector3 position = Scene.FindFreeSpot(near, FreeSpotStep);
+        GameObject? previousSelection = Selected;
+
+        string rootName = ObjectNames.Fit(Path.GetFileNameWithoutExtension(modelPath), "Modelo");
+        GameObject root = Scene.CreateObject(Scene.CreateUniqueName(rootName));
+        root.Transform.Position = position;
+
+        // Sin recursión: un modelo puede tener una jerarquía muy honda. Los hijos se apilan al revés para crearlos en orden.
+        var pending = new Stack<(int Node, GameObject Parent)>();
+        for (int i = model.Roots.Count - 1; i >= 0; i--)
+        {
+            pending.Push((model.Roots[i], root));
+        }
+
+        while (pending.Count > 0)
+        {
+            (int index, GameObject parent) = pending.Pop();
+            ModelNode node = model.Nodes[index];
+            GameObject gameObject = Scene.CreateObject(node.Name);
+            gameObject.SetParent(parent, keepWorldTransform: false);
+            gameObject.Transform.Restore(
+                new TransformState(node.Position, node.Rotation, EulerAngles.FromQuaternion(node.Rotation), node.Scale));
+
+            if (node.Mesh is int meshIndex)
+            {
+                AddModelMesh(gameObject, model.Meshes[meshIndex], meshIndex, modelPath);
+            }
+
+            for (int i = node.Children.Count - 1; i >= 0; i--)
+            {
+                pending.Push((node.Children[i], gameObject));
+            }
+        }
+
+        RecordCreation(root, previousSelection);
+        return root;
     }
 
     /// <summary>
@@ -340,6 +397,35 @@ public sealed class SceneEditor
             "cambiar el padre",
             apply: () => MoveInHierarchy(gameObject, parent, newIndex, newTransform),
             revert: () => MoveInHierarchy(gameObject, oldParent, oldIndex, oldTransform)));
+    }
+
+    /// <summary>
+    /// Una parte: la malla va en el propio objeto. Varias: cada una en un hijo, porque un objeto dibuja una sola malla.
+    /// Las partes que se descartaron al leer el modelo no crean nada, pero las demás conservan su número.
+    /// </summary>
+    private void AddModelMesh(GameObject gameObject, ModelMesh mesh, int meshIndex, string modelPath)
+    {
+        List<(MeshData Data, int Index)> parts = [];
+        for (int i = 0; i < mesh.Primitives.Count; i++)
+        {
+            if (mesh.Primitives[i] is MeshData data)
+            {
+                parts.Add((data, i));
+            }
+        }
+
+        if (parts.Count == 1)
+        {
+            gameObject.AddComponent(new MeshRenderer(parts[0].Data, new ModelMeshReference(modelPath, meshIndex, parts[0].Index)));
+            return;
+        }
+
+        foreach ((MeshData data, int index) in parts)
+        {
+            GameObject part = Scene.CreateObject(ObjectNames.Fit($"{mesh.Name} {index + 1}", $"Parte {index + 1}"));
+            part.SetParent(gameObject, keepWorldTransform: false);
+            part.AddComponent(new MeshRenderer(data, new ModelMeshReference(modelPath, meshIndex, index)));
+        }
     }
 
     private void RecordCreation(GameObject created, GameObject? previousSelection)

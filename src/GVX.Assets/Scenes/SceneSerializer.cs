@@ -4,8 +4,10 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using GVX.Engine;
+using GVX.Engine.Core;
 using GVX.Engine.Geometry;
 using GVX.Engine.Imaging;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 
 namespace GVX.Assets.Scenes;
@@ -38,9 +40,9 @@ public static class SceneSerializer
 
     /// <summary>
     /// La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente;
-    /// la 3, la textura del material.
+    /// la 3, la textura del material; la 4, las mallas de modelos importados.
     /// </summary>
-    public const int FormatVersion = 3;
+    public const int FormatVersion = 4;
 
     /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
     public const int MaxTextLength = 16 * 1024 * 1024;
@@ -55,7 +57,7 @@ public static class SceneSerializer
     public const int MaxHierarchyDepth = 256;
 
     /// <summary>Bytes UTF-8 que puede ocupar un nombre: los mismos que admite el campo Nombre del Inspector.</summary>
-    public const int MaxNameBytes = 127;
+    public const int MaxNameBytes = ObjectNames.MaxBytes;
 
     /// <summary>Tipo del componente que dibuja una malla, con su material.</summary>
     public const string MeshRendererType = "MeshRenderer";
@@ -80,6 +82,9 @@ public static class SceneSerializer
     private const string ColorProperty = "color";
     private const string GlossinessProperty = "glossiness";
     private const string TextureProperty = "texture";
+    private const string ModelProperty = "model";
+    private const string ModelMeshProperty = "modelMesh";
+    private const string ModelPrimitiveProperty = "modelPrimitive";
     private const string KindProperty = "kind";
     private const string IntensityProperty = "intensity";
     private const string RangeProperty = "range";
@@ -108,7 +113,14 @@ public static class SceneSerializer
         ComponentsProperty,
     ];
 
-    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty, ColorProperty, GlossinessProperty, TextureProperty];
+    private static readonly string[] MeshRendererProperties =
+    [
+        TypeProperty, MeshProperty, ModelProperty, ModelMeshProperty, ModelPrimitiveProperty, ColorProperty, GlossinessProperty, TextureProperty,
+    ];
+
+    private static readonly FileSubject TextureSubject = new("la textura", "de la textura", "imagen.png");
+
+    private static readonly FileSubject ModelSubject = new("el modelo", "del modelo", "modelo.glb");
 
     private static readonly string[] LightProperties = [TypeProperty, KindProperty, ColorProperty, IntensityProperty, RangeProperty];
 
@@ -176,12 +188,17 @@ public static class SceneSerializer
     /// <param name="json">El texto de la escena.</param>
     /// <param name="sceneDirectory">
     /// Carpeta de la que viene la escena, con su ruta completa: las texturas con ruta relativa se buscan desde ella. Sin
-    /// carpeta, una textura con ruta relativa es un error.
+    /// carpeta, una textura o un modelo con ruta relativa es un error.
+    /// </param>
+    /// <param name="models">
+    /// Cómo leer los modelos que usa la escena (en el editor, una <c>ModelLibrary</c>, que lee cada archivo una vez). Sin
+    /// él, una escena con modelos es un error. Un modelo que no se puede leer no impide abrir la escena: sus objetos se
+    /// ven con <see cref="ModelPlaceholder"/> y se avisa.
     /// </param>
     /// <returns>Una escena nueva, independiente de cualquier otra, y los avisos de la lectura.</returns>
     /// <exception cref="SceneFileException">Si el texto no es una escena válida; el mensaje dice por qué.</exception>
     /// <exception cref="ArgumentException">Si la carpeta no es una ruta completa.</exception>
-    public static SceneLoadResult Deserialize(string json, string? sceneDirectory = null)
+    public static SceneLoadResult Deserialize(string json, string? sceneDirectory = null, ModelLoader? models = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         CheckSceneDirectory(sceneDirectory);
@@ -207,7 +224,7 @@ public static class SceneSerializer
 
         using (document)
         {
-            return ReadScene(document.RootElement, sceneDirectory);
+            return ReadScene(document.RootElement, new ReadState(sceneDirectory, models));
         }
     }
 
@@ -309,19 +326,16 @@ public static class SceneSerializer
 
             if (component is MeshRenderer meshRenderer)
             {
-                if (!BuiltinMeshes.TryGetKey(meshRenderer.Mesh, out string? meshKey))
-                {
-                    throw new SceneFileException($"{context} no se puede guardar: su malla no es una de las formas básicas.");
-                }
+                string mesh = DescribeMesh(meshRenderer, context, sceneDirectory);
 
                 Material material = meshRenderer.Material;
 
                 // Sin textura no se escribe nada: el archivo de una escena sin texturas no cambia de aspecto.
                 string texture = material.TexturePath is string texturePath
-                    ? $", \"{TextureProperty}\": {FormatText(ToStoredTexturePath(texturePath, sceneDirectory))}"
+                    ? $", \"{TextureProperty}\": {FormatText(ToStoredPath(texturePath, sceneDirectory))}"
                     : string.Empty;
                 components.Add(
-                    $"{{ \"{TypeProperty}\": \"{MeshRendererType}\", \"{MeshProperty}\": \"{meshKey}\", " +
+                    $"{{ \"{TypeProperty}\": \"{MeshRendererType}\", {mesh}, " +
                     $"\"{ColorProperty}\": {FormatNumbers(material.Color, context, "el color del material")}, " +
                     $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")}{texture} }}");
             }
@@ -375,22 +389,43 @@ public static class SceneSerializer
         $"\"{JsonEncodedText.Encode(text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
 
     /// <summary>
-    /// La ruta de una textura tal como se escribe: relativa a la carpeta de la escena y con barras '/' (que valen en
-    /// cualquier sistema) si están en la misma unidad; si no, o si no hay carpeta, la ruta completa.
+    /// La ruta de un archivo que usa la escena (una textura o un modelo) tal como se escribe: relativa a la carpeta de la
+    /// escena y con barras '/' (que valen en cualquier sistema) si están en la misma unidad; si no, o si no hay carpeta, la
+    /// ruta completa.
     /// </summary>
-    private static string ToStoredTexturePath(string texturePath, string? sceneDirectory)
+    private static string ToStoredPath(string path, string? sceneDirectory)
     {
         if (sceneDirectory is null)
         {
-            return texturePath;
+            return path;
         }
 
         // Si están en unidades distintas, GetRelativePath devuelve la ruta completa.
-        string relative = Path.GetRelativePath(sceneDirectory, Path.GetFullPath(texturePath));
-        return Path.IsPathRooted(relative) ? texturePath : relative.Replace('\\', '/');
+        string relative = Path.GetRelativePath(sceneDirectory, Path.GetFullPath(path));
+        return Path.IsPathRooted(relative) ? path : relative.Replace('\\', '/');
     }
 
-    private static SceneLoadResult ReadScene(JsonElement root, string? sceneDirectory)
+    /// <summary>
+    /// Las propiedades de la malla de un <c>MeshRenderer</c>: <c>"mesh": "cube"</c> para una forma básica, o el modelo, la
+    /// malla y la parte de la que sale. Un objeto cuyo modelo no se pudo leer conserva su referencia y se guarda con ella.
+    /// </summary>
+    private static string DescribeMesh(MeshRenderer meshRenderer, string context, string? sceneDirectory)
+    {
+        if (BuiltinMeshes.TryGetKey(meshRenderer.Mesh, out string? meshKey))
+        {
+            return $"\"{MeshProperty}\": \"{meshKey}\"";
+        }
+
+        if (meshRenderer.Source is ModelMeshReference source)
+        {
+            return $"\"{ModelProperty}\": {FormatText(ToStoredPath(source.ModelPath, sceneDirectory))}, " +
+                   $"\"{ModelMeshProperty}\": {source.Mesh}, \"{ModelPrimitiveProperty}\": {source.Primitive}";
+        }
+
+        throw new SceneFileException($"{context} no se puede guardar: su malla no es una forma básica ni sale de un modelo.");
+    }
+
+    private static SceneLoadResult ReadScene(JsonElement root, ReadState state)
     {
         const string context = "El archivo";
         if (root.ValueKind != JsonValueKind.Object)
@@ -439,16 +474,15 @@ public static class SceneSerializer
             scene.AmbientColor = ReadColor(ambient, context, "la luz ambiente");
         }
 
-        var warnings = new List<string>();
         var byId = new Dictionary<int, (GameObject Object, int Depth)>(count);
         int index = 0;
         foreach (JsonElement element in objects.EnumerateArray())
         {
             index++;
-            ReadObject(element, index, scene, byId, warnings, sceneDirectory);
+            ReadObject(element, index, scene, byId, state);
         }
 
-        return new SceneLoadResult(scene, warnings);
+        return new SceneLoadResult(scene, state.Warnings);
     }
 
     private static void ReadObject(
@@ -456,8 +490,7 @@ public static class SceneSerializer
         int index,
         GameScene scene,
         Dictionary<int, (GameObject Object, int Depth)> byId,
-        List<string> warnings,
-        string? sceneDirectory)
+        ReadState state)
     {
         string context = $"Objeto {index} de la lista";
         if (element.ValueKind != JsonValueKind.Object)
@@ -490,10 +523,10 @@ public static class SceneSerializer
         Vector3 position = ToVector3(ReadNumbers(Require(properties, PositionProperty, context), 3, context, "la posición"));
         Quaternion rotation = ReadRotation(Require(properties, RotationProperty, context), context);
         Vector3 degrees = properties.TryGetValue(RotationDegreesProperty, out JsonElement degreesElement)
-            ? ReadDegrees(degreesElement, rotation, context, warnings)
+            ? ReadDegrees(degreesElement, rotation, context, state.Warnings)
             : EulerAngles.FromQuaternion(rotation);
         Vector3 scale = ToVector3(ReadNumbers(Require(properties, ScaleProperty, context), 3, context, "la escala"));
-        ComponentData components = ReadComponents(Require(properties, ComponentsProperty, context), context, sceneDirectory);
+        ComponentData components = ReadComponents(Require(properties, ComponentsProperty, context), context, state);
 
         // Todo está comprobado: ahora se crea el objeto.
         GameObject gameObject = scene.CreateObject(name);
@@ -506,7 +539,7 @@ public static class SceneSerializer
         gameObject.Transform.Restore(new TransformState(position, rotation, degrees, scale));
         if (components.Mesh is not null)
         {
-            gameObject.AddComponent(new MeshRenderer(components.Mesh)).Material.Restore(components.Material);
+            gameObject.AddComponent(new MeshRenderer(components.Mesh, components.Source)).Material.Restore(components.Material);
         }
 
         if (components.Light is LightState lightState)
@@ -586,22 +619,23 @@ public static class SceneSerializer
 
     /// <summary>Lo que dicen los componentes de un objeto, ya comprobado.</summary>
     /// <param name="Mesh">La malla, o <c>null</c> si no tiene <c>MeshRenderer</c>.</param>
+    /// <param name="Source">El modelo del que sale la malla, o <c>null</c> si es una forma básica.</param>
     /// <param name="Material">El material de esa malla.</param>
     /// <param name="Light">La luz, o <c>null</c> si no tiene.</param>
-    private readonly record struct ComponentData(MeshData? Mesh, MaterialState Material, LightState? Light);
+    private readonly record struct ComponentData(MeshData? Mesh, ModelMeshReference? Source, MaterialState Material, LightState? Light);
 
     /// <summary>
     /// Los componentes de un objeto: como mucho un <c>MeshRenderer</c> y una <c>Light</c>. Las propiedades que faltan toman
     /// su valor por defecto: así un archivo de la versión 1, sin materiales, se lee como antes.
     /// </summary>
-    private static ComponentData ReadComponents(JsonElement element, string context, string? sceneDirectory)
+    private static ComponentData ReadComponents(JsonElement element, string context, ReadState state)
     {
         if (element.ValueKind != JsonValueKind.Array)
         {
             throw new SceneFileException($"{context}: \"{ComponentsProperty}\" debe ser una lista entre corchetes.");
         }
 
-        var data = new ComponentData(null, new Material().Capture(), null);
+        var data = new ComponentData(null, null, new Material().Capture(), null);
         bool hasMeshRenderer = false;
         int number = 0;
         foreach (JsonElement component in element.EnumerateArray())
@@ -627,10 +661,12 @@ public static class SceneSerializer
                     }
 
                     hasMeshRenderer = true;
+                    (MeshData mesh, ModelMeshReference? source) = ReadMesh(properties, componentContext, state);
                     data = data with
                     {
-                        Mesh = ReadMesh(properties, componentContext),
-                        Material = ReadMaterial(properties, componentContext, sceneDirectory),
+                        Mesh = mesh,
+                        Source = source,
+                        Material = ReadMaterial(properties, componentContext, state),
                     };
                     break;
 
@@ -665,15 +701,71 @@ public static class SceneSerializer
         }
     }
 
-    private static MeshData ReadMesh(Dictionary<string, JsonElement> properties, string context)
+    /// <summary>
+    /// La malla de un <c>MeshRenderer</c>: una forma básica (<c>"mesh"</c>) o una parte de un modelo (<c>"model"</c>,
+    /// <c>"modelMesh"</c> y <c>"modelPrimitive"</c>). Si el modelo no se puede leer o ya no tiene esa parte, la escena se
+    /// abre igual: el objeto se ve con <see cref="ModelPlaceholder"/>, conserva su referencia y se avisa una vez por modelo.
+    /// </summary>
+    private static (MeshData Mesh, ModelMeshReference? Source) ReadMesh(Dictionary<string, JsonElement> properties, string context, ReadState state)
     {
-        string key = ReadText(Require(properties, MeshProperty, context), context, "la malla");
-        return BuiltinMeshes.TryGet(key, out MeshData? mesh)
-            ? mesh
-            : throw new SceneFileException($"{context}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
+        bool hasMesh = properties.TryGetValue(MeshProperty, out JsonElement meshElement);
+        bool hasModel = properties.TryGetValue(ModelProperty, out JsonElement modelElement);
+        if (hasMesh == hasModel)
+        {
+            throw new SceneFileException(
+                $"{context}: un {MeshRendererType} necesita \"{MeshProperty}\" (una forma básica) o \"{ModelProperty}\" (un modelo), y solo uno de los dos.");
+        }
+
+        if (hasMesh)
+        {
+            if (properties.ContainsKey(ModelMeshProperty) || properties.ContainsKey(ModelPrimitiveProperty))
+            {
+                throw new SceneFileException($"{context}: \"{ModelMeshProperty}\" y \"{ModelPrimitiveProperty}\" solo tienen sentido con \"{ModelProperty}\".");
+            }
+
+            string key = ReadText(meshElement, context, "la malla");
+            return BuiltinMeshes.TryGet(key, out MeshData? builtin)
+                ? (builtin, null)
+                : throw new SceneFileException($"{context}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
+        }
+
+        string modelPath = ReadFilePath(modelElement, state.SceneDirectory, context, ModelSubject, ModelPaths.DescribeProblem);
+        int meshIndex = ReadIndexNumber(Require(properties, ModelMeshProperty, context), context, "la malla del modelo");
+        int primitiveIndex = ReadIndexNumber(Require(properties, ModelPrimitiveProperty, context), context, "la parte de la malla del modelo");
+        var source = new ModelMeshReference(modelPath, meshIndex, primitiveIndex);
+
+        if (state.Models is null)
+        {
+            throw new SceneFileException($"{context}: usa el modelo '{modelPath}', y aquí no se pueden leer modelos.");
+        }
+
+        ModelLoadResult result = state.Models(modelPath);
+        if (result.Model is not ModelData model)
+        {
+            state.WarnOnce(modelPath, $"No se pudo leer un modelo de la escena; sus objetos se ven como cubos con un tablero magenta. {result.Problem}");
+            return (ModelPlaceholder.Mesh, source);
+        }
+
+        if (meshIndex < model.Meshes.Count && primitiveIndex < model.Meshes[meshIndex].Primitives.Count &&
+            model.Meshes[meshIndex].Primitives[primitiveIndex] is MeshData mesh)
+        {
+            return (mesh, source);
+        }
+
+        state.WarnOnce(
+            $"{modelPath}|{meshIndex}|{primitiveIndex}",
+            $"{context}: el modelo '{modelPath}' ya no tiene la parte {primitiveIndex} de su malla {meshIndex} (¿cambió el archivo?); " +
+            "se ve como un cubo con un tablero magenta.");
+        return (ModelPlaceholder.Mesh, source);
     }
 
-    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context, string? sceneDirectory)
+    private static int ReadIndexNumber(JsonElement element, string context, string what)
+    {
+        int value = ReadInteger(element, context, what);
+        return value >= 0 ? value : throw new SceneFileException($"{context}: {what} ({value}) no puede ser negativa.");
+    }
+
+    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context, ReadState state)
     {
         Vector3 color = properties.TryGetValue(ColorProperty, out JsonElement colorElement)
             ? ReadColor(colorElement, context, "el color del material")
@@ -682,23 +774,24 @@ public static class SceneSerializer
             ? ReadNumberInRange(glossinessElement, 0f, 1f, context, "el brillo")
             : Material.DefaultGlossiness;
         string? texturePath = properties.TryGetValue(TextureProperty, out JsonElement textureElement)
-            ? ReadTexturePath(textureElement, sceneDirectory, context)
+            ? ReadFilePath(textureElement, state.SceneDirectory, context, TextureSubject, TexturePaths.DescribeProblem)
             : null;
         return new MaterialState(color, glossiness, texturePath);
     }
 
     /// <summary>
-    /// La ruta de una textura: completa (<c>C:\carpeta\imagen.png</c>) o relativa a la carpeta de la escena
-    /// (<c>texturas/imagen.png</c>). Como el archivo pudo escribirlo cualquiera, la ruta que resulta pasa las mismas reglas
-    /// que una elegida en el editor (ver <see cref="TexturePaths"/>): nunca otro equipo de la red, un dispositivo o un
-    /// nombre reservado. Aquí no se abre la imagen: si falta o está dañada, la escena se abre igual y quien la dibuja avisa.
+    /// La ruta de un archivo que usa la escena (una textura o un modelo): completa (<c>C:\carpeta\imagen.png</c>) o relativa
+    /// a la carpeta de la escena (<c>texturas/imagen.png</c>). Como la escena pudo escribirla cualquiera, la ruta que
+    /// resulta pasa las mismas reglas que una elegida en el editor (ver <see cref="LocalFilePaths"/>): nunca otro equipo
+    /// de la red, un dispositivo o un nombre reservado. Aquí no se abre el archivo.
     /// </summary>
-    private static string ReadTexturePath(JsonElement element, string? sceneDirectory, string context)
+    private static string ReadFilePath(
+        JsonElement element, string? sceneDirectory, string context, FileSubject subject, Func<string?, string?> describeProblem)
     {
-        string text = ReadText(element, context, "la textura");
+        string text = ReadText(element, context, subject.Name);
         if (string.IsNullOrWhiteSpace(text))
         {
-            throw new SceneFileException($"{context}: la ruta de la textura está vacía.");
+            throw new SceneFileException($"{context}: la ruta {subject.Of} está vacía.");
         }
 
         string candidate;
@@ -710,13 +803,13 @@ public static class SceneSerializer
         {
             // "\imagen.png" o "C:imagen.png": dependen de la unidad o de la carpeta en la que esté el programa.
             throw new SceneFileException(
-                $"{context}: la textura \"{Quote(text)}\" tiene una ruta a medias: tiene que ser completa (C:\\carpeta\\imagen.png) " +
-                "o relativa a la carpeta de la escena (texturas/imagen.png).");
+                $"{context}: {subject.Name} \"{Quote(text)}\" tiene una ruta a medias: tiene que ser completa " +
+                $"(C:\\carpeta\\{subject.Example}) o relativa a la carpeta de la escena (carpeta/{subject.Example}).");
         }
         else if (sceneDirectory is null)
         {
             throw new SceneFileException(
-                $"{context}: la textura \"{Quote(text)}\" tiene una ruta relativa, y esta escena no viene de una carpeta desde la que buscarla.");
+                $"{context}: {subject.Name} \"{Quote(text)}\" tiene una ruta relativa, y esta escena no viene de una carpeta desde la que buscarla.");
         }
         else
         {
@@ -728,16 +821,37 @@ public static class SceneSerializer
         string full;
         try
         {
-            full = TexturePaths.DescribeProblem(candidate) is null ? Path.GetFullPath(candidate) : candidate;
+            full = describeProblem(candidate) is null ? Path.GetFullPath(candidate) : candidate;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            throw new SceneFileException($"{context}: la textura \"{Quote(text)}\" no tiene una ruta válida.", ex);
+            throw new SceneFileException($"{context}: {subject.Name} \"{Quote(text)}\" no tiene una ruta válida.", ex);
         }
 
-        return TexturePaths.DescribeProblem(full) is string problem
-            ? throw new SceneFileException($"{context}: la textura \"{Quote(text)}\" no sirve: {problem}.")
+        return describeProblem(full) is string problem
+            ? throw new SceneFileException($"{context}: {subject.Name} \"{Quote(text)}\" no sirve: {problem}.")
             : full;
+    }
+
+    /// <summary>Lo que necesita la lectura de toda la escena: de dónde viene, cómo leer modelos y los avisos.</summary>
+    private sealed class ReadState(string? sceneDirectory, ModelLoader? models)
+    {
+        private readonly HashSet<string> _reported = new(StringComparer.OrdinalIgnoreCase);
+
+        public string? SceneDirectory { get; } = sceneDirectory;
+
+        public ModelLoader? Models { get; } = models;
+
+        public List<string> Warnings { get; } = [];
+
+        /// <summary>Un aviso por clave: un modelo que falta no repite el aviso en cada uno de sus objetos.</summary>
+        public void WarnOnce(string key, string warning)
+        {
+            if (_reported.Add(key))
+            {
+                Warnings.Add(warning);
+            }
+        }
     }
 
     private static LightState ReadLight(Dictionary<string, JsonElement> properties, string context)

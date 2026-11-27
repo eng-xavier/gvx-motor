@@ -70,7 +70,7 @@ public class SceneSerializerErrorTests
     [InlineData("{}", "le falta \"format\": \"gvx-scene\"")]
     [InlineData("{ \"format\": \"gvx-material\", \"version\": 1, \"objects\": [] }", "No es una escena de GVX Motor")]
     [InlineData("{ \"format\": 1, \"version\": 1, \"objects\": [] }", "No es una escena de GVX Motor")]
-    [InlineData("{ \"format\": \"gvx-scene\", \"version\": 4, \"objects\": [] }", "versión 4 del formato, más nueva")]
+    [InlineData("{ \"format\": \"gvx-scene\", \"version\": 5, \"objects\": [] }", "versión 5 del formato, más nueva")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": 0, \"objects\": [] }", "no es válida")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": \"1\", \"objects\": [] }", "la versión debe ser un número entero")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": 1.5, \"objects\": [] }", "la versión debe ser un número entero")]
@@ -120,7 +120,7 @@ public class SceneSerializerErrorTests
     [InlineData("components", "[{ \"mesh\": \"cube\" }]", "falta la propiedad \"type\"")]
     [InlineData("components", "[{ \"type\": \"Script\", \"mesh\": \"cube\" }]", "tipo de componente desconocido \"Script\"")]
     [InlineData("components", "[{ \"type\": \"System.IO.File\" }]", "tipo de componente desconocido \"System.IO.File\"")]
-    [InlineData("components", "[{ \"type\": \"MeshRenderer\" }]", "falta la propiedad \"mesh\"")]
+    [InlineData("components", "[{ \"type\": \"MeshRenderer\" }]", "necesita \"mesh\" (una forma básica) o \"model\" (un modelo)")]
     [InlineData("components", "[{ \"type\": \"MeshRenderer\", \"mesh\": \"Cube\" }]", "malla desconocida \"Cube\" (se admiten: cube, plane, sphere)")]
     [InlineData("components", "[{ \"type\": \"MeshRenderer\", \"mesh\": \"C:/modelo.obj\" }]", "malla desconocida")]
     [InlineData("components", "[{ \"type\": \"MeshRenderer\", \"mesh\": \"cube\", \"textura\": 1 }]", "propiedad desconocida: \"textura\"")]
@@ -294,7 +294,7 @@ public class SceneSerializerErrorTests
         AssertNotSavable(scene => scene.CreateObject("Roto").Transform.Position = new Vector3(float.NaN, 0f, 0f), "'Roto' no se puede guardar: la posición");
         AssertNotSavable(scene => scene.CreateObject("Roto").Transform.Scale = new Vector3(1f, float.PositiveInfinity, 1f), "la escala");
         AssertNotSavable(scene => scene.CreateObject("Roto").Transform.Rotation = default, "su rotación no es un giro válido");
-        AssertNotSavable(scene => scene.CreateObject("Roto").AddComponent(new MeshRenderer(Primitives.CreateCube())), "no es una de las formas básicas");
+        AssertNotSavable(scene => scene.CreateObject("Roto").AddComponent(new MeshRenderer(Primitives.CreateCube())), "no es una forma básica ni sale de un modelo");
         AssertNotSavable(scene => scene.CreateObject("Roto").AddComponent(new UnknownComponent()), "componente de tipo UnknownComponent");
         AssertNotSavable(
             scene =>

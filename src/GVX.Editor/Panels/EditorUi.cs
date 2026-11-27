@@ -151,6 +151,9 @@ internal sealed class EditorUi
     // diálogo de Windows detiene el programa hasta que se cierra.
     private GameObject? _textureRequest;
 
+    // "Importar modelo..." del menú Archivo, por el mismo motivo.
+    private bool _importRequested;
+
     // "¿Guardar los cambios?": la escena por la que se pregunta, si se debe abrir la ventana y la respuesta que aún no se recogió.
     private string? _savePromptScene;
     private bool _openSavePrompt;
@@ -225,6 +228,14 @@ internal sealed class EditorUi
         return command;
     }
 
+    /// <summary>Indica si se pidió importar un modelo en este fotograma, y lo olvida.</summary>
+    public bool TakeImportRequest()
+    {
+        bool requested = _importRequested;
+        _importRequested = false;
+        return requested;
+    }
+
     /// <summary>Recoge el objeto al que se pidió elegir una textura, si lo hay, y lo olvida.</summary>
     public GameObject? TakeTextureRequest()
     {
@@ -274,6 +285,7 @@ internal sealed class EditorUi
         _pendingChild = null;
         _pendingParent = null;
         _textureRequest = null;
+        _importRequested = false;
         _nameFieldActive = false;
         _transformFieldActive = false;
         _hoveredAxis = GizmoAxis.None;
@@ -320,6 +332,13 @@ internal sealed class EditorUi
         {
             BuildFileItem("Nuevo", "Ctrl+N", DocumentCommand.New);
             BuildFileItem("Abrir...", "Ctrl+O", DocumentCommand.Open);
+            ImGui.Separator();
+            if (ImGui.MenuItem("Importar modelo..."))
+            {
+                _importRequested = true;
+                Log.Info("Menú Archivo > Importar modelo.");
+            }
+
             ImGui.Separator();
             BuildFileItem("Guardar", "Ctrl+S", DocumentCommand.Save);
             BuildFileItem("Guardar como...", "Ctrl+Mayús+S", DocumentCommand.SaveAs);

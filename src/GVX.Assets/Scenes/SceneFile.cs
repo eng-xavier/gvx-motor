@@ -1,4 +1,6 @@
 using System.Text;
+using GVX.Assets.Models;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 
 namespace GVX.Assets.Scenes;
@@ -41,11 +43,17 @@ public static class SceneFile
     }
 
     /// <summary>
-    /// Lee una escena. No toca nada más: la escena que devuelve es nueva. Las texturas con ruta relativa se buscan desde
-    /// la carpeta del archivo; las imágenes no se abren aquí.
+    /// Lee una escena. No toca nada más: la escena que devuelve es nueva. Las texturas y los modelos con ruta relativa se
+    /// buscan desde la carpeta del archivo. Las imágenes no se abren aquí; los modelos sí, porque sus mallas son parte de
+    /// los objetos.
     /// </summary>
+    /// <param name="path">El archivo de la escena.</param>
+    /// <param name="models">
+    /// Cómo leer los modelos (en el editor, su <see cref="ModelLibrary"/>). Sin él, cada modelo se lee una vez para esta
+    /// escena con <see cref="ModelFile.TryLoad"/>.
+    /// </param>
     /// <exception cref="SceneFileException">Si el archivo no se puede leer o no es una escena válida.</exception>
-    public static SceneLoadResult Load(string path)
+    public static SceneLoadResult Load(string path, ModelLoader? models = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -86,7 +94,7 @@ public static class SceneFile
             text = text[1..];
         }
 
-        return SceneSerializer.Deserialize(text, directory);
+        return SceneSerializer.Deserialize(text, directory, models ?? new ModelLibrary(ModelFile.TryLoad).Get);
     }
 
     /// <summary>La carpeta del archivo, con su ruta completa, o <c>null</c> si la ruta es la raíz de una unidad.</summary>

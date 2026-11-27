@@ -353,3 +353,33 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. Hac
   también aparte. La escena pasa por el formato con las texturas relativas. Código 0.
 - Con el ratón y el teclado reales, 10 comprobaciones en Debug y 10 en Release: cada una guarda la escena en una carpeta temporal y la comprueba leyendo
   el archivo y el registro.
+
+## Fase 10A: importar modelos glTF
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. Hace falta algún modelo `.glb` o `.gltf` (por ejemplo, exportado
+desde Blender con **Archivo → Exportar → glTF 2.0**).
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 10A.1 | **Archivo → Importar modelo...** y elegir un `.glb` | Aparece junto a lo que se mira, con un objeto que lleva el nombre del archivo y, debajo, sus partes en la Jerarquía; queda seleccionado | ⬜ Pendiente |
+| 10A.2 | Mirar el modelo y girar la cámara | Se ve con la forma y la orientación que tenía en el programa que lo exportó (de pie, sin reflejar) | ⬜ Pendiente |
+| 10A.3 | **Ctrl+Z** y **Ctrl+Y** tras importar | El modelo entero desaparece y vuelve de una vez | ⬜ Pendiente |
+| 10A.4 | Mover, rotar y escalar el objeto del modelo | Todo el modelo se mueve con él | ⬜ Pendiente |
+| 10A.5 | Hacer clic en una parte del modelo | Se elige esa parte | ⬜ Pendiente |
+| 10A.6 | Importar un `.gltf` con su `.bin` al lado | Se importa igual | ⬜ Pendiente |
+| 10A.7 | Importar un modelo con animaciones o materiales | Se importa y una ventana dice qué se ignoró | ⬜ Pendiente |
+| 10A.8 | Importar un archivo que no es glTF (un FBX, un OBJ, una imagen renombrada) | Una ventana explica qué es y que solo se leen glTF; la escena no cambia | ⬜ Pendiente |
+| 10A.9 | Guardar la escena junto al modelo y abrirla con el Bloc de notas | El modelo aparece con su nombre, relativo: `"model": "robot.glb"` | ⬜ Pendiente |
+| 10A.10 | Cambiar el nombre del modelo y volver a abrir la escena | Se abre, avisa del modelo que falta y sus objetos se ven como cubos con el tablero magenta | ⬜ Pendiente |
+| 10A.11 | Importar un modelo grande (decenas de miles de triángulos) | Tarda poco y el editor sigue fluido | ⬜ Pendiente |
+| 10A.12 | Usar modelos importados un rato | Resulta cómodo | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release: importa un modelo escrito en memoria (con jerarquía, matriz y colores de vértice) por el mismo camino que
+  el menú, lo deshace y lo rehace, lo pasa por el formato de escena y comprueba su jerarquía, su sitio, su color y que un clic lo elige. Un
+  objeto cuyo modelo "no existe" se ve como el cubo con el tablero de aviso. Código 0.
+- Los 19 modelos glTF distintos del equipo, solo leídos: 16 se leen y 3 se rechazan por los límites, con su motivo. Con cada uno de los 16
+  se guardó una escena de prueba en una carpeta temporal, y el editor las abrió con `--scene` sin tocar el ratón ni el teclado: todas se
+  dibujaron de pie y con su forma (vista inicial, sin girar la cámara) y el editor se cerró con el código 0. Eso adelanta parte de 10A.2 y
+  10A.11, pero no las sustituye: falta girar la cámara y usar el menú.

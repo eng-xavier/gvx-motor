@@ -1,18 +1,28 @@
 using System.Numerics;
 using GVX.Engine.Geometry;
+using GVX.Engine.Models;
 
 namespace GVX.Engine.Scene;
 
 /// <summary>Hace visible un objeto: indica qué malla se dibuja en su lugar. Rendering la lee y la sube a la GPU.</summary>
 public sealed class MeshRenderer : Component
 {
-    public MeshRenderer(MeshData mesh)
+    /// <param name="mesh">La malla: una forma básica (<see cref="BuiltinMeshes"/>) o la de un modelo.</param>
+    /// <param name="source">
+    /// Si la malla sale de un modelo, de qué archivo y qué parte: es lo que se guarda en la escena. <c>null</c> para las
+    /// formas básicas.
+    /// </param>
+    public MeshRenderer(MeshData mesh, ModelMeshReference? source = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         Mesh = mesh;
+        Source = source;
     }
 
     public MeshData Mesh { get; }
+
+    /// <summary>De qué modelo sale la malla, o <c>null</c> si es una forma básica.</summary>
+    public ModelMeshReference? Source { get; }
 
     /// <summary>Cómo responde la superficie a la luz. Cada objeto tiene el suyo: cambiarlo no afecta a otros.</summary>
     public Material Material { get; } = new();

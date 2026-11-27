@@ -1,4 +1,5 @@
 using GVX.Engine.Geometry;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 using GVX.Rendering.OpenGL;
 
@@ -49,16 +50,28 @@ public sealed class SceneRenderer : IDisposable
         {
             if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
             {
+                // Un objeto cuyo modelo no se pudo leer se ve como un cubo con la textura de aviso, tenga la que tenga.
                 Material material = meshRenderer.Material;
-                _renderer.DrawLit(
-                    GetMesh(meshRenderer.Mesh),
-                    _shader,
-                    gameObject.WorldMatrix,
-                    camera,
-                    material,
-                    _textures.Get(material.TexturePath));
+                Texture2D texture = ModelPlaceholder.Is(meshRenderer.Mesh) ? _textures.Warning : _textures.Get(material.TexturePath);
+                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, material, texture);
             }
         }
+    }
+
+    /// <summary>
+    /// Libera todas las mallas de la GPU; se vuelven a subir cuando hagan falta. Se usa al cambiar de escena: las de los
+    /// modelos de la anterior ya no se dibujarán.
+    /// </summary>
+    public void ForgetMeshes()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        foreach (GpuMesh mesh in _meshes.Values)
+        {
+            mesh.Dispose();
+        }
+
+        _meshes.Clear();
     }
 
     public void Dispose()
@@ -68,12 +81,7 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
 
-        foreach (GpuMesh mesh in _meshes.Values)
-        {
-            mesh.Dispose();
-        }
-
-        _meshes.Clear();
+        ForgetMeshes();
         _disposed = true;
     }
 

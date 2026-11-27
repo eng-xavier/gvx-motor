@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Numerics;
 using GVX.Assets.Images;
+using GVX.Assets.Models;
 using GVX.Assets.Scenes;
 using GVX.Editor.ImGuiBackend;
 using GVX.Editor.Panels;
@@ -8,6 +9,7 @@ using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
 using GVX.Engine.Imaging;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
@@ -37,6 +39,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     private const string SceneFilter = "Escenas de GVX Motor (*.gvxscene)\0*.gvxscene\0";
     private const string OpenFilter = SceneFilter + "Todos los archivos (*.*)\0*.*\0";
     private const string ImageDialogFilter = "Imágenes PNG (*.png)\0*.png\0Todos los archivos (*.*)\0*.*\0";
+    private const string ModelDialogFilter = "Modelos glTF (*.gltf, *.glb)\0*.gltf;*.glb\0Todos los archivos (*.*)\0*.*\0";
 
     // Nombre que se propone al guardar por primera vez.
     private const string SuggestedFileName = "Escena" + SceneFile.Extension;
@@ -46,6 +49,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     private readonly string? _startupScenePath;
     private readonly SceneEditor _sceneEditor = new();
     private readonly SceneDocument _document;
+
+    // Los modelos leídos: cada archivo se lee una vez y sus objetos comparten las mallas. Se vacía al cambiar de escena.
+    private readonly ModelLibrary _models;
     private readonly OrbitCamera _orbitCamera = new(CubePosition, HomeDistance, HomeAzimuthDegrees, HomeElevationDegrees);
     private readonly OrbitCameraInput _cameraInput = new();
     private readonly EditorUi _editorUi = new();
@@ -79,6 +85,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _smokeTest = options.SmokeTest;
         _startupScenePath = options.ScenePath;
         _document = new SceneDocument(_sceneEditor.History, this);
+
+        // La prueba de humo no lee modelos del disco: el suyo se crea en memoria.
+        _models = new ModelLibrary(_smokeTest ? EditorSmokeTest.LoadModel : ModelFile.TryLoad);
         PutStartScene();
         UpdateTitle();
     }
@@ -180,7 +189,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         if (_smokeTest)
         {
-            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer, _textures);
+            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer, _textures, _models.Get);
             _smokeTestRun.PrepareScene();
         }
 
@@ -438,6 +447,11 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             ChooseTexture(textureTarget);
         }
 
+        if (_editorUi.TakeImportRequest())
+        {
+            ImportModel();
+        }
+
         if (_editorUi.TakeRequestedCommand() is DocumentCommand command)
         {
             _document.Execute(command);
@@ -488,6 +502,47 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         Log.Info($"Textura de '{target.Name}': '{path}' ({texture.Width}x{texture.Height} píxeles).");
     }
 
+    /// <summary>
+    /// Archivo > Importar modelo: pregunta qué modelo, lo lee (de nuevo, por si cambió) y lo convierte en objetos, junto a lo
+    /// que se mira. Si no se puede leer, lo explica y la escena no cambia; si se ignoró algo del modelo, también lo dice.
+    /// </summary>
+    private void ImportModel()
+    {
+        if (FileDialogs.ChooseOpenPath("Importar modelo", ModelDialogFilter) is not string path)
+        {
+            return;
+        }
+
+        if (ModelPaths.DescribeProblem(path) is string pathProblem)
+        {
+            Log.Warning($"No se puede importar '{path}': {pathProblem}.");
+            _editorUi.ShowMessage("No se puede importar ese modelo", $"No se puede importar '{path}': {pathProblem}.");
+            return;
+        }
+
+        _models.Forget(path);
+        ModelLoadResult result = _models.Get(path);
+        if (result.Model is not ModelData model)
+        {
+            Log.Warning(result.Problem!);
+            _editorUi.ShowMessage("No se pudo importar el modelo", result.Problem!);
+            return;
+        }
+
+        GameObject root = _sceneEditor.ImportModel(model, path, _orbitCamera.Target);
+        int objects = root.Descendants.Count() + 1;
+        Log.Info($"Modelo importado: '{path}' como '{root.Name}': {objects} objeto(s), {model.TriangleCount} triángulos.");
+        foreach (string warning in model.Warnings)
+        {
+            Log.Warning(warning);
+        }
+
+        if (model.Warnings.Count > 0)
+        {
+            _editorUi.ShowMessage("El modelo se importó con avisos", string.Join(Environment.NewLine, model.Warnings));
+        }
+    }
+
     private void UpdateTitle()
     {
         string title = _document.Title;
@@ -515,6 +570,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     {
         _editorUi.ResetForNewScene();
         _textures?.Clear();
+        _sceneRenderer?.ForgetMeshes();
         _orbitCamera.Frame(CubePosition, HomeDistance);
         _orbitCamera.Orbit(HomeAzimuthDegrees - _orbitCamera.AzimuthDegrees, HomeElevationDegrees - _orbitCamera.ElevationDegrees);
     }
@@ -545,7 +601,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         SceneLoadResult result;
         try
         {
-            result = SceneFile.Load(path);
+            // Los modelos se vuelven a leer: quizá cambiaron desde la última vez.
+            _models.Clear();
+            result = SceneFile.Load(path, _models.Get);
         }
         catch (SceneFileException ex)
         {
@@ -627,6 +685,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
     void ISceneDocumentHost.StartNewScene()
     {
+        _models.Clear();
         PutStartScene();
         AfterSceneChanged();
         Log.Info("Escena nueva.");

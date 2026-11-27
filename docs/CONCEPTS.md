@@ -715,3 +715,84 @@ En Windows hay además rutas que no son lo que parecen:
   preparado con mala intención podría usar eso para robarlas.
 - `CON`, `NUL`, `COM1`... son **dispositivos** heredados de MS-DOS: un archivo llamado `COM1.png` no se puede crear, y abrir esa ruta abre el puerto serie.
 - `imagen.png:oculto` es un **flujo alternativo** de NTFS: datos escondidos dentro de otro archivo.
+
+## 60. Qué es glTF (Fase 10A)
+
+**glTF** ("GL Transmission Format") es el formato estándar para llevar modelos 3D de un programa a otro, como JPEG para las fotos. Lo
+define el grupo Khronos, el mismo de OpenGL. Un archivo glTF tiene dos partes:
+
+- Un **texto JSON** que describe el modelo: qué nodos hay, cómo se colocan, qué mallas dibujan y cómo leer sus números.
+- Unos **datos binarios** con los números de verdad (posiciones, normales, índices...), porque escribir millones de números como texto
+  ocuparía mucho y sería lento de leer.
+
+En un `.gltf`, los datos van en un archivo aparte (`modelo.bin`) o dentro del texto, en base64. Un `.glb` lo junta todo en un solo
+archivo binario: una cabecera, un bloque con el JSON y otro con los datos.
+
+El JSON se organiza en listas que se nombran por su posición:
+
+```
+escena  -> nodos de primer nivel
+nodo    -> nombre, posición/rotación/escala (o una matriz), hijos y, si dibuja algo, su malla
+malla   -> partes (primitivas): cada una con sus atributos (POSITION, NORMAL...) y sus índices
+accesor -> cómo leer una lista de números: de qué tipo, cuántos y desde qué vista
+vista   -> un tramo de un búfer
+búfer   -> los bytes
+```
+
+Así, "la posición de los vértices de la parte 0 de la malla 2" es un accesor, que dice "800 vectores de 3 números de coma flotante, en la
+vista 5"; y la vista 5 dice "desde el byte 1024 del búfer 0, 9600 bytes".
+
+## 61. Accesores: tipos, normalizados, intercalados y dispersos (Fase 10A)
+
+Un **accesor** dice cómo convertir bytes en números:
+
+- **Tipo de componente:** cada número puede ser un `float` de 4 bytes, o un entero de 1, 2 o 4 bytes, con signo o sin él. Los índices
+  suelen ser enteros pequeños (con menos de 65 536 vértices basta con 2 bytes) y las posiciones, `float`.
+- **Tipo de elemento:** cuántos números forman cada elemento: `SCALAR` (1), `VEC2`, `VEC3`, `VEC4` o matrices.
+- **Normalizado:** un entero que representa una fracción. Un color guardado como byte normalizado va de 0 a 255 y significa de 0 a 1: se
+  divide entre 255. Ocupa la cuarta parte que un `float`.
+- **Intercalado:** los datos de un vértice pueden ir juntos (posición, normal, posición, normal...). La vista dice entonces su **paso**
+  (`byteStride`): cuántos bytes avanzar de un vértice al siguiente. Cada accesor empieza en su desplazamiento dentro de ese paso.
+- **Disperso** (`sparse`): un accesor que cambia solo algunos elementos de otro, o de una lista de ceros. Guarda qué elementos cambian y sus
+  valores nuevos. Sirve, por ejemplo, para variantes de una malla que solo mueven unos pocos vértices.
+
+## 62. Nodos: posición, rotación y escala, o una matriz (Fase 10A)
+
+Cada nodo se coloca respecto a su padre de una de dos maneras: con **posición, rotación (un cuaternión) y escala**, o con una **matriz** de
+4 × 4. Las dos describen lo mismo cuando la matriz se puede **descomponer**: separar su traslación, su giro y su escala.
+
+Hay matrices que no se pueden descomponer así:
+
+- Una con **inclinación** (*shear*): convierte un cuadrado en un rombo. No hay posición, rotación y escala que hagan eso, y glTF la prohíbe.
+- Una de **proyección**: su última fila no es (0, 0, 0, 1). Sirve para cámaras, no para colocar objetos.
+
+GVX Motor guarda posición, rotación y escala (`Transform`), así que una matriz se descompone al leerla. Para saber si se pudo, se vuelve a
+construir la matriz con lo obtenido y se compara con la original: la función de .NET que descompone no siempre detecta una inclinación.
+
+glTF guarda la matriz **por columnas** y pensada para multiplicar vectores columna (M × v); System.Numerics la guarda **por filas** y
+multiplica vectores fila (v × M). Las dos diferencias se anulan: los 16 números se leen en el mismo orden.
+
+## 63. Tiras y abanicos de triángulos (Fase 10A)
+
+Una lista de triángulos usa 3 índices por triángulo, aunque compartan vértices. Hay dos formas más cortas:
+
+- **Tira:** cada vértice nuevo forma un triángulo con los dos anteriores. Con 5 vértices, 3 triángulos: (0, 1, 2), (1, 2, 3), (2, 3, 4).
+  Pero así los triángulos alternarían el sentido de giro, y la mitad miraría hacia atrás: por eso en los impares se cambia el orden de los
+  dos primeros (2, 1, 3).
+- **Abanico:** todos los triángulos comparten el primer vértice, como las varillas de un abanico: (1, 2, 0), (2, 3, 0), (3, 4, 0).
+
+La GPU sabe dibujar ambas, pero el motor las convierte en triángulos sueltos: así todo lo demás (la elección con un clic, el recuento de
+triángulos) trabaja con una sola forma de malla.
+
+## 64. Normales por cara y por vértice (Fase 10A)
+
+Una **normal por vértice** permite que la luz cambie suavemente sobre una superficie curva: los vértices de una esfera apuntan hacia fuera
+desde el centro, y entre ellos la GPU interpola. Una **normal por cara** hace que cada triángulo se vea plano, con aristas marcadas: es lo
+que se quiere en un cubo o en un modelo *low-poly*.
+
+Si un modelo no trae normales, glTF pide calcularlas por cara: el producto vectorial de dos aristas del triángulo. Como un vértice
+compartido por dos caras necesitaría dos normales, los triángulos dejan de compartir vértices.
+
+Normalizar (llevar a longitud 1) parece fácil, dividir por la longitud, pero tiene una trampa numérica: con componentes enormes, el cuadrado
+de la longitud se **desborda** a infinito, y dividir por infinito deja la dirección en 0. Se evita dividiendo antes por el componente más
+grande, que deja todos los números entre -1 y 1.

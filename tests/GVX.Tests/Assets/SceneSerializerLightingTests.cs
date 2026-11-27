@@ -99,7 +99,7 @@ public class SceneSerializerLightingTests
 
         string saved = SceneSerializer.Serialize(SceneSerializer.Deserialize(json).Scene);
 
-        Assert.Contains("\"version\": 3", saved, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 4", saved, StringComparison.Ordinal);
         Assert.Contains("\"ambient\": [0.25, 0.25, 0.25]", saved, StringComparison.Ordinal);
     }
 

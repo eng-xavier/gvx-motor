@@ -1,9 +1,13 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics;
+using GVX.Assets.Models;
 using GVX.Assets.Scenes;
 using GVX.Editor.Panels;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
 using GVX.Engine.Imaging;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
@@ -26,6 +30,15 @@ internal sealed class EditorSmokeTest
 
     /// <summary>Ruta de una textura que "no existe": sus objetos deben verse con el tablero de aviso.</summary>
     public const string MissingTexturePath = @"C:\GVX-prueba-de-humo\no-existe.png";
+
+    /// <summary>
+    /// Ruta del modelo de la prueba: un .gltf con sus datos dentro del texto. También inventada: lo da
+    /// <see cref="LoadModel"/> desde la memoria.
+    /// </summary>
+    public const string ModelPath = @"C:\GVX-prueba-de-humo\modelo.gltf";
+
+    /// <summary>Ruta de un modelo que "no existe": el objeto que lo usa debe verse como un cubo con el tablero de aviso.</summary>
+    public const string MissingModelPath = @"C:\GVX-prueba-de-humo\no-existe.glb";
 
     // Carpeta en la que se "guarda" la escena al escribirla y leerla en memoria: las texturas quedan relativas a ella.
     private const string SceneDirectory = @"C:\GVX-prueba-de-humo";
@@ -78,9 +91,19 @@ internal sealed class EditorSmokeTest
     private const float PointLightRange = 4f;
     private static readonly Vector3 TestAmbientColor = new(0.2f, 0.22f, 0.25f);
 
-    // 7 objetos al final (el inicial, cubo, grupo, esfera, plano y dos luces) y 3 mallas distintas: los cubos comparten la suya.
-    private const int ExpectedObjectCount = 7;
-    private const int ExpectedMeshCount = 3;
+    // 12 objetos al final (el inicial, cubo, grupo, esfera, plano, dos luces, los 4 del modelo y el del modelo perdido) y 5
+    // mallas distintas: los cubos comparten la suya, y el modelo perdido usa la de reserva.
+    private const int ExpectedObjectCount = 12;
+    private const int ExpectedMeshCount = 5;
+
+    // Dónde está el objeto cuyo modelo se perdió: a la vista, detrás de los puntos del suelo que se comprueban.
+    private static readonly Vector3 LostModelSpot = new(2.8f, 0.5f, -1.2f);
+
+    // Dónde se importa el modelo: un sitio libre, cerca de la cámara y lejos de los puntos que se comprueban.
+    private static readonly Vector3 ModelSpot = new(1.5f, 0f, 1.5f);
+
+    // Color de los vértices de la rampa del modelo, guardado en bytes normalizados: 51, 153 y 230 de 255.
+    private static readonly Vector3 ModelVertexColor = new Vector3(51f, 153f, 230f) / 255f;
 
     // Rutas de textura distintas en la escena (la de cuadrantes, que comparten el cubo creado y el plano, y la que falta) y
     // cuántas de ellas se pueden leer.
@@ -111,12 +134,15 @@ internal sealed class EditorSmokeTest
     private readonly SceneEditor _editor;
     private readonly SceneRenderer _sceneRenderer;
     private readonly TextureCache _textures;
+    private readonly ModelLoader _models;
 
     // Píxeles de la escena que después deben verse iguales en el panel.
     private readonly List<(int X, int Y, Vector3 Color)> _sceneSamples = [];
     private GameObject? _createdCube;
     private GameObject? _createdSphere;
     private GameObject? _createdPlane;
+    private GameObject? _modelRamp;
+    private GameObject? _lostModel;
     private bool _sceneIsCorrect;
     private bool _reloadIsCorrect;
 
@@ -126,7 +152,8 @@ internal sealed class EditorSmokeTest
         EditorUi ui,
         SceneEditor editor,
         SceneRenderer sceneRenderer,
-        TextureCache textures)
+        TextureCache textures,
+        ModelLoader models)
     {
         _renderer = renderer;
         _camera = camera;
@@ -134,6 +161,7 @@ internal sealed class EditorSmokeTest
         _editor = editor;
         _sceneRenderer = sceneRenderer;
         _textures = textures;
+        _models = models;
     }
 
     /// <summary>
@@ -174,6 +202,153 @@ internal sealed class EditorSmokeTest
     }
 
     /// <summary>
+    /// El cargador de modelos de la prueba: lee con <see cref="GltfReader"/> el modelo de <see cref="ModelPath"/>, escrito
+    /// en memoria, y falla para cualquier otra ruta. Nunca lee el disco.
+    /// </summary>
+    public static ModelLoadResult LoadModel(string path)
+    {
+        if (!string.Equals(path, ModelPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return ModelLoadResult.Failed($"'{path}' no es un modelo de la prueba de humo, que no lee archivos.");
+        }
+
+        try
+        {
+            return ModelLoadResult.Loaded(GltfReader.Decode(System.Text.Encoding.UTF8.GetBytes(CreateModelText()), readResource: null));
+        }
+        catch (ModelFileException ex)
+        {
+            return ModelLoadResult.Failed(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// El modelo de la prueba, en glTF: un nodo "Base" girado 90 grados en Y y escalado, con un hijo "Rampa" colocado con
+    /// una matriz, y un segundo nodo de primer nivel, "Marcador", sin malla. La rampa es un cuadrado horizontal con normales,
+    /// colores de vértice en bytes normalizados e índices de un byte. Sus datos van dentro del texto, en base64.
+    /// </summary>
+    private static string CreateModelText()
+    {
+        var buffer = new byte[118];
+        Vector3[] positions = [new(-0.5f, 0f, 0.5f), new(0.5f, 0f, 0.5f), new(0.5f, 0f, -0.5f), new(-0.5f, 0f, -0.5f)];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int axis = 0; axis < 3; axis++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan((i * 12) + (axis * 4)), positions[i][axis]);
+                BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(48 + (i * 12) + (axis * 4)), axis == 1 ? 1f : 0f);
+            }
+
+            buffer[96 + (i * 4)] = 51;
+            buffer[96 + (i * 4) + 1] = 153;
+            buffer[96 + (i * 4) + 2] = 230;
+            buffer[96 + (i * 4) + 3] = 255;
+        }
+
+        byte[] indices = [0, 1, 2, 0, 2, 3];
+        indices.CopyTo(buffer, 112);
+        string data = Convert.ToBase64String(buffer);
+        string half = (MathF.Sqrt(0.5f)).ToString("R", CultureInfo.InvariantCulture);
+
+        return $$"""
+            {
+              "asset": { "version": "2.0", "generator": "Prueba de humo de GVX Motor" },
+              "scene": 0,
+              "scenes": [{ "nodes": [0, 2] }],
+              "nodes": [
+                { "name": "Base", "rotation": [0, {{half}}, 0, {{half}}], "scale": [0.8, 1, 0.8], "children": [1] },
+                { "name": "Rampa", "mesh": 0, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.3, 0, 1] },
+                { "name": "Marcador" }
+              ],
+              "meshes": [{ "name": "Rampa", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "COLOR_0": 2 }, "indices": 3 }] }],
+              "buffers": [{ "byteLength": 118, "uri": "data:application/octet-stream;base64,{{data}}" }],
+              "bufferViews": [
+                { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": 48, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": 96, "byteLength": 16 },
+                { "buffer": 0, "byteOffset": 112, "byteLength": 6 }
+              ],
+              "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, 0, -0.5], "max": [0.5, 0, 0.5] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 2, "componentType": 5121, "normalized": true, "count": 4, "type": "VEC4" },
+                { "bufferView": 3, "componentType": 5121, "count": 6, "type": "SCALAR" }
+              ]
+            }
+            """;
+    }
+
+    /// <summary>
+    /// Importa el modelo por el mismo camino que el menú, y deshace y rehace la importación: si algo se perdiera, la rampa
+    /// no estaría en su sitio.
+    /// </summary>
+    private void PrepareModel()
+    {
+        ModelLoadResult result = _models(ModelPath);
+        if (result.Model is not ModelData model)
+        {
+            Log.Info($"Prueba de humo, modelo: NO se pudo leer. {result.Problem}");
+            return;
+        }
+
+        GameObject root = _editor.ImportModel(model, ModelPath, ModelSpot);
+        _editor.History.Undo();
+        _editor.History.Redo();
+        _modelRamp = root.Descendants.FirstOrDefault(o => o.Name == "Rampa");
+
+        // Un objeto de un modelo que ya no está, como el de una escena cuyo archivo se borró: al leer la escena, su malla debe
+        // ser la de reserva, conservando la referencia, y verse con el tablero de aviso.
+        _lostModel = _editor.Scene.CreateObject("Modelo perdido");
+        _lostModel.Transform.Position = LostModelSpot;
+        _lostModel.AddComponent(new MeshRenderer(ModelPlaceholder.Mesh, new ModelMeshReference(MissingModelPath, 0, 0)));
+        Log.Info($"Prueba de humo, modelo importado como '{root.Name}': {root.Descendants.Count() + 1} objetos, {model.Warnings.Count} aviso(s).");
+    }
+
+    /// <summary>
+    /// El objeto del modelo perdido: un cubo con el tablero de aviso. Se comprueba un punto de su cara de arriba que cae en
+    /// una casilla magenta, lejos de los bordes de las casillas.
+    /// </summary>
+    private bool CheckLostModel(int width, int height)
+    {
+        if (_lostModel is null)
+        {
+            return false;
+        }
+
+        Vector2 pixel = _camera.WorldToPixel(Vector3.Transform(new Vector3(-0.19f, 0.5f, -0.31f), _lostModel.WorldMatrix), width, height);
+        bool isInside = pixel.X >= 0f && pixel.Y >= 0f && pixel.X < width && pixel.Y < height;
+        return isInside && CheckLitFace("modelo perdido (cubo de reserva con el tablero de aviso)", _lostModel, Vector3.UnitY, 0.5f, TopFaceUv, pixel, width, height);
+    }
+
+    /// <summary>
+    /// La rampa del modelo: cuelga de "Base", que cuelga del objeto del modelo, junto a "Marcador"; está a 0,3 de altura
+    /// en el sitio del modelo; y su color es el de sus vértices con la luz.
+    /// </summary>
+    private bool CheckModel(int width, int height)
+    {
+        if (_modelRamp is null)
+        {
+            Log.Info("Prueba de humo, modelo: NO está la rampa.");
+            return false;
+        }
+
+        GameObject? modelRoot = _modelRamp.Parent?.Parent;
+        bool hierarchyIsCorrect = _modelRamp.Parent?.Name == "Base" && modelRoot?.Name == "modelo" && modelRoot.Parent is null &&
+            modelRoot.Children.Select(child => child.Name).SequenceEqual(["Base", "Marcador"]);
+        bool placeIsCorrect = Vector3.Distance(_modelRamp.WorldPosition, ModelSpot + new Vector3(0f, 0.3f, 0f)) < 1e-4f;
+        Log.Info($"Prueba de humo, modelo: jerarquía {(hierarchyIsCorrect ? "correcta" : "NO es la del archivo")}; " +
+                 $"rampa {(placeIsCorrect ? "en su sitio" : "FUERA de su sitio")}.");
+
+        // Un poco fuera del centro, hacia la cámara: en el centro empieza el borde de su caja si se selecciona.
+        Vector2 pixel = _camera.WorldToPixel(_modelRamp.WorldPosition + new Vector3(0.1f, 0f, 0.1f), width, height);
+        bool color = CheckLitFace(
+            "modelo importado, rampa (color de sus vértices)", _modelRamp, Vector3.UnitY, 0f, TopFaceUv, pixel, width, height,
+            vertexColor: ModelVertexColor);
+
+        return hierarchyIsCorrect && placeIsCorrect && color;
+    }
+
+    /// <summary>
     /// Crea un objeto de cada forma con <see cref="SceneEditor"/>, como el menú. El cubo se estira y se gira, para
     /// comprobar que su transformación llega a la imagen. El plano tiene una escala negativa: si no se tuviera en
     /// cuenta que queda reflejado, se descartaría su cara y no se vería. La esfera cuelga de un objeto vacío y su posición
@@ -210,6 +385,7 @@ internal sealed class EditorSmokeTest
         _createdSphere.Transform.Scale = CreatedSphereScale;
         PrepareLighting(_createdCube);
         PrepareTextures(_createdCube, _createdPlane, _createdSphere);
+        PrepareModel();
 
         ReloadThroughTheSceneFormat();
         _editor.Select(_createdCube);
@@ -284,9 +460,10 @@ internal sealed class EditorSmokeTest
     {
         List<GameObject> original = InHierarchyOrder(_editor.Scene);
         string text = SceneSerializer.Serialize(_editor.Scene, SceneDirectory);
-        SceneLoadResult loaded = SceneSerializer.Deserialize(text, SceneDirectory);
+        SceneLoadResult loaded = SceneSerializer.Deserialize(text, SceneDirectory, _models);
         List<GameObject> copy = InHierarchyOrder(loaded.Scene);
         bool texturesAreRelative = text.Contains($"\"texture\": \"{Path.GetFileName(TexturePath)}\"", StringComparison.Ordinal) &&
+            text.Contains($"\"model\": \"{Path.GetFileName(ModelPath)}\"", StringComparison.Ordinal) &&
             !text.Contains(SceneDirectory.Replace(@"\", @"\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
 
         // Comparación objeto a objeto, hecha aquí con lo que se ve desde fuera y no con el código que lee y escribe.
@@ -307,11 +484,14 @@ internal sealed class EditorSmokeTest
         }
 
         bool ambientIsKept = _editor.Scene.AmbientColor == loaded.Scene.AmbientColor;
+        // Un solo aviso, el del modelo que no se puede leer.
+        bool warningsAreCorrect = loaded.Warnings.Count == 1 &&
+            loaded.Warnings[0].Contains(Path.GetFileName(MissingModelPath), StringComparison.Ordinal);
         _reloadIsCorrect = original.Count == copy.Count && matches == original.Count && ambientIsKept && texturesAreRelative &&
-            loaded.Warnings.Count == 0;
+            warningsAreCorrect;
         Log.Info($"Prueba de humo, guardar y abrir: {text.Length} caracteres; {matches} de {original.Count} objetos iguales en la copia " +
                  $"({copy.Count} leídos); luz ambiente {(ambientIsKept ? "igual" : "DISTINTA")}; " +
-                 $"texturas {(texturesAreRelative ? "con ruta relativa" : "SIN ruta relativa")}; {loaded.Warnings.Count} aviso(s) -> " +
+                 $"texturas y modelo {(texturesAreRelative ? "con ruta relativa" : "SIN ruta relativa")}; {loaded.Warnings.Count} aviso(s) -> " +
                  $"{(_reloadIsCorrect ? "correcto" : "NO coinciden")}.");
 
         GameObject? CopyOf(GameObject? item) =>
@@ -320,6 +500,8 @@ internal sealed class EditorSmokeTest
         _createdCube = CopyOf(_createdCube);
         _createdSphere = CopyOf(_createdSphere);
         _createdPlane = CopyOf(_createdPlane);
+        _modelRamp = CopyOf(_modelRamp);
+        _lostModel = CopyOf(_lostModel);
         _editor.ReplaceScene(loaded.Scene);
     }
 
@@ -531,7 +713,10 @@ internal sealed class EditorSmokeTest
         bool pointLightMatters = CheckPointLightMatters(firstQuadrantPixel, width, height);
         bool sphere = CheckLitSphere("esfera creada (aplastada, con el tablero de aviso)", _createdSphere, width, height);
 
-        return cubeTop && cubeSide && planeQuadrants == 4 && pointLightMatters && sphere;
+        bool model = CheckModel(width, height);
+        bool lostModel = CheckLostModel(width, height);
+
+        return cubeTop && cubeSide && planeQuadrants == 4 && pointLightMatters && sphere && model && lostModel;
     }
 
     // Dónde cae en la imagen cada punto de una cara, calculado aquí aparte de Primitives, a partir de cómo debe verse la
@@ -562,6 +747,7 @@ internal sealed class EditorSmokeTest
     /// <param name="width">Ancho de la imagen.</param>
     /// <param name="height">Alto de la imagen.</param>
     /// <param name="addToPanel">Si el píxel debe compararse después con el panel Escena.</param>
+    /// <param name="vertexColor">El color de los vértices de esa cara; sin él, el de las formas básicas (blanco).</param>
     private bool CheckLitFace(
         string name,
         GameObject gameObject,
@@ -571,7 +757,8 @@ internal sealed class EditorSmokeTest
         Vector2 pixel,
         int width,
         int height,
-        bool addToPanel = true)
+        bool addToPanel = true,
+        Vector3? vertexColor = null)
     {
         int x = (int)pixel.X;
         int y = (int)pixel.Y;
@@ -596,7 +783,7 @@ internal sealed class EditorSmokeTest
             return false;
         }
 
-        Vector3 expected = ExpectedColor(gameObject, Primitives.ShapeColor * textureColor, normal, hit, Lighting.Collect(_editor.Scene, out _));
+        Vector3 expected = ExpectedColor(gameObject, (vertexColor ?? Primitives.ShapeColor) * textureColor, normal, hit, Lighting.Collect(_editor.Scene, out _));
         return CompareLit($"{name}, imagen en {DescribeUv(uv)} ({texel})", x, y, expected, LitColorTolerance, addToPanel);
     }
 
@@ -655,7 +842,9 @@ internal sealed class EditorSmokeTest
     /// </summary>
     private static Vector3? TextureColorAt(GameObject gameObject, Vector2 uv, out string description)
     {
-        string? path = gameObject.GetComponent<MeshRenderer>()!.Material.TexturePath;
+        // El objeto de un modelo que no se pudo leer se dibuja con el tablero de aviso, tenga la textura que tenga.
+        MeshRenderer renderer = gameObject.GetComponent<MeshRenderer>()!;
+        string? path = ModelPlaceholder.Is(renderer.Mesh) ? MissingTexturePath : renderer.Material.TexturePath;
         if (path is null)
         {
             description = "sin textura: blanco";
@@ -775,11 +964,13 @@ internal sealed class EditorSmokeTest
         bool createdCube = PickAt(_camera.WorldToPixel(CreatedCubePosition + new Vector3(0.4f, -0.7f, 0.5f), width, height), width, height) == _createdCube;
         bool sphere = PickAt(_camera.WorldToPixel(CreatedSpherePosition, width, height), width, height) == _createdSphere;
         bool plane = PickAt(_camera.WorldToPixel(CreatedPlanePosition, width, height), width, height) == _createdPlane;
+        bool model = _modelRamp is not null &&
+            PickAt(_camera.WorldToPixel(_modelRamp.WorldPosition + new Vector3(0.1f, 0f, 0.1f), width, height), width, height) == _modelRamp;
         bool nothing = PickAt(new Vector2(width - 5, height - 5), width, height) is null;
 
-        bool isCorrect = cube && createdCube && sphere && plane && nothing;
+        bool isCorrect = cube && createdCube && sphere && plane && model && nothing;
         Log.Info($"Prueba de humo, clic en la escena: {(isCorrect ? "cada punto elige su objeto" : "NO elige el objeto que se ve")} " +
-                 $"(cubo {cube}, cubo creado {createdCube}, esfera {sphere}, plano {plane}, nada {nothing}).");
+                 $"(cubo {cube}, cubo creado {createdCube}, esfera {sphere}, plano {plane}, modelo {model}, nada {nothing}).");
 
         return isCorrect;
     }

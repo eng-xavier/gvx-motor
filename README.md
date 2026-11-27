@@ -7,8 +7,8 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.9.1, Fase 9B completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
-esferas y luces, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
+**Versión 0.10.0, Fase 10A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio), se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
 sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
 tiene su material, con color, brillo y una textura: una imagen PNG, leída por un lector propio. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
@@ -72,7 +72,8 @@ el editor explica qué falla y la escena actual no cambia. El formato está en [
 
 La escena guarda la ruta de cada textura, no la imagen, y relativa a su propia carpeta: guarda las imágenes junto a la escena (o en
 una subcarpeta) y podrás mover o copiar la carpeta entera. Si al abrir falta alguna imagen, la escena se abre igual y una ventana dice
-cuál ([D-085](docs/DECISIONS.md)).
+cuál ([D-085](docs/DECISIONS.md)). Con los modelos importados pasa lo mismo: la escena guarda su ruta, relativa, y si falta, sus objetos se
+ven como cubos con un tablero magenta ([D-093](docs/DECISIONS.md)).
 
 ### Controles de la cámara
 
@@ -98,6 +99,7 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Cambiar posición, rotación o escala | Arrastrar un asa en la **Escena** (ver abajo), arrastrar el número en el Inspector, o doble clic para escribirlo |
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
 | Material | En el Inspector, **Color** (con su selector) y **Brillo**, de mate a pulido |
+| Importar un modelo | **Archivo → Importar modelo...** y elegir un `.gltf` o un `.glb`. Aparece junto a lo que se mira, con sus partes como hijos de un objeto que lleva el nombre del archivo. Se deshace de una vez. Animaciones, esqueletos y (de momento) materiales se ignoran, y una ventana lo dice |
 | Textura | En el Inspector, **Elegir...** abre una imagen PNG y **Quitar** la quita. Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
@@ -137,7 +139,7 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 
 | Menú | Opción |
 |---|---|
-| Archivo | Nuevo, Abrir, Guardar, Guardar como, Salir |
+| Archivo | Nuevo, Abrir, Importar modelo, Guardar, Guardar como, Salir |
 | Editar | Deshacer, Rehacer, Eliminar |
 | Crear | Cubo, Plano, Esfera, Objeto vacío, Luz direccional, Luz puntual |
 | Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
@@ -157,7 +159,7 @@ solo a lo seleccionado, un clic debe elegir lo que se ve en cada punto, los ejes
 que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
 la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
 manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
-cambio, mueve un objeto con el manipulador, añade luces, materiales y texturas (creadas en memoria) y pasa la escena entera por el formato de archivo, en memoria: todo lo
+cambio, mueve un objeto con el manipulador, añade luces, materiales, texturas y un modelo glTF (creados en memoria) y pasa la escena entera por el formato de archivo, en memoria: todo lo
 demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz, con el color que la textura tiene en ese punto. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
 pruebas automáticas se cierran sin preguntar por los cambios. El código de salida indica el resultado:
 

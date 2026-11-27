@@ -890,3 +890,112 @@ La prueba de humo sigue calculando aparte el color de cada punto que lee (D-076)
   que no sirve, en lugar de dar un resultado que no significa nada.
 - La escena pasa por el formato como si estuviera junto a sus texturas: deben quedar con ruta relativa y volver a su ruta completa. Y la caché debe tener las
   dos rutas, con una sola imagen leída.
+
+## D-090 · Fase 10 en dos partes, con un lector glTF propio (2026-11-27)
+
+La Fase 10 (importar modelos) se divide como la 9: **10A**, la geometría y la jerarquía, y **10B**, los materiales y las texturas del modelo.
+Lo aprobó el usuario con "apruebo, ejecuta" sobre esa propuesta. El formato es **glTF 2.0**, el estándar abierto que exportan Blender y casi
+todos los programas, en sus dos formas: `.gltf` (texto JSON, con los datos en archivos aparte o dentro del texto en base64) y `.glb` (todo
+en un archivo binario).
+
+- **Lector propio** en `GVX.Assets` (`Models/GltfReader`), sin dependencias nuevas, como el de PNG (D-077): el JSON lo lee
+  `System.Text.Json`, que viene con .NET, y lo demás es leer números de los búferes con cuidado.
+- **Sin descargas:** no se bajaron modelos de ejemplo de internet. El lector se prueba con archivos que construyen las propias pruebas
+  (`GltfBuilder`, escrito aparte del lector y a partir de la especificación) y con los modelos glTF que ya había en el equipo.
+- **Los ejes no se convierten:** glTF y GVX Motor usan los mismos (Y hacia arriba, mano derecha, el frente hacia +Z, triángulos en sentido
+  antihorario y (0, 0) arriba a la izquierda de la imagen). Un modelo se ve en el motor como en el programa que lo exportó.
+
+## D-091 · Un modelo es un dato que no es de fiar (2026-11-27)
+
+La misma regla que con las escenas (D-061) y las imágenes (D-078): un modelo llega de fuera, y lo que decide la forma de un objeto tiene
+que ser correcto. Cada índice, tamaño y número se comprueba antes de usarlo, y cualquier problema es una `ModelFileException` con el
+motivo en español y el lugar del archivo ("el nodo 3", "el accesor 5"). Nada queda a medias.
+
+- **Límites, mirados antes de reservar memoria:** 2 millones de vértices y 6 millones de índices entre todas las mallas, 256 MB de datos,
+  100 000 nodos, 255 niveles de jerarquía (al importarlo cuelga de un objeto más, y una escena admite 256) y 64 niveles de JSON. Un
+  accesor que dice tener mil millones de elementos se rechaza sin reservarlos.
+- **Archivos aparte:** solo con ruta relativa a la del modelo, y con las mismas reglas que una textura (D-084): nunca una dirección de
+  internet, una ruta completa, otro equipo de la red, un dispositivo o un nombre reservado.
+- **Es un error:** una extensión "necesaria" que cambia cómo se leen las mallas (comprimidas con Draco o meshopt, o cuantizadas: el
+  mensaje lo explica) o que no se conoce, índices o accesores que se salen de sus datos, posiciones, matrices o transformaciones que no
+  son números finitos, una matriz con inclinación o de proyección, un nodo con dos padres o hijo de sí mismo, una jerarquía con ciclos y
+  triángulos incompletos. Si el archivo es un FBX, un OBJ, un STL, un `.blend` o un ZIP, el mensaje lo dice.
+- **Se ignora, con un aviso:** animaciones, esqueletos (el modelo se ve en su postura de reposo), cámaras, luces, deformaciones, partes de
+  puntos o líneas, extensiones que no son necesarias y, de momento, los materiales (llegan en la 10B). También las extensiones
+  "necesarias" que solo cambian el **aspecto** (las de materiales, texturas y luces, como `KHR_materials_pbrSpecularGlossiness`): la forma
+  no depende de ellas, así que se importa la forma y se avisa. Los avisos se muestran al importar.
+- **Se arregla, con un aviso:** normales que no son números finitos (esa parte calcula las suyas por cara), y coordenadas de textura o
+  colores que no lo son (pasan a 0 y a blanco). Estos datos solo cambian cómo se ve el modelo, no su forma ni su sitio (D-095).
+- **Se tolera:** bytes detrás del final de un `.glb` y bloques de tipos desconocidos, la marca de orden de bytes de un `.gltf`, nombres que
+  no son texto válido (el objeto toma un nombre de reserva) y rotaciones que no miden 1 (se normalizan).
+
+Las dos relajaciones ("necesarias" de aspecto y valores que se arreglan) salieron de probar el lector con los modelos reales del equipo
+(D-096): un modelo pedía `KHR_materials_pbrSpecularGlossiness` como necesaria y otro, de más de un millón de triángulos, tenía normales
+que no eran números. Rechazarlos enteros por algo que no cambia su forma no ayudaba a nadie.
+
+## D-092 · Importar un modelo crea objetos de la escena (2026-11-27)
+
+**Archivo → Importar modelo...** lee el archivo y lo convierte en objetos, por `SceneEditor.ImportModel`:
+
+- Un objeto de arriba con el **nombre del archivo** (`robot.glb` → "robot"), en el primer punto libre junto a lo que se mira. De él
+  cuelgan los nodos del modelo, con sus nombres, posiciones, rotaciones y escalas. Una matriz se convierte en posición, rotación y escala.
+- Un objeto dibuja una sola malla: si la malla de un nodo tiene **varias partes**, cada una va en un hijo ("Brazo 1", "Brazo 2").
+- **Todo se deshace de una vez**, como crear una forma básica, y queda seleccionado el objeto de arriba.
+- Los objetos del mismo modelo **comparten sus mallas**, también en la GPU, aunque se importe varias veces.
+- **Nombres:** los de fuera pasan por `ObjectNames.Fit`: los caracteres de control se cambian por espacios, se cortan a 127 bytes sin partir
+  ningún carácter y, si no queda nada, se usa uno de reserva ("Nodo 3", "Malla 0").
+
+## D-093 · Formato de escena versión 4: la referencia al modelo (2026-11-27)
+
+Un objeto importado no guarda sus vértices: guarda de dónde salen. Su `MeshRenderer` lleva `"model"` (la ruta del archivo, relativa a la
+carpeta de la escena, como las texturas: D-085), `"modelMesh"` (qué malla) y `"modelPrimitive"` (qué parte), en lugar de `"mesh"`. Las
+versiones 1, 2 y 3 se siguen leyendo.
+
+- **Cada parte conserva su número** aunque se descarten otras al leer (por ejemplo, una de líneas): si no, la referencia apuntaría a otra.
+- **Al abrir la escena, los modelos se vuelven a leer.** Si uno no se puede leer, la escena se abre igual: sus objetos se ven como un cubo
+  con el tablero de aviso (`ModelPlaceholder`), conservan su referencia (guardar no la pierde) y se avisa una sola vez por modelo. Lo mismo
+  si el modelo ya no tiene la parte que se guardó (porque el archivo cambió).
+- **Un `MeshRenderer` sabe de dónde sale su malla** (`Source`, una `ModelMeshReference`); las formas básicas no lo necesitan.
+
+## D-094 · `ModelLibrary`: cada modelo se lee una vez (2026-11-27)
+
+Los modelos leídos se recuerdan por ruta (sin distinguir mayúsculas), también los que fallaron. Así, al abrir una escena con cien objetos
+del mismo modelo, el archivo se lee una vez, y todos comparten las mallas.
+
+- **El editor tiene una**, que usa al importar y al abrir escenas. "Importar modelo..." vuelve a leer el archivo, por si cambió; abrir o
+  empezar una escena la vacía. Al cambiar de escena también se liberan las mallas de la GPU, que se vuelven a subir cuando hacen falta.
+- **Recibe cómo leer** (`ModelLoader`, definido en el Engine, como `ImageLoader`): el editor le da `ModelFile.TryLoad`, y la prueba de humo,
+  un cargador que da su modelo desde la memoria.
+
+## D-095 · Normales, colores y coordenadas de un modelo (2026-11-27)
+
+- **Si una parte no trae normales, se calculan por cara**, como pide glTF: cada triángulo lleva la normal de su cara, y por eso sus
+  vértices dejan de compartirse.
+- **Toda dirección se normaliza dividiendo antes por su mayor componente.** Con números enormes (1e30), la longitud se desbordaría a
+  infinito y la dirección quedaría en 0; lo encontró la prueba de robustez (D-096). Una normal de longitud 0 pasa a ser "hacia arriba".
+- **Colores de los vértices** (`COLOR_0`): se usan, limitados a 0-1, y su alfa se ignora. **Coordenadas de textura** (`TEXCOORD_0`): se
+  leen ya, aunque las texturas del modelo llegan en la 10B. Los dos admiten enteros normalizados (de 0-255 o 0-65535 a 0-1).
+- **Tiras y abanicos de triángulos** se convierten en triángulos sueltos, con el sentido que indica glTF.
+- **Valores que no son números** (NaN o infinito): en las normales, toda la parte pasa a normales por cara, porque una sola normal mala
+  ya estropea la luz de sus triángulos; en las coordenadas de textura y los colores, se cambia el elemento entero (la pareja de
+  coordenadas por (0, 0) y el color por blanco opaco), no solo el número malo. Cada caso suma un aviso con el número de partes afectadas.
+  En las posiciones, las matrices y las transformaciones siguen siendo un error, porque deciden la forma y el sitio.
+
+## D-096 · Cómo se comprueba el lector glTF (2026-11-27)
+
+Como el de PNG (D-080), por caminos que no dependen unos de otros:
+
+1. **Archivos construidos a partir de la especificación** (`GltfBuilder`, en las pruebas): `.gltf` con los datos dentro o aparte, `.glb`,
+   cada tipo de índice, tiras, abanicos, normales que faltan, datos intercalados, accesores dispersos, enteros normalizados, matrices y
+   jerarquías.
+2. **Cada motivo de rechazo con su mensaje**, y los límites comprobando que no se reserva memoria antes de rechazar.
+3. **Robustez:** un `.glb` cortado en cada byte, cada bit cambiado, miles de daños al azar y miles de números del JSON cambiados por
+   valores extremos, con semilla fija. El lector solo puede devolver un modelo sano o lanzar `ModelFileException`.
+4. **La prueba de humo importa un modelo** escrito en memoria, con jerarquía, matriz y colores de vértice, y comprueba su color, su sitio y
+   que un clic lo elige. Y un objeto cuyo modelo "no existe" debe verse como el cubo con el tablero de aviso.
+5. **Errores provocados** en el lector, el formato y el editor, para comprobar que las pruebas los detectan.
+6. **Los modelos reales del equipo**, solo leídos (nunca modificados ni copiados al repositorio) con una herramienta temporal fuera del
+   proyecto: 36 archivos `.gltf` y `.glb`, que son 19 distintos. Se leen 16, de 1 a 1 930 nodos y hasta 1,1 millones de triángulos, en
+   menos de 0,3 segundos cada uno; los otros 3 superan los límites a propósito (uno ocupa 259 MB, otro pasa de 6 millones de índices y
+   otro, de 2 millones de vértices) y se rechazan con su motivo. Ninguno hizo fallar al lector. Con cada uno de los 16 se guardó una
+   escena de prueba, y el editor las abrió todas con `--scene`, las dibujó y se cerró con el código 0.
