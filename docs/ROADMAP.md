@@ -24,7 +24,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 7 | Herramientas de mover, rotar y escalar, más deshacer/rehacer | ✅ Completada |
 | 8 | Guardar y cargar escenas | ✅ Completada |
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
-| 9B | Texturas: coordenadas de textura, imágenes en el material | ⏳ En curso: hecho y verificado el lector de PNG (D-077 a D-080) |
+| 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10 | Importación de modelos (glTF) | ⏳ Pendiente |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
@@ -462,3 +462,43 @@ editor ni la versión (0.9.0): añade a `GVX.Assets` la lectura de imágenes que
   - el daño al azar no es exhaustivo: prueba 61 000 casos, no todos los posibles.
 - Limitaciones conocidas: no se aplica la gamma ni el perfil de color del archivo; de un PNG animado solo se lee la imagen principal; solo PNG (los JPEG se
   reconocen y se rechazan con un mensaje).
+
+## Fase 9B, segunda parte: texturas. Resultado verificado (2026-11-27)
+
+Aprobada con "Sí, toda la 9B" y "Los tres blancos" (cubo, plano y esfera). Versión 0.9.1. Sin dependencias nuevas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1126 de 1126 pruebas correctas (144 nuevas):
+  - rutas de textura (D-084): completas y locales sí; de red, de dispositivo, reservadas, relativas, a medias, con dos puntos de más, con caracteres no
+    válidos o medios caracteres, carpetas y de más de 1024 caracteres, no;
+  - el material y `SceneEditor.SetTexture`: poner, cambiar y quitar se deshacen por separado; una ruta no válida no cambia nada;
+  - las coordenadas de textura de cada forma: cada cara del cubo muestra la imagen entera, derecha y sin reflejar; el plano, con su parte alta hacia -Z; la
+    esfera, como un mapamundi, con el centro hacia +Z, la costura detrás sin triángulos que crucen la imagen y un vértice por franja en cada polo;
+  - formato versión 3: rutas relativas a la carpeta de la escena (también con `..` y con otra unidad), ida y vuelta, la carpeta movida, la normalización al
+    leer, 18 textos no válidos con su motivo, las versiones 1 y 2, y archivos de verdad (guardar, copiar la carpeta, una imagen que falta);
+  - `ImageFile.TryLoad`, el vértice de 44 bytes, el shader (atributo 3 y `u_Texture`) y el tablero de aviso.
+- `--smoke-test` en Debug y Release, con texturas creadas en memoria: el cubo inicial sin textura (con la blanca), dos caras del cubo creado (girado y estirado)
+  y los cuatro cuadrantes del plano (reflejado) con una textura de cuadrantes, y la esfera con una imagen que no existe (tablero de aviso). El punto de la
+  imagen de cada píxel se calcula en la prueba, aparte de `Primitives`, y el color coincide con el calculado: en este equipo, byte a byte. Recursos de GPU: 28 y 28
+  (21 con solo el cubo: 2 más que antes, las texturas blanca y de aviso). Código 0.
+- **Con el ratón y el teclado reales**, con permiso expreso del usuario para esta fase: 10 comprobaciones en Debug y 10 en Release, todas correctas. Cada una
+  guarda la escena en una carpeta temporal y la comprueba leyendo el archivo y el registro: elegir la textura del cubo, guardarla relativa, quitar con deshacer y
+  rehacer, cancelar el diálogo, rechazar un JPEG renombrado, esfera y plano con textura, abrir la escena sin la imagen (avisa y se ve el tablero), abrir una copia
+  de la carpeta (usa su imagen) y abrir una escena de la versión 2. Las capturas muestran la imagen derecha y sin reflejar en el cubo, el plano y la esfera.
+- Tras ver las capturas se mejoraron dos textos: el aviso al abrir nombra todos los objetos que usan la imagen que falta (antes, solo el primero), y el
+  Inspector ya no repite "No se pudo leer" ni la ruta entera. Se repitieron después las pruebas, la prueba de humo y las 20 comprobaciones con el ratón.
+- Errores provocados temporalmente y retirados después (cada archivo vuelve a quedar idéntico, comprobado con su huella): 44.
+  - 43 se detectan: los 28 del formato, las rutas, el material, deshacer y las coordenadas de cada forma, con las pruebas (7 también con la prueba de humo); los 15
+    de la GPU (atributo sin activar o leído de la normal, shader que voltea la imagen o cambia U por V, sin mipmaps, aviso suavizado, textura sin activar, todo
+    con la blanca, la que falta en blanco o sin textura con la de aviso, texturas sin liberar, el color del asa Y), con la prueba de humo (código 4, o 2 si quedan recursos
+    sin liberar); el shader que voltea la imagen y el tablero empezando por magenta, también con una prueba.
+  - 1 no se detecta: que la imagen no se repita fuera de 0 a 1. Hoy no cambia nada visible, porque las formas básicas solo usan coordenadas de 0 a 1; se
+    comprobará cuando los modelos (Fase 10) las usen.
+- Errores míos en los guiones, no en el motor: el editor arrancado por el guion no encontraba .NET (faltaba el SDK privado en su entorno); el cuadro del nombre
+  del diálogo Guardar no es hijo directo del diálogo; PowerShell no sabe el código de salida si no se pide antes el `Handle`; y una vez se tomó la consola
+  del editor por su ventana (ahora se busca la de GLFW).
+- **Sin comprobar:** girar la cámara para ver la costura y los polos de la esfera desde detrás, el parpadeo de lejos, el tooltip con la ruta y teñir una textura
+  con el color (9B.3, 9B.5, 9B.12); que la imagen se repita fuera de 0 a 1.
+- Limitaciones conocidas: sin corrección de gamma ni filtrado anisótropo; el alfa de la imagen se ignora (objetos opacos); una imagen modificada fuera del
+  editor no se vuelve a leer hasta elegirla de nuevo o abrir otra vez la escena; un objeto tiene una sola textura (sin mapas de normales ni de brillo).
+- Pendiente de una persona: 9B.3, 9B.5, 9B.12 y 9B.14 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

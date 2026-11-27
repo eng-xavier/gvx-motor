@@ -324,3 +324,32 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`
 
 - `--smoke-test` en Debug y Release: cada color iluminado que se lee de la imagen (caras de cubos, el plano con la luz puntual y la esfera aplastada) coincide
   con el que calcula `Lighting.Shade` en C#; en este equipo, byte a byte. Código 0.
+
+## Fase 9B: texturas
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. Hace falta una carpeta con alguna imagen PNG.
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 9B.1 | Mirar el cubo inicial y seleccionarlo | Es blanco, con un tono distinto en cada cara; seleccionado, lo rodea una caja naranja | 🖱️ Con ratón real |
+| 9B.2 | Con el cubo seleccionado, **Elegir...** en **Textura** y elegir un PNG | La imagen cubre cada cara, de pie en las laterales. El Inspector muestra el nombre del archivo y una vista previa | 🖱️ Con ratón real |
+| 9B.3 | Pasar el ratón por el nombre de la textura | Muestra la ruta entera | ⬜ Pendiente |
+| 9B.4 | Poner la misma imagen a un plano y a una esfera | El plano la muestra entera y derecha desde la vista inicial, y la esfera queda envuelta | 🖱️ Con ratón real |
+| 9B.5 | Cambiar el **Color** de un objeto con textura | La imagen se tiñe de ese color | ⬜ Pendiente |
+| 9B.6 | **Quitar**, **Ctrl+Z** y **Ctrl+Y** | Quitar deja el objeto liso; Ctrl+Z devuelve la imagen y Ctrl+Y la vuelve a quitar | 🖱️ Con ratón real |
+| 9B.7 | **Elegir...** y cancelar el diálogo | No cambia nada | 🖱️ Con ratón real |
+| 9B.8 | **Elegir...** un archivo que no es un PNG (por ejemplo, un JPEG renombrado a `.png`) | Una ventana dice que es un JPEG; el material no cambia | 🖱️ Con ratón real |
+| 9B.9 | Guardar la escena en la carpeta de la imagen y abrirla con el Bloc de notas | La textura aparece con su nombre, relativa: `"texture": "imagen.png"` | 🖱️ Con ratón real (leído por el script, no con el Bloc de notas) |
+| 9B.10 | Copiar la carpeta (escena e imagen) a otro sitio y abrir la copia | Usa la imagen de la copia | 🖱️ Con ratón real |
+| 9B.11 | Cambiar el nombre de la imagen y volver a abrir la escena | Se abre, con una ventana de avisos que nombra la textura; el objeto se ve con un tablero magenta y negro y el Inspector dice por qué | 🖱️ Con ratón real |
+| 9B.12 | Girar la cámara alrededor de una esfera con textura, y acercarse y alejarse | Detrás (en la costura) y en los polos no hay franjas raras; de cerca se ve suave y de lejos no parpadea | ⬜ Pendiente |
+| 9B.13 | Abrir una escena guardada con la Fase 9A | Se abre igual, sin texturas y con su material | 🖱️ Con ratón real |
+| 9B.14 | Usar las texturas un rato | Resulta cómodo y la imagen se ve bien | ⬜ Pendiente |
+
+### Comprobaciones automáticas ya verificadas
+
+- `--smoke-test` en Debug y Release, con texturas creadas en memoria: el cubo inicial sin textura, dos caras del cubo creado y los cuatro cuadrantes del
+  plano con la de cuadrantes, y la esfera con el tablero de aviso. Cada color leído coincide con el calculado aparte, con el punto de la imagen calculado
+  también aparte. La escena pasa por el formato con las texturas relativas. Código 0.
+- Con el ratón y el teclado reales, 10 comprobaciones en Debug y 10 en Release: cada una guarda la escena en una carpeta temporal y la comprueba leyendo
+  el archivo y el registro.

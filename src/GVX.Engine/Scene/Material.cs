@@ -1,13 +1,18 @@
 using System.Numerics;
+using GVX.Engine.Imaging;
 
 namespace GVX.Engine.Scene;
 
 /// <summary>Los valores de un material en un momento dado, para poder volver a ellos.</summary>
-public readonly record struct MaterialState(Vector3 Color, float Glossiness);
+/// <param name="Color">Color de la superficie.</param>
+/// <param name="Glossiness">Brillo, de 0 a 1.</param>
+/// <param name="TexturePath">Ruta completa del archivo de la textura, o <c>null</c> si no tiene.</param>
+public readonly record struct MaterialState(Vector3 Color, float Glossiness, string? TexturePath = null);
 
 /// <summary>
-/// Cómo responde la superficie de un objeto a la luz: su color y lo pulida que está. Cada <see cref="MeshRenderer"/> tiene
-/// el suyo. El color se multiplica por el de cada vértice: con el blanco por defecto, el cubo conserva sus caras de colores.
+/// Cómo responde la superficie de un objeto a la luz: su color, su textura y lo pulida que está. Cada
+/// <see cref="MeshRenderer"/> tiene el suyo. El color final es el del vértice por el del material por el de la textura:
+/// las formas básicas son blancas, así que lo deciden el material y la textura.
 /// </summary>
 public sealed class Material
 {
@@ -19,10 +24,11 @@ public sealed class Material
 
     private Vector3 _color = DefaultColor;
     private float _glossiness = DefaultGlossiness;
+    private string? _texturePath;
 
     public static Vector3 DefaultColor => Vector3.One;
 
-    /// <summary>Color de la superficie, cada componente de 0 a 1.</summary>
+    /// <summary>Color de la superficie, cada componente de 0 a 1. Con textura, la tiñe; en blanco, la deja tal cual.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Si algún componente no es un número entre 0 y 1.</exception>
     public Vector3 Color
     {
@@ -57,6 +63,26 @@ public sealed class Material
         }
     }
 
+    /// <summary>
+    /// La imagen que cubre la superficie: la ruta completa de su archivo, o <c>null</c> si no tiene. El material guarda
+    /// solo la ruta; quien dibuja lee el archivo. Si el archivo falta o está dañado, la ruta se conserva y el objeto se
+    /// dibuja con una textura de aviso.
+    /// </summary>
+    /// <exception cref="ArgumentException">Si la ruta no sirve como textura (ver <see cref="TexturePaths"/>).</exception>
+    public string? TexturePath
+    {
+        get => _texturePath;
+        set
+        {
+            if (value is not null && TexturePaths.DescribeProblem(value) is string problem)
+            {
+                throw new ArgumentException($"No se puede usar esa textura: {problem}.", nameof(value));
+            }
+
+            _texturePath = value;
+        }
+    }
+
     /// <summary>Intensidad del reflejo: tanta como el brillo.</summary>
     public float SpecularStrength => _glossiness;
 
@@ -67,12 +93,26 @@ public sealed class Material
     public static bool IsValidColor(Vector3 color) =>
         color.X >= 0f && color.X <= 1f && color.Y >= 0f && color.Y <= 1f && color.Z >= 0f && color.Z <= 1f;
 
-    public MaterialState Capture() => new(_color, _glossiness);
+    public MaterialState Capture() => new(_color, _glossiness, _texturePath);
 
-    /// <exception cref="ArgumentOutOfRangeException">Si algún valor no es válido.</exception>
+    /// <summary>Vuelve a unos valores guardados. Si alguno no es válido, el material no cambia.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Si el color o el brillo no son válidos.</exception>
+    /// <exception cref="ArgumentException">Si la ruta de la textura no es válida.</exception>
     public void Restore(MaterialState state)
     {
-        Color = state.Color;
-        Glossiness = state.Glossiness;
+        MaterialState previous = Capture();
+        try
+        {
+            Color = state.Color;
+            Glossiness = state.Glossiness;
+            TexturePath = state.TexturePath;
+        }
+        catch (ArgumentException)
+        {
+            _color = previous.Color;
+            _glossiness = previous.Glossiness;
+            _texturePath = previous.TexturePath;
+            throw;
+        }
     }
 }

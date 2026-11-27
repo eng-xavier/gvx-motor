@@ -17,6 +17,7 @@ public sealed class GpuMesh : IDisposable
     public const int PositionAttribute = 0;
     public const int ColorAttribute = 1;
     public const int NormalAttribute = 2;
+    public const int TexCoordAttribute = 3;
 
     private readonly int _vertexArray;
     private readonly int _vertexBuffer;
@@ -50,14 +51,17 @@ public sealed class GpuMesh : IDisposable
             mesh.Indices.ToArray(),
             BufferUsageHint.StaticDraw);
 
-        // Cómo leer cada vértice: 3 floats de posición desde el byte 0, 3 de color desde el byte 12 y 3 de normal desde el
-        // byte 24, saltando 36 bytes (el tamaño de un vértice) para pasar al siguiente. Un shader que no usa la normal la ignora.
+        // Cómo leer cada vértice: 3 floats de posición desde el byte 0, 3 de color desde el byte 12, 3 de normal desde el
+        // byte 24 y 2 de coordenadas de textura desde el byte 36, saltando 44 bytes (el tamaño de un vértice) para pasar
+        // al siguiente. Un shader que no usa la normal o las coordenadas de textura las ignora.
         GL.VertexAttribPointer(PositionAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.PositionOffset);
         GL.EnableVertexAttribArray(PositionAttribute);
         GL.VertexAttribPointer(ColorAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.ColorOffset);
         GL.EnableVertexAttribArray(ColorAttribute);
         GL.VertexAttribPointer(NormalAttribute, 3, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.NormalOffset);
         GL.EnableVertexAttribArray(NormalAttribute);
+        GL.VertexAttribPointer(TexCoordAttribute, 2, VertexAttribPointerType.Float, false, Vertex.SizeInBytes, Vertex.TexCoordOffset);
+        GL.EnableVertexAttribArray(TexCoordAttribute);
 
         // Se desactiva primero el VAO para que conserve su EBO.
         GL.BindVertexArray(0);

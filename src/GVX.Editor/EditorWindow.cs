@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using System.Numerics;
+using GVX.Assets.Images;
 using GVX.Assets.Scenes;
 using GVX.Editor.ImGuiBackend;
 using GVX.Editor.Panels;
 using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
+using GVX.Engine.Imaging;
 using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
@@ -34,6 +36,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     // Tipos de archivo de los diálogos: pares de descripción y patrón, separados por \0.
     private const string SceneFilter = "Escenas de GVX Motor (*.gvxscene)\0*.gvxscene\0";
     private const string OpenFilter = SceneFilter + "Todos los archivos (*.*)\0*.*\0";
+    private const string ImageDialogFilter = "Imágenes PNG (*.png)\0*.png\0Todos los archivos (*.*)\0*.*\0";
 
     // Nombre que se propone al guardar por primera vez.
     private const string SuggestedFileName = "Escena" + SceneFile.Extension;
@@ -51,6 +54,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     // Sin luz, para la cuadrícula y el resaltado; con luz, para los objetos.
     private Shader? _shader;
     private Shader? _litShader;
+    private TextureCache? _textures;
     private SceneRenderer? _sceneRenderer;
     private GpuMesh? _grid;
     private GpuMesh? _selectionBox;
@@ -155,7 +159,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         Log.Info($"Interfaz: Dear ImGui {ImGuiController.Version}");
 
-        _sceneRenderer = new SceneRenderer(_renderer, _litShader!);
+        // La prueba de humo no lee imágenes del disco: las suyas se crean en memoria.
+        _textures = new TextureCache(_smokeTest ? EditorSmokeTest.LoadImage : ImageFile.TryLoad);
+        _sceneRenderer = new SceneRenderer(_renderer, _litShader!, _textures);
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
         _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
@@ -174,7 +180,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         if (_smokeTest)
         {
-            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer);
+            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer, _textures);
             _smokeTestRun.PrepareScene();
         }
 
@@ -335,7 +341,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         base.OnRenderFrame(args);
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
-        if (_renderer is null || _shader is null || _sceneRenderer is null || _grid is null || _selectionBox is null ||
+        if (_renderer is null || _shader is null || _sceneRenderer is null || _textures is null || _grid is null || _selectionBox is null ||
             _imGui is null || _sceneFramebuffer is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
@@ -353,6 +359,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _orbitCamera,
             _sceneEditor,
             _sceneFramebuffer.ColorTextureHandle,
+            _textures,
             _renderer.Info.Renderer,
             _renderer.Info.VersionText,
             GLResources.Alive,
@@ -415,12 +422,20 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _exitRequestedByWindow = true;
     }
 
-    /// <summary>Atiende lo pedido en este fotograma: una orden del menú Archivo, la X de la ventana o una respuesta.</summary>
+    /// <summary>
+    /// Atiende lo pedido en este fotograma: una orden del menú Archivo, la X de la ventana, una respuesta o elegir una
+    /// textura.
+    /// </summary>
     private void HandleDocumentRequests()
     {
         if (_editorUi.TakeSaveAnswer() is SaveChoice answer)
         {
             _document.Answer(answer);
+        }
+
+        if (_editorUi.TakeTextureRequest() is GameObject textureTarget)
+        {
+            ChooseTexture(textureTarget);
         }
 
         if (_editorUi.TakeRequestedCommand() is DocumentCommand command)
@@ -434,6 +449,43 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             Log.Info("Cerrar la ventana con cambios sin guardar.");
             _document.Execute(DocumentCommand.Exit);
         }
+    }
+
+    /// <summary>
+    /// "Elegir..." del campo Textura: pregunta qué imagen usar y, solo si se puede leer, se la pone al material (se puede
+    /// deshacer). Si no se puede, lo explica y el material se queda como estaba.
+    /// </summary>
+    private void ChooseTexture(GameObject target)
+    {
+        // El diálogo se pidió en el fotograma anterior: el objeto puede haber dejado de existir o de tener malla.
+        if (_textures is null || !_sceneEditor.Scene.Objects.Contains(target) || target.GetComponent<MeshRenderer>() is null)
+        {
+            return;
+        }
+
+        if (FileDialogs.ChooseOpenPath("Elegir textura", ImageDialogFilter) is not string path)
+        {
+            return;
+        }
+
+        if (TexturePaths.DescribeProblem(path) is string pathProblem)
+        {
+            Log.Warning($"No se puede usar '{path}' como textura: {pathProblem}.");
+            _editorUi.ShowMessage("No se puede usar esa textura", $"No se puede usar '{path}' como textura: {pathProblem}.");
+            return;
+        }
+
+        // Se vuelve a leer aunque ya estuviera en la caché: quizá el archivo cambió desde entonces.
+        _textures.Forget(path);
+        if (_textures.GetProblem(path) is string imageProblem)
+        {
+            _editorUi.ShowMessage("No se pudo leer la imagen", imageProblem);
+            return;
+        }
+
+        _sceneEditor.SetTexture(target, path);
+        Texture2D texture = _textures.Get(path);
+        Log.Info($"Textura de '{target.Name}': '{path}' ({texture.Width}x{texture.Height} píxeles).");
     }
 
     private void UpdateTitle()
@@ -455,10 +507,14 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _sceneEditor.History.Clear();
     }
 
-    /// <summary>Tras cambiar de escena: nada de la anterior queda pendiente y la cámara vuelve a la vista inicial.</summary>
+    /// <summary>
+    /// Tras cambiar de escena: nada de la anterior queda pendiente, sus texturas se liberan (y las de la nueva se leen de
+    /// nuevo: quizá los archivos cambiaron) y la cámara vuelve a la vista inicial.
+    /// </summary>
     private void AfterSceneChanged()
     {
         _editorUi.ResetForNewScene();
+        _textures?.Clear();
         _orbitCamera.Frame(CubePosition, HomeDistance);
         _orbitCamera.Orbit(HomeAzimuthDegrees - _orbitCamera.AzimuthDegrees, HomeElevationDegrees - _orbitCamera.ElevationDegrees);
     }
@@ -507,12 +563,66 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             Log.Warning(warning);
         }
 
-        if (result.Warnings.Count > 0)
+        // Una textura que falta no impide abrir la escena (sus objetos se ven con el tablero de aviso), pero se dice.
+        List<string> warnings = [.. result.Warnings, .. DescribeTextureProblems()];
+        if (warnings.Count > 0)
         {
-            _editorUi.ShowMessage("La escena se abrió con avisos", string.Join(Environment.NewLine, result.Warnings));
+            _editorUi.ShowMessage("La escena se abrió con avisos", string.Join(Environment.NewLine, warnings));
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Lee ya las texturas de la escena y explica las que no se pudieron leer: una vez cada imagen, con los objetos que la
+    /// usan.
+    /// </summary>
+    private List<string> DescribeTextureProblems()
+    {
+        var problems = new List<string>();
+        if (_textures is null)
+        {
+            return problems;
+        }
+
+        var users = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (GameObject gameObject in _sceneEditor.Scene.Objects)
+        {
+            if (gameObject.GetComponent<MeshRenderer>()?.Material.TexturePath is string texturePath)
+            {
+                if (!users.TryGetValue(texturePath, out List<string>? names))
+                {
+                    names = [];
+                    users.Add(texturePath, names);
+                    order.Add(texturePath);
+                }
+
+                names.Add($"'{gameObject.Name}'");
+            }
+        }
+
+        foreach (string texturePath in order)
+        {
+            if (_textures.GetProblem(texturePath) is string problem)
+            {
+                problems.Add($"Textura de {JoinNames(users[texturePath])}: {problem}");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>"'Cubo'", "'Cubo' y 'Esfera'", "'Cubo', 'Esfera' y 'Plano'" o "'Cubo', 'Esfera', 'Plano' y 4 más".</summary>
+    private static string JoinNames(List<string> names)
+    {
+        const int MaxNames = 3;
+        if (names.Count > MaxNames)
+        {
+            return $"{string.Join(", ", names.Take(MaxNames))} y {names.Count - MaxNames} más";
+        }
+
+        return names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} y {names[^1]}";
     }
 
     void ISceneDocumentHost.StartNewScene()
@@ -558,6 +668,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _selectionBox?.Dispose();
         _grid?.Dispose();
         _sceneRenderer?.Dispose();
+        _textures?.Dispose();
         _litShader?.Dispose();
         _shader?.Dispose();
         base.OnUnload();

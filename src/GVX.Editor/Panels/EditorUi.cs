@@ -5,6 +5,7 @@ using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
 using GVX.Engine.Scene;
+using GVX.Rendering;
 using GVX.Rendering.OpenGL;
 using ImGuiNET;
 
@@ -16,6 +17,7 @@ internal sealed record EditorUiData(
     OrbitCamera Camera,
     SceneEditor Editor,
     int SceneTextureHandle,
+    TextureCache Textures,
     string GpuName,
     string OpenGLVersion,
     int GpuResources,
@@ -94,6 +96,14 @@ internal sealed class EditorUi
     // Largo de la flecha de una luz direccional, como parte de la altura visible a su distancia: se ve siempre igual de larga.
     private const float LightArrowScreenFraction = 0.12f;
 
+    // Lado de la vista previa de la textura en el Inspector, en letras: crece con el tamaño del texto.
+    private const float TexturePreviewLetters = 6f;
+
+    // Ancho de los avisos del Inspector, en letras.
+    private const float InspectorWrapLetters = 22f;
+
+    private static readonly Vector4 WarningTextColor = new(1f, 0.75f, 0.3f, 1f);
+
     private enum PropertyKind
     {
         None,
@@ -136,6 +146,10 @@ internal sealed class EditorUi
 
     // Lo pedido en el menú Archivo o con un atajo; el editor lo atiende al terminar el fotograma.
     private DocumentCommand? _requestedCommand;
+
+    // El objeto al que se le quiere elegir textura con "Elegir...": también espera al final del fotograma, porque el
+    // diálogo de Windows detiene el programa hasta que se cierra.
+    private GameObject? _textureRequest;
 
     // "¿Guardar los cambios?": la escena por la que se pregunta, si se debe abrir la ventana y la respuesta que aún no se recogió.
     private string? _savePromptScene;
@@ -194,7 +208,7 @@ internal sealed class EditorUi
         BuildDockSpace();
         BuildHierarchyPanel(data.Editor);
         BuildScenePanel(data);
-        BuildInspectorPanel(data.Editor);
+        BuildInspectorPanel(data.Editor, data.Textures);
         BuildStatsPanel(data);
         BuildAboutWindow(data);
         BuildSavePrompt();
@@ -209,6 +223,14 @@ internal sealed class EditorUi
         DocumentCommand? command = _requestedCommand;
         _requestedCommand = null;
         return command;
+    }
+
+    /// <summary>Recoge el objeto al que se pidió elegir una textura, si lo hay, y lo olvida.</summary>
+    public GameObject? TakeTextureRequest()
+    {
+        GameObject? target = _textureRequest;
+        _textureRequest = null;
+        return target;
     }
 
     /// <summary>Muestra "¿Guardar los cambios?" hasta que se responda. La respuesta se recoge con <see cref="TakeSaveAnswer"/>.</summary>
@@ -251,6 +273,7 @@ internal sealed class EditorUi
         _draggedObject = null;
         _pendingChild = null;
         _pendingParent = null;
+        _textureRequest = null;
         _nameFieldActive = false;
         _transformFieldActive = false;
         _hoveredAxis = GizmoAxis.None;
@@ -901,15 +924,15 @@ internal sealed class EditorUi
     private static Vector2 ToWindow(Vector3 point, Camera camera, SceneViewport viewport) =>
         viewport.ImagePointToWindow(camera.WorldToPixel(point, viewport.PixelWidth, viewport.PixelHeight));
 
-    /// <summary>El color de un asa: el mismo de ese eje en la cuadrícula y en las caras del cubo.</summary>
+    /// <summary>El color de un asa: rojo, verde y azul para X, Y y Z, los mismos de los ejes de la cuadrícula.</summary>
     private static Vector3 GetGizmoColor(GizmoAxis axis) => axis switch
     {
         GizmoAxis.X => Primitives.GridAxisXColor,
-        GizmoAxis.Y => Primitives.CubeFaceColors[2],
+        GizmoAxis.Y => Primitives.AxisYColor,
         _ => Primitives.GridAxisZColor,
     };
 
-    private void BuildInspectorPanel(SceneEditor editor)
+    private void BuildInspectorPanel(SceneEditor editor, TextureCache textures)
     {
         Inspector = null;
         InspectedObject = null;
@@ -930,7 +953,7 @@ internal sealed class EditorUi
                 BuildTransformFields(editor, selected);
                 if (selected.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
                 {
-                    BuildMaterialSection(editor, selected, meshRenderer);
+                    BuildMaterialSection(editor, selected, meshRenderer, textures);
                 }
 
                 if (selected.GetComponent<Light>() is Light light)
@@ -1027,8 +1050,11 @@ internal sealed class EditorUi
     private static bool DragVector(string label, ref Vector3 value, float speed) =>
         ImGui.DragFloat3(label, ref value, speed, -MaxTransformValue, MaxTransformValue, "%.2f", ImGuiSliderFlags.AlwaysClamp);
 
-    /// <summary>Color y brillo del material. Cada edición entera (un arrastre, una vez el selector de color) se deshace de una vez.</summary>
-    private void BuildMaterialSection(SceneEditor editor, GameObject selected, MeshRenderer meshRenderer)
+    /// <summary>
+    /// Color, brillo y textura del material. Cada edición entera (un arrastre, una vez el selector de color, elegir o
+    /// quitar la textura) se deshace de una vez.
+    /// </summary>
+    private void BuildMaterialSection(SceneEditor editor, GameObject selected, MeshRenderer meshRenderer, TextureCache textures)
     {
         Material material = meshRenderer.Material;
         MaterialState before = material.Capture();
@@ -1057,7 +1083,66 @@ internal sealed class EditorUi
             _materialBefore ??= before;
         }
 
+        BuildTextureField(editor, selected, material, textures);
         ImGui.TextUnformatted($"Malla: {meshRenderer.Mesh.VertexCount} vértices, {meshRenderer.Mesh.TriangleCount} triángulos");
+    }
+
+    /// <summary>
+    /// El nombre del archivo de la textura (la ruta entera, al pasar el ratón), los botones para elegirla y quitarla, una
+    /// vista previa y, si la imagen no se pudo leer, el motivo. "Elegir..." no abre aquí el diálogo: lo pide, y el editor
+    /// lo abre al terminar el fotograma.
+    /// </summary>
+    private void BuildTextureField(SceneEditor editor, GameObject selected, Material material, TextureCache textures)
+    {
+        string? path = material.TexturePath;
+        ImGui.TextUnformatted(path is null ? "Textura: ninguna" : $"Textura: {Path.GetFileName(path)}");
+        if (path is not null && ImGui.IsItemHovered())
+        {
+            // Un tooltip con TextUnformatted, no SetTooltip: un "%" en la ruta no debe tomarse como formato.
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(path);
+            ImGui.EndTooltip();
+        }
+
+        if (ImGui.Button("Elegir...##textura"))
+        {
+            _textureRequest = selected;
+        }
+
+        if (path is null)
+        {
+            return;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Quitar##textura"))
+        {
+            // Si había una edición del material sin anotar, primero esa: cada una se deshace por separado.
+            if (_propertyEdit != PropertyKind.None)
+            {
+                FinishPropertyEdit(editor);
+            }
+
+            editor.SetTexture(selected, null);
+            Log.Info($"Textura de '{selected.Name}' quitada.");
+            return;
+        }
+
+        Texture2D texture = textures.Get(path);
+        float side = ImGui.GetFontSize() * TexturePreviewLetters;
+        float scale = side / Math.Max(texture.Width, texture.Height);
+        ImGui.Image(texture.Handle, new Vector2(texture.Width * scale, texture.Height * scale));
+
+        if (textures.GetProblem(path) is string problem)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, WarningTextColor);
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (ImGui.GetFontSize() * InspectorWrapLetters));
+            // La ruta entera está en el nombre (al pasar el ratón): aquí basta el nombre del archivo.
+            string shortProblem = problem.Replace(path, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase);
+            ImGui.TextUnformatted($"Se ve un tablero magenta en su lugar. {shortProblem}");
+            ImGui.PopTextWrapPos();
+            ImGui.PopStyleColor();
+        }
     }
 
     /// <summary>Clase, color, intensidad y alcance de la luz. La dirección de una direccional se cambia girando el objeto.</summary>

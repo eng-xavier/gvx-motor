@@ -7,11 +7,11 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.9.0, Fase 9A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+**Versión 0.9.1, Fase 9B completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
 esferas y luces, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
-arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja blanca,
+arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
 sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
-tiene su material, con color y brillo. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
+tiene su material, con color, brillo y una textura: una imagen PNG, leída por un lector propio. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
 de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -70,6 +70,10 @@ nueva o salir con cambios, el editor pregunta: **Guardar**, **No guardar** o **C
 se escribe uno temporal que sustituye al anterior solo cuando está completo. Un archivo roto o de otra versión no se abre a medias:
 el editor explica qué falla y la escena actual no cambia. El formato está en [D-060](docs/DECISIONS.md).
 
+La escena guarda la ruta de cada textura, no la imagen, y relativa a su propia carpeta: guarda las imágenes junto a la escena (o en
+una subcarpeta) y podrás mover o copiar la carpeta entera. Si al abrir falta alguna imagen, la escena se abre igual y una ventana dice
+cuál ([D-085](docs/DECISIONS.md)).
+
 ### Controles de la cámara
 
 | Acción | Control |
@@ -94,6 +98,7 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Cambiar posición, rotación o escala | Arrastrar un asa en la **Escena** (ver abajo), arrastrar el número en el Inspector, o doble clic para escribirlo |
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
 | Material | En el Inspector, **Color** (con su selector) y **Brillo**, de mate a pulido |
+| Textura | En el Inspector, **Elegir...** abre una imagen PNG y **Quitar** la quita. Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
 
@@ -152,8 +157,8 @@ solo a lo seleccionado, un clic debe elegir lo que se ve en cada punto, los ejes
 que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben tener el color de fondo. En
 la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
 manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
-cambio, mueve un objeto con el manipulador, añade luces y materiales y pasa la escena entera por el formato de archivo, en memoria: todo lo
-demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
+cambio, mueve un objeto con el manipulador, añade luces, materiales y texturas (creadas en memoria) y pasa la escena entera por el formato de archivo, en memoria: todo lo
+demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz, con el color que la textura tiene en ese punto. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
 pruebas automáticas se cierran sin preguntar por los cambios. El código de salida indica el resultado:
 
 | Código | Significado |

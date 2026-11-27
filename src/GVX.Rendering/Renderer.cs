@@ -37,14 +37,18 @@ public sealed class Renderer
     public const string LightVectorsUniform = "u_LightVectors";
     public const string LightRadianceUniform = "u_LightRadiance";
     public const string LightRangesUniform = "u_LightRanges";
+    public const string TextureUniform = "u_Texture";
 
     /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz y el material.</summary>
     public static IReadOnlyList<string> LitUniforms { get; } =
     [
         ModelUniform, ViewUniform, ProjectionUniform, NormalMatrixUniform, MaterialColorUniform, SpecularStrengthUniform,
         SpecularExponentUniform, AmbientUniform, CameraPositionUniform, LightCountUniform, LightVectorsUniform,
-        LightRadianceUniform, LightRangesUniform,
+        LightRadianceUniform, LightRangesUniform, TextureUniform,
     ];
+
+    // La textura del material se lee de la primera unidad de texturas.
+    private const int TextureSlot = 0;
 
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
@@ -151,9 +155,18 @@ public sealed class Renderer
     }
 
     /// <summary>Dibuja una malla iluminada, con su material. Antes hay que llamar a <see cref="SetLighting"/>.</summary>
-    public void DrawLit(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera, Material material)
+    /// <param name="mesh">La malla.</param>
+    /// <param name="shader">El shader con luz.</param>
+    /// <param name="model">Dónde está el objeto.</param>
+    /// <param name="camera">Desde dónde se mira.</param>
+    /// <param name="material">El color y el brillo.</param>
+    /// <param name="texture">
+    /// La textura del material, de <see cref="TextureCache.Get"/>: la blanca si no tiene, así el color no cambia.
+    /// </param>
+    public void DrawLit(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera, Material material, Texture2D texture)
     {
         ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(texture);
 
         GL.FrontFace(Transform.IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
 
@@ -165,6 +178,11 @@ public sealed class Renderer
         shader.SetVector3(MaterialColorUniform, material.Color);
         shader.SetFloat(SpecularStrengthUniform, material.SpecularStrength);
         shader.SetFloat(SpecularExponentUniform, material.SpecularExponent);
+
+        // El shader no recibe la textura, sino el número de la unidad de la que leerla.
+        GL.ActiveTexture(TextureUnit.Texture0 + TextureSlot);
+        GL.BindTexture(TextureTarget.Texture2D, texture.Handle);
+        shader.SetInt(TextureUniform, TextureSlot);
         mesh.Draw();
     }
 

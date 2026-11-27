@@ -769,3 +769,124 @@ Un lector propio solo vale si se demuestra que lee bien y que no se rompe. Se co
 5. **Errores provocados** en el propio lector, para comprobar que las pruebas los detectan.
 
 Los resultados están en [ROADMAP.md](ROADMAP.md).
+
+## D-081 · Coordenadas de textura en el vértice, con (0, 0) arriba a la izquierda (2026-11-27)
+
+Cada vértice lleva ahora dos números más, `TexCoord` (U y V): el punto de la imagen que le toca. `Vertex` pasa de 36 a 44 bytes y `GpuMesh` los entrega al
+shader como atributo 3. Los constructores de antes siguen sirviendo y dejan (0, 0).
+
+- **(0, 0) es la esquina de arriba a la izquierda de la imagen** y (1, 1) la de abajo a la derecha: la misma convención que glTF (Fase 10) y que `ImageData`,
+  cuyas filas van de arriba abajo. OpenGL pone el origen abajo, pero da igual: la imagen se sube tal cual, la primera fila en V = 0, y las mallas usan la misma
+  convención. Así no hay que voltear nada, ni al subir la imagen ni al importar modelos.
+
+## D-082 · Las formas básicas son blancas; el resaltado pasa a naranja (2026-11-27)
+
+El cubo tenía un color por cara y el plano y la esfera, los suyos. Con materiales (Fase 9A) eso estorbaba: un cubo con material rojo no se veía rojo, porque su
+cara azul por rojo da un azul oscuro (limitación apuntada en la 9A). Con texturas sería peor. El usuario eligió **"los tres blancos"**: cubo, plano y esfera.
+
+- **El color de un objeto es el del vértice por el del material por el de la textura** (y después la luz). Con vértices blancos, deciden el material y la
+  textura; las caras del cubo se siguen distinguiendo porque la luz les llega con ángulos distintos.
+- **El resaltado del objeto seleccionado pasa de blanco a naranja** (`Primitives.SelectionColor`), porque en blanco no se distinguiría sobre las formas
+  blancas. Este cambio no se consultó antes; se comunicó al usuario.
+- **El asa Y del manipulador** tomaba el verde de la cara de arriba del cubo. Ahora tiene su propio color, `Primitives.AxisYColor`, el mismo verde.
+- La prueba de humo ya no reconoce una cara por su color: calcula el que debe tener cada punto (D-089).
+
+## D-083 · Cómo cubre la textura cada forma (2026-11-27)
+
+La regla: **vista desde fuera, la imagen nunca se ve como en un espejo**, y donde hay un "arriba" natural, queda de pie.
+
+- **Cubo:** cada cara lleva la imagen entera (por eso sus caras no comparten vértices). En las cuatro laterales, de pie; en la de arriba, con la parte alta
+  de la imagen hacia -Z, y en la de abajo, hacia +Z.
+- **Plano:** la imagen entera, con su parte alta hacia -Z. Así, vista desde la cámara inicial, queda derecha.
+- **Esfera:** como un mapamundi. El ancho de la imagen da la vuelta entera y el alto va de polo a polo; el centro de la imagen mira a +Z. Esto obliga a dos
+  cosas (ver CONCEPTS, sección 58):
+  - **una costura detrás, en -Z:** una columna de vértices repetida en el mismo sitio, uno con U = 0 y otro con U = 1. Sin ella, el último triángulo iría de
+    U = 0,97 a U = 0,03 y la GPU pintaría en él la imagen entera, comprimida y al revés;
+  - **un vértice por cada división en cada polo,** cada uno con la U del centro de su franja. Un polo es un solo punto del espacio, pero no de la imagen.
+
+  La esfera de 32 × 16 pasa de 482 a 559 vértices; los triángulos son los mismos (960).
+
+## D-084 · El material guarda solo la ruta, y no cualquier ruta (2026-11-27)
+
+`Material.TexturePath` es la ruta completa del archivo de la imagen, o `null`. El material no guarda los píxeles: los lee quien dibuja (D-086). Así el Engine
+no sabe leer archivos, cambiar de imagen se puede deshacer como cualquier otro cambio del material (`SceneEditor.SetTexture`) y el archivo de escena solo
+guarda texto.
+
+Una ruta puede venir de un archivo de escena que escribió otra persona, así que `TexturePaths` solo acepta **la ruta completa de un archivo en un disco de este
+equipo**. Lo que rechaza, y por qué:
+
+| Se rechaza | Por qué |
+|---|---|
+| Rutas que empiezan por dos barras (`\\servidor\carpeta`, `\\.\`, `\\?\`) | Con solo intentar abrir una de red, Windows se conecta a ese equipo y le envía datos del inicio de sesión del usuario. Las de dispositivo abren otra cosa que un archivo |
+| Nombres reservados (`CON`, `NUL`, `COM1`, `LPT1`...), con cualquier terminación | Abrir `COM1.png` no abre un archivo: abre el puerto |
+| Dos puntos después de la unidad (`imagen.png:oculto`) | Nombran flujos de datos ocultos de NTFS |
+| Rutas relativas o a medias (`imagen.png`, `\imagen.png`, `C:imagen.png`) | Dependen de la carpeta o la unidad en la que esté el programa |
+| Caracteres que no pueden estar en un nombre, de control o medios caracteres sueltos | No son un archivo, o no se podrían escribir en la escena (UTF-8) |
+| Una carpeta, una ruta vacía o de más de 1024 caracteres | No son una imagen |
+
+El material lanza `ArgumentException` con una ruta así, y `Restore` lo deja como estaba.
+
+## D-085 · Formato de escena versión 3: la textura, relativa a la escena (2026-11-27)
+
+El `MeshRenderer` admite una propiedad más, `"texture"`. Sin textura no se escribe, así que una escena sin texturas no cambia de aspecto (solo dice
+`"version": 3`). Las versiones 1 y 2 se siguen leyendo.
+
+- **Al guardar, la ruta se escribe relativa a la carpeta de la escena** si están en la misma unidad, y con barras `/`: `"texture": "texturas/ladrillo.png"`.
+  Así una carpeta con su escena y sus imágenes se puede mover o copiar a otro equipo y sigue funcionando. En otra unidad se escribe la ruta completa.
+  `SceneSerializer.Serialize` y `Deserialize` reciben la carpeta; `SceneFile` la saca de la ruta del archivo.
+- **Al leer, la ruta se resuelve contra la carpeta de la escena** y se normaliza (fuera los `..`), y pasa las reglas de D-084 dos veces: antes de pedirle a
+  Windows la ruta completa, para que no reciba cualquier cosa, y después, para que lo que resulte también valga. Una ruta "a medias" o una relativa sin
+  carpeta (al leer desde texto) son un error con su motivo.
+- **La imagen no se abre al leer la escena.** Si falta o está dañada, la escena se abre igual: sus objetos se ven con el tablero de aviso (D-086) y el editor
+  lo dice en la ventana de avisos.
+- La ruta se escribe escapada para JSON (`JsonEncodedText`), con los acentos tal cual, como los nombres.
+
+## D-086 · `TextureCache`: cada imagen se lee y se sube una vez (2026-11-27)
+
+Las texturas viven en Rendering, en una caché por ruta (sin distinguir mayúsculas, como Windows). La primera vez que un objeto pide una ruta se lee el
+archivo y se sube a la GPU; después se reutiliza, aunque la usen cien objetos.
+
+- **Rendering no lee archivos** (eso es de Assets, y Rendering no depende de Assets): quien crea la caché le pasa una función que lee imágenes,
+  `ImageLoader`, definida en el Engine. El editor le pasa `ImageFile.TryLoad`; la prueba de humo, una que crea sus imágenes en memoria.
+- **Sin textura, una blanca de 1 × 1.** Multiplicar por blanco no cambia nada, así que todos los objetos usan el mismo shader, tengan textura o no.
+- **Si una imagen no se puede leer, un tablero magenta y negro** de 8 × 8 casillas, que no se confunde con una imagen de verdad. El motivo se guarda para
+  mostrarlo en el Inspector y se escribe una sola vez en el registro. No se vuelve a intentar en cada fotograma.
+- **Cuándo se vuelve a leer un archivo:** al elegirlo de nuevo con "Elegir..." y al abrir o empezar otra escena, que vacía la caché. Si la imagen se modifica
+  fuera del editor mientras se usa, el cambio se ve al volver a elegirla o al abrir de nuevo la escena.
+
+## D-087 · Cómo se muestrea una textura (2026-11-27)
+
+- **Mipmaps y filtrado trilineal** (`LinearMipmapLinear`): de lejos se usan versiones reducidas de la imagen, para que no parpadee. Las calcula la GPU al
+  subirla. De cerca, mezcla de los cuatro píxeles vecinos.
+- **Fuera del rango 0-1, la imagen se repite** como baldosas. Las formas básicas no lo usan todavía; servirá para los modelos.
+- **La textura de aviso, pixelada** (sin mezclar vecinos), para que se vea nítida.
+- **El alfa de la imagen se ignora:** los objetos son opacos. Dibujar transparencias exige ordenar los objetos de lejos a cerca y queda para más adelante.
+- **Sin corrección de gamma**, como el resto del motor (D-069): la imagen se sube como `Rgba8`, no como sRGB. Por eso se ve igual que en un visor y su
+  color se multiplica sin conversiones por el del material.
+- **Sin filtrado anisótropo:** una textura vista muy de lado se ve algo borrosa.
+
+## D-088 · El campo Textura del Inspector (2026-11-27)
+
+En la sección Material: el nombre del archivo (la ruta entera al pasar el ratón), **Elegir...** y **Quitar**, una vista previa y, si la imagen no se pudo
+leer, el motivo en color de aviso.
+
+- **"Elegir..." no abre el diálogo en mitad de la interfaz:** lo pide, y el editor lo abre al terminar el fotograma, como los diálogos de Archivo (D-066). Al
+  volver comprueba que el objeto sigue existiendo y tiene malla.
+- **Solo se pone la imagen si se puede leer.** Primero la ruta (D-084) y después la imagen; si algo falla, una ventana lo explica y el material no cambia.
+- Poner y quitar la textura se deshacen como cualquier cambio del material. Si había una edición del color o del brillo sin anotar, se anota antes: cada una
+  se deshace por separado.
+
+## D-089 · La prueba de humo con texturas (2026-11-27)
+
+La prueba de humo sigue calculando aparte el color de cada punto que lee (D-076), y ahora incluye el de la textura en ese punto:
+
+- **Una textura de cuadrantes de 64 × 64,** cada cuarto de un color, creada en memoria con una ruta inventada (`C:\GVX-prueba-de-humo\cuadrantes.png`): la
+  prueba no lee ni escribe archivos. El cargador de la prueba falla para cualquier otra ruta.
+- **Qué lleva cada objeto:** el cubo inicial, ninguna (debe verse con la blanca); el cubo creado y el plano, la de cuadrantes (se comprueban dos caras del cubo,
+  girado y estirado, y los cuatro cuadrantes del plano, que está reflejado); la esfera, una que no existe (debe verse el tablero de aviso).
+- **Dónde cae cada punto en la imagen se calcula en la prueba**, a partir de cómo debe verse cada cara (D-083), y no con el código de `Primitives`: si los dos
+  usaran el mismo cálculo, un error en él no se notaría. Para la esfera, con la latitud y la longitud del punto.
+- **Ningún punto cerca de un borde entre dos colores:** ahí la GPU los mezcla. Si un punto cae a menos de 0,15 casillas de un borde, la prueba falla diciendo
+  que no sirve, en lugar de dar un resultado que no significa nada.
+- La escena pasa por el formato como si estuviera junto a sus texturas: deben quedar con ruta relativa y volver a su ruta completa. Y la caché debe tener las
+  dos rutas, con una sola imagen leída.

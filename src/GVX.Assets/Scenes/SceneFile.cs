@@ -25,8 +25,10 @@ public static class SceneFile
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        // Primero el texto: si algo de la escena no se puede guardar, el disco ni se toca.
-        byte[] bytes = Utf8.GetBytes(SceneSerializer.Serialize(scene));
+        // Primero el texto: si algo de la escena no se puede guardar, el disco ni se toca. Las texturas se escriben
+        // relativas a la carpeta del archivo.
+        string? directory = GetDirectory(path, "guardar en");
+        byte[] bytes = Utf8.GetBytes(SceneSerializer.Serialize(scene, directory));
 
         try
         {
@@ -38,12 +40,16 @@ public static class SceneFile
         }
     }
 
-    /// <summary>Lee una escena. No toca nada más: la escena que devuelve es nueva.</summary>
+    /// <summary>
+    /// Lee una escena. No toca nada más: la escena que devuelve es nueva. Las texturas con ruta relativa se buscan desde
+    /// la carpeta del archivo; las imágenes no se abren aquí.
+    /// </summary>
     /// <exception cref="SceneFileException">Si el archivo no se puede leer o no es una escena válida.</exception>
     public static SceneLoadResult Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
+        string? directory = GetDirectory(path, "leer");
         byte[] bytes;
         try
         {
@@ -80,6 +86,19 @@ public static class SceneFile
             text = text[1..];
         }
 
-        return SceneSerializer.Deserialize(text);
+        return SceneSerializer.Deserialize(text, directory);
+    }
+
+    /// <summary>La carpeta del archivo, con su ruta completa, o <c>null</c> si la ruta es la raíz de una unidad.</summary>
+    private static string? GetDirectory(string path, string action)
+    {
+        try
+        {
+            return Path.GetDirectoryName(Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (FileProblems.IsFileProblem(ex))
+        {
+            throw new SceneFileException($"No se pudo {action} '{path}': {FileProblems.Describe(ex)}.", ex);
+        }
     }
 }

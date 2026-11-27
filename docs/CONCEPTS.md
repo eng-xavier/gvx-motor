@@ -645,3 +645,73 @@ Un archivo que viene de fuera puede estar hecho para romper el programa que lo a
 
 La forma de probar estas defensas es el **fuzzing**: generar miles de archivos estropeados al azar y exigir que el lector solo haga dos cosas, devolver una
 imagen o rechazar el archivo con su error. Con una semilla fija, los casos son siempre los mismos y un fallo se puede repetir.
+
+## 56. Coordenadas de textura (Fase 9B)
+
+Una **textura** es una imagen pegada sobre una superficie. Para pegarla, cada vértice dice qué punto de la imagen le toca: sus **coordenadas de textura**,
+dos números llamados U (a lo ancho) y V (a lo alto). No se miden en píxeles sino en fracciones: (0, 0) es una esquina de la imagen y (1, 1) la contraria, sea
+la imagen de 64 o de 4096 píxeles. En GVX Motor, (0, 0) es la esquina de arriba a la izquierda.
+
+```
+(0,0) ───── U ─────► (1,0)        Un cuadrado con U y V de 0 a 1 en sus esquinas muestra la imagen entera.
+  │                    │          Con U de 0 a 2, la muestra dos veces (si se repite).
+  V      imagen        │          Con U de 1 a 0, la muestra como en un espejo.
+  ▼                    │
+(0,1) ─────────────► (1,1)
+```
+
+Entre vértices, la GPU **interpola** las coordenadas igual que interpola el color o la normal: cada píxel de un triángulo recibe la mezcla de las de sus tres
+esquinas, según lo cerca que esté de cada una. Con ellas, el shader de fragmentos **muestrea** la textura: pide el color de la imagen en ese punto. El
+resultado se multiplica por el color del vértice y por el del material, y después se ilumina.
+
+## 57. Muestrear una imagen: filtros, mipmaps y repetición (Fase 9B)
+
+Un píxel de la pantalla casi nunca cae justo sobre un píxel de la imagen (un **texel**). Qué color dar depende del **filtro**:
+
+- **Vecino más cercano:** el del texel más próximo. Se ven los píxeles como cuadrados, nítidos. Es lo que se quiere en la textura de aviso o en un juego
+  pixelado.
+- **Bilineal:** la mezcla de los cuatro texels de alrededor, según la distancia a cada uno. De cerca la imagen se ve suave.
+
+De lejos aparece otro problema: un solo píxel de la pantalla cubre muchos texels, y tomar uno cualquiera hace que la imagen **parpadee** al moverse. La
+solución son los **mipmaps**: versiones de la imagen a la mitad, a la cuarta parte... hasta 1 × 1, calculadas una vez al subirla (ocupan un tercio más). La GPU
+elige la que tiene más o menos un texel por píxel. El filtrado **trilineal** mezcla, además, las dos versiones más cercanas, para que no se note el salto de
+una a otra.
+
+Las coordenadas fuera de 0 a 1 también tienen un comportamiento elegido: **repetir** (como baldosas: 1,25 es lo mismo que 0,25) o **recortar al borde**. Con
+repetir, el filtro bilineal mezcla el borde izquierdo con el derecho: por eso un punto muy cerca del borde puede tomar algo del color del otro lado.
+
+En OpenGL, el shader no recibe la textura sino el número de una **unidad de texturas** (`sampler2D`): antes de dibujar, el programa coloca la textura en esa
+unidad. La interfaz usa la misma unidad para sus imágenes, y por eso cada objeto coloca la suya justo antes de dibujarse.
+
+## 58. Envolver una esfera: la costura y los polos (Fase 9B)
+
+Una esfera se cubre como un **mapamundi** (proyección equirrectangular): el ancho de la imagen da la vuelta entera (la longitud) y el alto va de polo a polo
+(la latitud). Es la forma más sencilla, aunque estira la imagen cerca de los polos, como Groenlandia en los mapas.
+
+Dos problemas aparecen al hacerlo con triángulos:
+
+- **La costura.** Dando la vuelta, el último punto vuelve al primero: el mismo lugar tendría que tener U = 1 (final de la imagen) y U = 0 (principio). Si un
+  triángulo une un vértice con U = 0,97 y otro con U = 0, la GPU interpola de 0,97 a 0 y pinta en ese triángulo casi la imagen entera, comprimida y al revés: se
+  ve una franja rara. La solución es **repetir la columna de vértices de la costura**: misma posición y misma normal, pero uno con U = 0 y otro con U = 1.
+- **Los polos.** El polo es un solo punto del espacio, pero toca a todos los meridianos. Con un solo vértice, todos los triángulos de alrededor tendrían el
+  mismo punto de la imagen y la textura se retorcería. Por eso hay **un vértice de polo por cada franja**, con la U del centro de su franja.
+
+Por eso una malla con textura suele tener más vértices que la misma sin ella: un vértice no es un punto del espacio, sino una combinación de posición, normal,
+color y coordenadas de textura.
+
+## 59. Rutas relativas y absolutas (Fase 9B)
+
+Una **ruta absoluta** (o completa) dice dónde está un archivo sin depender de nada: `C:\proyecto\texturas\ladrillo.png`. Una **relativa** dice cómo llegar
+desde otro lugar: `texturas/ladrillo.png` desde `C:\proyecto`, o `../texturas/ladrillo.png` desde `C:\proyecto\escenas` (`..` es la carpeta de arriba).
+
+Una escena guarda sus texturas con rutas relativas a su propia carpeta. Así se puede copiar la carpeta entera a otro sitio, otro disco u otro equipo, y la
+escena sigue encontrando sus imágenes. Con rutas absolutas, la copia seguiría apuntando a la carpeta original.
+
+En Windows hay además rutas que no son lo que parecen:
+
+- `C:imagen.png` (sin barra) es relativa a la carpeta en la que esté el programa **en la unidad C**, y `\imagen.png` es relativa a la unidad actual. Son
+  rutas "a medias": su significado cambia según desde dónde se use el programa.
+- `\\servidor\carpeta\imagen.png` está en **otro equipo de la red**. Al abrirla, Windows se presenta ante ese equipo con las credenciales del usuario; un archivo
+  preparado con mala intención podría usar eso para robarlas.
+- `CON`, `NUL`, `COM1`... son **dispositivos** heredados de MS-DOS: un archivo llamado `COM1.png` no se puede crear, y abrir esa ruta abre el puerto serie.
+- `imagen.png:oculto` es un **flujo alternativo** de NTFS: datos escondidos dentro de otro archivo.

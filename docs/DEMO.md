@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 13 minutos. Corresponde a la versión 0.9.0 (Fase 9A).
+Guía para enseñar el editor en unos 15 minutos. Corresponde a la versión 0.9.1 (Fase 9B).
 
 ## Antes de empezar
 
@@ -11,7 +11,8 @@ dotnet test --solution GVXMotor.slnx
 dotnet run --project src/GVX.Editor -- --smoke-test
 ```
 
-Deben terminar con todas las pruebas correctas y con "Prueba de humo superada". Después, abre el editor:
+Deben terminar con todas las pruebas correctas y con "Prueba de humo superada". Ten a mano una carpeta con una o dos imágenes PNG (una foto o un dibujo,
+por ejemplo `ladrillo.png`): servirán de texturas. Después, abre el editor:
 
 ```powershell
 dotnet run --project src/GVX.Editor
@@ -21,7 +22,7 @@ dotnet run --project src/GVX.Editor
 
 ### 1. Qué se ve (30 segundos)
 
-La escena ocupa el centro: un cubo con un color por cara sobre una cuadrícula, con el eje X en rojo y el eje Z en azul. A la
+La escena ocupa el centro: un cubo blanco sobre una cuadrícula, con el eje X en rojo y el eje Z en azul. A la
 izquierda, la **Jerarquía** lista los objetos. A la derecha, el **Inspector** muestra el objeto elegido, y **Estadísticas** se
 actualiza en directo.
 
@@ -45,7 +46,7 @@ actualiza en directo.
 
 | Haz esto | Y fíjate en |
 |---|---|
-| Haz clic en un objeto, **en la escena** | Se selecciona y una caja blanca lo rodea |
+| Haz clic en un objeto, **en la escena** | Se selecciona y una caja naranja lo rodea |
 | Haz clic en el suelo | La caja desaparece: no hay nada seleccionado |
 | Arrastra la fila **Esfera** sobre la fila **Cubo** | Pasa a colgar de él, y no se mueve en la escena |
 | Selecciona **Cubo** y cambia su posición | La esfera lo sigue |
@@ -87,8 +88,8 @@ actualiza en directo.
 
 | Haz esto | Y fíjate en |
 |---|---|
-| Mira el cubo inicial | Cada cara tiene un tono distinto: la de arriba recibe más luz. Sin luces en la escena, se usa una luz por defecto |
-| Selecciona el cubo y cambia su **Color** en el Inspector | El cubo se tiñe, pero sus caras siguen siendo distintas: el color del material multiplica el de cada cara |
+| Mira el cubo inicial | Es blanco, y cada cara tiene un tono distinto: la de arriba recibe más luz. Sin luces en la escena, se usa una luz por defecto |
+| Selecciona el cubo y cambia su **Color** en el Inspector | El cubo entero toma ese color; sus caras se siguen distinguiendo por la luz |
 | Sube su **Brillo** | Aparece un reflejo, que se mueve si giras la cámara: depende de desde dónde se mira |
 | **Crear → Luz direccional** | Aparece un círculo con una flecha encima de la escena. La luz por defecto deja de usarse |
 | Pulsa **E** y gira esa luz | Las caras iluminadas cambian según hacia dónde apunte la flecha |
@@ -98,7 +99,24 @@ actualiza en directo.
 
 > Idea que contar: la GPU calcula la luz de cada píxel con el modelo de Blinn-Phong. La prueba de humo calcula ese mismo color en C# y lo compara
 > con la imagen: en este equipo coinciden byte a byte.
-### 7. La cámara (1 minuto)
+
+### 7. Texturas (2 minutos)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| Selecciona el cubo y pulsa **Elegir...** en el campo **Textura** del Inspector | Se abre el diálogo de Windows, solo con imágenes PNG |
+| Elige tu imagen | Cubre cada cara del cubo, de pie en las laterales. El Inspector muestra su nombre y una vista previa |
+| Pon la misma imagen a una esfera | La envuelve como un mapamundi. Gira la cámara: detrás hay una costura, sin franjas raras |
+| Cambia el **Color** del cubo | La imagen se tiñe de ese color |
+| Acércate y aléjate con la rueda | De cerca se ve suave; de lejos no parpadea |
+| Pulsa **Quitar** y después **Ctrl+Z** | Vuelve la imagen: poner y quitar texturas se deshace como todo |
+| Guarda la escena en la carpeta de la imagen y ábrela con el Bloc de notas | La textura aparece como `"texture": "ladrillo.png"`: relativa a la escena |
+| Cambia el nombre de la imagen en el Explorador y vuelve a abrir la escena | Se abre igual, avisa de la imagen que falta, y el cubo se ve con un tablero magenta y negro |
+
+> Idea que contar: el PNG lo lee un lector propio, escrito para este motor y comparado con el de Windows en más de 9000 imágenes. La escena solo
+> guarda la ruta, relativa a su carpeta: la carpeta entera se puede copiar a otro equipo.
+
+### 8. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -108,7 +126,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 8. Ratón compartido (30 segundos)
+### 9. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -116,7 +134,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 9. Paneles acoplables (2 minutos)
+### 10. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -126,26 +144,27 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 10. Cierre (30 segundos)
+### 11. Cierre (30 segundos)
 
 **Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** (si hay cambios, elige **No guardar**) y enseña la consola:
 dice cómo quedó cada objeto, de qué archivo salió la escena y si tenía cambios sin guardar, y al final:
 
 ```
-Recursos de GPU: 24 creados, 24 liberados.
+Recursos de GPU: 30 creados, 30 liberados.
 GVX Motor se cerró correctamente.
 ```
 
 > Idea que contar: cada objeto que se crea en la tarjeta gráfica se cuenta y se libera. Si alguno quedara sin liberar,
-> el editor lo diría y saldría con un código de error. El número depende de las formas usadas: 19 con solo el cubo, y 3 más por
-> cada forma distinta.
+> el editor lo diría y saldría con un código de error. El número depende de lo usado: 21 con solo el cubo (dos son las texturas blanca y
+> de aviso), 3 más por cada forma distinta y 1 más cada vez que se lee una imagen. Los 30 de arriba son de una prueba
+> con el cubo, una esfera y un plano, y la misma imagen elegida tres veces.
 
 ## Si alguien pregunta
 
 | Pregunta | Respuesta |
 |---|---|
 | ¿Se guarda algo? | La escena sí, en un archivo `.gvxscene` de texto. La cámara y la disposición de los paneles, no |
-| ¿Hay luces o texturas? | Luces sí: direccionales y puntuales, hasta 4. Texturas, todavía no: llegan en la Fase 9B |
+| ¿Hay luces o texturas? | Sí: luces direccionales y puntuales, hasta 4, y una textura PNG por material. Los modelos con sus propias texturas llegan en la Fase 10 |
 | ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
 | ¿Cómo se sabe que funciona? | Pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
 
@@ -156,3 +175,4 @@ GVX Motor se cerró correctamente.
 - **Un objeto nuevo no se ve:** puede haber quedado fuera de la vista. Selecciónalo en la Jerarquía y pulsa **F**.
 - **La ventana no abre:** ejecuta `--smoke-test` y mira el `[ERROR]` de la consola y el código de salida (ver README).
 - **Una escena no se abre:** la ventana que aparece dice qué objeto y qué dato fallan. La escena que había sigue igual.
+- **Un objeto se ve con un tablero magenta y negro:** su imagen no se encuentra o está dañada. El Inspector dice por qué; vuelve a elegirla con **Elegir...**.

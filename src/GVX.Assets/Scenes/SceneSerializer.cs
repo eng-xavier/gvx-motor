@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using GVX.Engine;
 using GVX.Engine.Geometry;
+using GVX.Engine.Imaging;
 using GVX.Engine.Scene;
 
 namespace GVX.Assets.Scenes;
@@ -35,8 +36,11 @@ public static class SceneSerializer
     /// <summary>Valor de <c>"format"</c>: dice que el archivo es una escena de GVX Motor.</summary>
     public const string FormatName = "gvx-scene";
 
-    /// <summary>La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente.</summary>
-    public const int FormatVersion = 2;
+    /// <summary>
+    /// La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente;
+    /// la 3, la textura del material.
+    /// </summary>
+    public const int FormatVersion = 3;
 
     /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
     public const int MaxTextLength = 16 * 1024 * 1024;
@@ -75,6 +79,7 @@ public static class SceneSerializer
     private const string AmbientProperty = "ambient";
     private const string ColorProperty = "color";
     private const string GlossinessProperty = "glossiness";
+    private const string TextureProperty = "texture";
     private const string KindProperty = "kind";
     private const string IntensityProperty = "intensity";
     private const string RangeProperty = "range";
@@ -103,7 +108,7 @@ public static class SceneSerializer
         ComponentsProperty,
     ];
 
-    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty, ColorProperty, GlossinessProperty];
+    private static readonly string[] MeshRendererProperties = [TypeProperty, MeshProperty, ColorProperty, GlossinessProperty, TextureProperty];
 
     private static readonly string[] LightProperties = [TypeProperty, KindProperty, ColorProperty, IntensityProperty, RangeProperty];
 
@@ -112,13 +117,21 @@ public static class SceneSerializer
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>Escribe la escena como texto JSON.</summary>
+    /// <param name="scene">La escena.</param>
+    /// <param name="sceneDirectory">
+    /// Carpeta donde se guardará la escena, con su ruta completa. Las texturas que estén en la misma unidad se escriben
+    /// relativas a ella (<c>texturas/ladrillo.png</c>), para que la carpeta se pueda mover o copiar a otro equipo con sus
+    /// imágenes. Sin carpeta, o en otra unidad, se escribe la ruta completa.
+    /// </param>
     /// <exception cref="SceneFileException">
     /// Si algo de la escena no se podría volver a abrir: un nombre vacío o demasiado largo, un número infinito, una malla
     /// que no es una forma básica, demasiados objetos o niveles...
     /// </exception>
-    public static string Serialize(GameScene scene)
+    /// <exception cref="ArgumentException">Si la carpeta no es una ruta completa.</exception>
+    public static string Serialize(GameScene scene, string? sceneDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        CheckSceneDirectory(sceneDirectory);
 
         if (scene.Objects.Count > MaxObjects)
         {
@@ -148,7 +161,7 @@ public static class SceneSerializer
             foreach ((GameObject gameObject, int depth) in InHierarchyOrder(scene))
             {
                 int id = ids.Count + 1;
-                WriteObject(writer, gameObject, id, depth, ids);
+                WriteObject(writer, gameObject, id, depth, ids, sceneDirectory);
                 ids.Add(gameObject, id);
             }
 
@@ -160,11 +173,18 @@ public static class SceneSerializer
     }
 
     /// <summary>Lee una escena escrita con <see cref="Serialize"/>, o a mano con el mismo formato.</summary>
+    /// <param name="json">El texto de la escena.</param>
+    /// <param name="sceneDirectory">
+    /// Carpeta de la que viene la escena, con su ruta completa: las texturas con ruta relativa se buscan desde ella. Sin
+    /// carpeta, una textura con ruta relativa es un error.
+    /// </param>
     /// <returns>Una escena nueva, independiente de cualquier otra, y los avisos de la lectura.</returns>
     /// <exception cref="SceneFileException">Si el texto no es una escena válida; el mensaje dice por qué.</exception>
-    public static SceneLoadResult Deserialize(string json)
+    /// <exception cref="ArgumentException">Si la carpeta no es una ruta completa.</exception>
+    public static SceneLoadResult Deserialize(string json, string? sceneDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(json);
+        CheckSceneDirectory(sceneDirectory);
 
         if (json.Length > MaxTextLength)
         {
@@ -187,7 +207,15 @@ public static class SceneSerializer
 
         using (document)
         {
-            return ReadScene(document.RootElement);
+            return ReadScene(document.RootElement, sceneDirectory);
+        }
+    }
+
+    private static void CheckSceneDirectory(string? sceneDirectory)
+    {
+        if (sceneDirectory is not null && !Path.IsPathFullyQualified(sceneDirectory))
+        {
+            throw new ArgumentException("La carpeta de la escena tiene que ser una ruta completa.", nameof(sceneDirectory));
         }
     }
 
@@ -216,7 +244,13 @@ public static class SceneSerializer
         return ordered;
     }
 
-    private static void WriteObject(Utf8JsonWriter writer, GameObject gameObject, int id, int depth, Dictionary<GameObject, int> ids)
+    private static void WriteObject(
+        Utf8JsonWriter writer,
+        GameObject gameObject,
+        int id,
+        int depth,
+        Dictionary<GameObject, int> ids,
+        string? sceneDirectory)
     {
         if (DescribeNameProblem(gameObject.Name) is string nameProblem)
         {
@@ -254,7 +288,8 @@ public static class SceneSerializer
         WriteNumbers(writer, RotationDegreesProperty, [degrees.X, degrees.Y, degrees.Z], context, "la rotación en grados");
         WriteNumbers(writer, ScaleProperty, [transform.Scale.X, transform.Scale.Y, transform.Scale.Z], context, "la escala");
 
-        // Los textos que se escriben aquí salen de listas fijas de palabras en minúsculas: no hay nada que escapar.
+        // Los textos que se escriben aquí salen de listas fijas de palabras en minúsculas, salvo la ruta de la textura,
+        // que se escapa (ver FormatText).
         var components = new List<string>();
         var types = new HashSet<string>(StringComparer.Ordinal);
         foreach (Component component in gameObject.Components)
@@ -280,10 +315,15 @@ public static class SceneSerializer
                 }
 
                 Material material = meshRenderer.Material;
+
+                // Sin textura no se escribe nada: el archivo de una escena sin texturas no cambia de aspecto.
+                string texture = material.TexturePath is string texturePath
+                    ? $", \"{TextureProperty}\": {FormatText(ToStoredTexturePath(texturePath, sceneDirectory))}"
+                    : string.Empty;
                 components.Add(
                     $"{{ \"{TypeProperty}\": \"{MeshRendererType}\", \"{MeshProperty}\": \"{meshKey}\", " +
                     $"\"{ColorProperty}\": {FormatNumbers(material.Color, context, "el color del material")}, " +
-                    $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")} }}");
+                    $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")}{texture} }}");
             }
             else if (component is Light light)
             {
@@ -330,7 +370,27 @@ public static class SceneSerializer
     // "R": el texto más corto que, al leerlo, da exactamente el mismo número. Y con punto decimal siempre.
     private static string FormatFloat(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    private static SceneLoadResult ReadScene(JsonElement root)
+    /// <summary>Un texto entre comillas, con las comillas, las barras y los caracteres de control escapados; los acentos, tal cual.</summary>
+    private static string FormatText(string text) =>
+        $"\"{JsonEncodedText.Encode(text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+
+    /// <summary>
+    /// La ruta de una textura tal como se escribe: relativa a la carpeta de la escena y con barras '/' (que valen en
+    /// cualquier sistema) si están en la misma unidad; si no, o si no hay carpeta, la ruta completa.
+    /// </summary>
+    private static string ToStoredTexturePath(string texturePath, string? sceneDirectory)
+    {
+        if (sceneDirectory is null)
+        {
+            return texturePath;
+        }
+
+        // Si están en unidades distintas, GetRelativePath devuelve la ruta completa.
+        string relative = Path.GetRelativePath(sceneDirectory, Path.GetFullPath(texturePath));
+        return Path.IsPathRooted(relative) ? texturePath : relative.Replace('\\', '/');
+    }
+
+    private static SceneLoadResult ReadScene(JsonElement root, string? sceneDirectory)
     {
         const string context = "El archivo";
         if (root.ValueKind != JsonValueKind.Object)
@@ -385,7 +445,7 @@ public static class SceneSerializer
         foreach (JsonElement element in objects.EnumerateArray())
         {
             index++;
-            ReadObject(element, index, scene, byId, warnings);
+            ReadObject(element, index, scene, byId, warnings, sceneDirectory);
         }
 
         return new SceneLoadResult(scene, warnings);
@@ -396,7 +456,8 @@ public static class SceneSerializer
         int index,
         GameScene scene,
         Dictionary<int, (GameObject Object, int Depth)> byId,
-        List<string> warnings)
+        List<string> warnings,
+        string? sceneDirectory)
     {
         string context = $"Objeto {index} de la lista";
         if (element.ValueKind != JsonValueKind.Object)
@@ -432,7 +493,7 @@ public static class SceneSerializer
             ? ReadDegrees(degreesElement, rotation, context, warnings)
             : EulerAngles.FromQuaternion(rotation);
         Vector3 scale = ToVector3(ReadNumbers(Require(properties, ScaleProperty, context), 3, context, "la escala"));
-        ComponentData components = ReadComponents(Require(properties, ComponentsProperty, context), context);
+        ComponentData components = ReadComponents(Require(properties, ComponentsProperty, context), context, sceneDirectory);
 
         // Todo está comprobado: ahora se crea el objeto.
         GameObject gameObject = scene.CreateObject(name);
@@ -533,7 +594,7 @@ public static class SceneSerializer
     /// Los componentes de un objeto: como mucho un <c>MeshRenderer</c> y una <c>Light</c>. Las propiedades que faltan toman
     /// su valor por defecto: así un archivo de la versión 1, sin materiales, se lee como antes.
     /// </summary>
-    private static ComponentData ReadComponents(JsonElement element, string context)
+    private static ComponentData ReadComponents(JsonElement element, string context, string? sceneDirectory)
     {
         if (element.ValueKind != JsonValueKind.Array)
         {
@@ -566,7 +627,11 @@ public static class SceneSerializer
                     }
 
                     hasMeshRenderer = true;
-                    data = data with { Mesh = ReadMesh(properties, componentContext), Material = ReadMaterial(properties, componentContext) };
+                    data = data with
+                    {
+                        Mesh = ReadMesh(properties, componentContext),
+                        Material = ReadMaterial(properties, componentContext, sceneDirectory),
+                    };
                     break;
 
                 case LightType:
@@ -608,7 +673,7 @@ public static class SceneSerializer
             : throw new SceneFileException($"{context}: malla desconocida \"{Quote(key)}\" (se admiten: {string.Join(", ", BuiltinMeshes.Keys)}).");
     }
 
-    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context)
+    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context, string? sceneDirectory)
     {
         Vector3 color = properties.TryGetValue(ColorProperty, out JsonElement colorElement)
             ? ReadColor(colorElement, context, "el color del material")
@@ -616,7 +681,63 @@ public static class SceneSerializer
         float glossiness = properties.TryGetValue(GlossinessProperty, out JsonElement glossinessElement)
             ? ReadNumberInRange(glossinessElement, 0f, 1f, context, "el brillo")
             : Material.DefaultGlossiness;
-        return new MaterialState(color, glossiness);
+        string? texturePath = properties.TryGetValue(TextureProperty, out JsonElement textureElement)
+            ? ReadTexturePath(textureElement, sceneDirectory, context)
+            : null;
+        return new MaterialState(color, glossiness, texturePath);
+    }
+
+    /// <summary>
+    /// La ruta de una textura: completa (<c>C:\carpeta\imagen.png</c>) o relativa a la carpeta de la escena
+    /// (<c>texturas/imagen.png</c>). Como el archivo pudo escribirlo cualquiera, la ruta que resulta pasa las mismas reglas
+    /// que una elegida en el editor (ver <see cref="TexturePaths"/>): nunca otro equipo de la red, un dispositivo o un
+    /// nombre reservado. Aquí no se abre la imagen: si falta o está dañada, la escena se abre igual y quien la dibuja avisa.
+    /// </summary>
+    private static string ReadTexturePath(JsonElement element, string? sceneDirectory, string context)
+    {
+        string text = ReadText(element, context, "la textura");
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new SceneFileException($"{context}: la ruta de la textura está vacía.");
+        }
+
+        string candidate;
+        if (Path.IsPathFullyQualified(text))
+        {
+            candidate = text;
+        }
+        else if (Path.IsPathRooted(text))
+        {
+            // "\imagen.png" o "C:imagen.png": dependen de la unidad o de la carpeta en la que esté el programa.
+            throw new SceneFileException(
+                $"{context}: la textura \"{Quote(text)}\" tiene una ruta a medias: tiene que ser completa (C:\\carpeta\\imagen.png) " +
+                "o relativa a la carpeta de la escena (texturas/imagen.png).");
+        }
+        else if (sceneDirectory is null)
+        {
+            throw new SceneFileException(
+                $"{context}: la textura \"{Quote(text)}\" tiene una ruta relativa, y esta escena no viene de una carpeta desde la que buscarla.");
+        }
+        else
+        {
+            candidate = Path.Join(sceneDirectory, text);
+        }
+
+        // Dos veces: antes de pedirle a Windows la ruta completa (que no reciba cualquier cosa) y después (que lo que
+        // resulte de resolver los ".." también sirva).
+        string full;
+        try
+        {
+            full = TexturePaths.DescribeProblem(candidate) is null ? Path.GetFullPath(candidate) : candidate;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new SceneFileException($"{context}: la textura \"{Quote(text)}\" no tiene una ruta válida.", ex);
+        }
+
+        return TexturePaths.DescribeProblem(full) is string problem
+            ? throw new SceneFileException($"{context}: la textura \"{Quote(text)}\" no sirve: {problem}.")
+            : full;
     }
 
     private static LightState ReadLight(Dictionary<string, JsonElement> properties, string context)

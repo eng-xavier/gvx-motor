@@ -86,20 +86,11 @@ public class PrimitivesTests
     }
 
     [Fact]
-    public void CreateCube_EachFaceHasItsOwnColor()
+    public void CreateCube_IsWhite()
     {
-        Vertex[] vertices = Primitives.CreateCube().Vertices.ToArray();
-
-        for (int face = 0; face < 6; face++)
-        {
-            Vector3 expected = Primitives.CubeFaceColors[face];
-            for (int corner = 0; corner < 4; corner++)
-            {
-                Assert.Equal(expected, vertices[(face * 4) + corner].Color);
-            }
-        }
-
-        Assert.Equal(6, Primitives.CubeFaceColors.Distinct().Count());
+        // El color lo ponen el material y la textura, que multiplican al del vértice: con blanco se ven tal cual.
+        Assert.All(Primitives.CreateCube().Vertices.ToArray(), v => Assert.Equal(Vector3.One, v.Color));
+        Assert.Equal(Vector3.One, Primitives.ShapeColor);
     }
 
     [Fact]
@@ -175,7 +166,7 @@ public class PrimitivesTests
         Vertex[] vertices = Primitives.CreatePlane(size: 4f).Vertices.ToArray();
 
         Assert.All(vertices, v => Assert.Equal(0f, v.Position.Y));
-        Assert.All(vertices, v => Assert.Equal(Primitives.PlaneColor, v.Color));
+        Assert.All(vertices, v => Assert.Equal(Primitives.ShapeColor, v.Color));
         Assert.Equal(-2f, vertices.Min(v => v.Position.X));
         Assert.Equal(2f, vertices.Max(v => v.Position.X));
         Assert.Equal(-2f, vertices.Min(v => v.Position.Z));
@@ -190,10 +181,11 @@ public class PrimitivesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.CreatePlane(size));
     }
 
+    // Vértices: uno por división en cada polo, y en cada anillo intermedio uno por división más el de la costura.
     [Theory]
-    [InlineData(32, 16, 482, 960)]
-    [InlineData(3, 2, 5, 6)]
-    [InlineData(8, 4, 26, 48)]
+    [InlineData(32, 16, 559, 960)]
+    [InlineData(3, 2, 10, 6)]
+    [InlineData(8, 4, 43, 48)]
     public void CreateSphere_HasTheExpectedCounts(int segments, int rings, int expectedVertices, int expectedTriangles)
     {
         MeshData sphere = Primitives.CreateSphere(segments: segments, rings: rings);
@@ -234,16 +226,21 @@ public class PrimitivesTests
     [Fact]
     public void CreateSphere_HasNoHoles()
     {
-        // En una superficie cerrada, cada arista la comparten dos triángulos y se recorre una vez en cada sentido.
+        // En una superficie cerrada, cada arista la comparten dos triángulos y se recorre una vez en cada sentido. Las
+        // aristas se comparan por la posición de sus extremos, no por el número de vértice: en la costura y en los polos
+        // hay vértices distintos en el mismo sitio (cada uno con su punto de la imagen), y eso no es un agujero.
         MeshData sphere = Primitives.CreateSphere();
+        ReadOnlySpan<Vertex> v = sphere.Vertices;
         ReadOnlySpan<uint> idx = sphere.Indices;
-        var edges = new HashSet<(uint From, uint To)>();
+        var edges = new HashSet<(PositionKey From, PositionKey To)>();
 
         for (int t = 0; t < sphere.TriangleCount; t++)
         {
             for (int corner = 0; corner < 3; corner++)
             {
-                Assert.True(edges.Add((idx[(t * 3) + corner], idx[(t * 3) + ((corner + 1) % 3)])), "Una arista se repite en el mismo sentido.");
+                var from = new PositionKey(v[(int)idx[(t * 3) + corner]].Position);
+                var to = new PositionKey(v[(int)idx[(t * 3) + ((corner + 1) % 3)]].Position);
+                Assert.True(edges.Add((from, to)), "Una arista se repite en el mismo sentido.");
             }
         }
 
@@ -251,12 +248,9 @@ public class PrimitivesTests
     }
 
     [Fact]
-    public void CreateSphere_ColorComesFromTheDirection()
+    public void CreateSphere_IsWhite()
     {
-        foreach (Vertex vertex in Primitives.CreateSphere(radius: 1f).Vertices)
-        {
-            TestMath.AssertClose((vertex.Position + Vector3.One) / 2f, vertex.Color);
-        }
+        Assert.All(Primitives.CreateSphere().Vertices.ToArray(), v => Assert.Equal(Primitives.ShapeColor, v.Color));
     }
 
     [Theory]
@@ -380,6 +374,15 @@ public class PrimitivesTests
             new Vector2(v[0].Position.X, v[0].Position.Y),
             new Vector2(v[1].Position.X, v[1].Position.Y),
             new Vector2(v[2].Position.X, v[2].Position.Y));
+    }
+
+    /// <summary>Una posición redondeada a una diezmilésima: dos vértices en el mismo sitio dan la misma.</summary>
+    private readonly record struct PositionKey(int X, int Y, int Z)
+    {
+        public PositionKey(Vector3 position)
+            : this((int)MathF.Round(position.X * 10_000f), (int)MathF.Round(position.Y * 10_000f), (int)MathF.Round(position.Z * 10_000f))
+        {
+        }
     }
 
     // Un punto está dentro si queda al mismo lado de las tres aristas.

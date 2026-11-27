@@ -8,8 +8,10 @@ const int MAX_LIGHTS = 4;
 in vec3 v_Color;
 in vec3 v_Normal;
 in vec3 v_WorldPosition;
+in vec2 v_TexCoord;
 
-uniform vec3 u_MaterialColor;      // color del material; se multiplica por el del vertice
+uniform sampler2D u_Texture;       // textura del material; sin textura, un pixel blanco (no cambia el color)
+uniform vec3 u_MaterialColor;      // color del material; se multiplica por el del vertice y el de la textura
 uniform float u_SpecularStrength;  // intensidad del reflejo
 uniform float u_SpecularExponent;  // tamano del reflejo: cuanto mayor, mas pequeno
 uniform vec3 u_Ambient;            // luz ambiente de la escena
@@ -23,7 +25,9 @@ out vec4 o_Color;
 
 void main()
 {
-    vec3 baseColor = v_Color * u_MaterialColor;
+    // El alfa de la textura se ignora: los objetos son opacos. (Dibujar transparencias exige ordenar los objetos de
+    // lejos a cerca; queda para mas adelante.)
+    vec3 baseColor = v_Color * u_MaterialColor * texture(u_Texture, v_TexCoord).rgb;
 
     // La normal interpolada entre vertices ya no mide 1: hay que normalizarla en cada pixel.
     vec3 n = normalize(v_Normal);

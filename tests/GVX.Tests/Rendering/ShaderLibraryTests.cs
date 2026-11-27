@@ -61,10 +61,20 @@ public class ShaderLibraryTests
     [InlineData("layout(location = 0) in vec3 a_Position;", GVX.Rendering.OpenGL.GpuMesh.PositionAttribute)]
     [InlineData("layout(location = 1) in vec3 a_Color;", GVX.Rendering.OpenGL.GpuMesh.ColorAttribute)]
     [InlineData("layout(location = 2) in vec3 a_Normal;", GVX.Rendering.OpenGL.GpuMesh.NormalAttribute)]
+    [InlineData("layout(location = 3) in vec2 a_TexCoord;", GVX.Rendering.OpenGL.GpuMesh.TexCoordAttribute)]
     public void TheLitShader_ReadsTheAttributesWhereGpuMeshPutsThem(string declaration, int location)
     {
         Assert.Contains(declaration, ShaderLibrary.Load($"{Renderer.LitShaderName}.vert"));
         Assert.Contains($"location = {location})", declaration);
+    }
+
+    [Fact]
+    public void TheLitShader_MultipliesTheBaseColorByTheTexture()
+    {
+        string fragment = ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
+
+        Assert.Contains($"uniform sampler2D {Renderer.TextureUniform};", fragment);
+        Assert.Contains($"v_Color * u_MaterialColor * texture({Renderer.TextureUniform}, v_TexCoord).rgb", fragment);
     }
 
     [Fact]

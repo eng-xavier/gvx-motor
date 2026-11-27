@@ -52,6 +52,24 @@ public static class ImageFile
     }
 
     /// <summary>
+    /// Como <see cref="Load"/>, pero un archivo que falta o está dañado da un resultado con la explicación, no una
+    /// excepción. Encaja con <see cref="ImageLoader"/>, que es lo que necesita quien carga texturas.
+    /// </summary>
+    public static ImageLoadResult TryLoad(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        try
+        {
+            return ImageLoadResult.Loaded(Load(path));
+        }
+        catch (ImageFileException ex)
+        {
+            return ImageLoadResult.Failed(ex.Message);
+        }
+    }
+
+    /// <summary>
     /// Guarda una imagen como PNG. El archivo anterior, si existía, solo se reemplaza cuando el nuevo está completo (ver
     /// <see cref="SafeFile"/>).
     /// </summary>

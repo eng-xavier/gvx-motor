@@ -25,7 +25,7 @@ public class SceneSerializerTests
         string expected = """
             {
               "format": "gvx-scene",
-              "version": 2,
+              "version": 3,
               "ambient": [0.25, 0.25, 0.25],
               "objects": [
                 {

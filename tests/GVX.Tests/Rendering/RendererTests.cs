@@ -33,7 +33,7 @@ public class RendererTests
     [Fact]
     public void ColorsMatch_ToleratesByteRounding()
     {
-        // La cara roja del cubo (0.91, 0.30, 0.24) leída de la pantalla como bytes.
+        // El color (0.91, 0.30, 0.24) leído de la pantalla como bytes.
         Assert.True(Renderer.ColorsMatch(new Vector3(0.91f, 0.30f, 0.24f), new Vector3(232f, 77f, 61f) / 255f));
     }
 
@@ -44,61 +44,35 @@ public class RendererTests
     }
 
     [Fact]
-    public void CubeFaceColors_AreDistinguishableFromEachOtherAndFromTheBackground()
+    public void TheColorsTheSmokeTestLooksFor_AreDistinguishableFromEachOtherTheBackgroundAndTheShapes()
     {
-        // La prueba de humo identifica la cara del cubo por su color: no puede haber confusiones.
-        IReadOnlyList<Vector3> colors = Primitives.CubeFaceColors;
+        // La prueba de humo reconoce los ejes, el resaltado y las asas por su color: ninguno puede confundirse con otro,
+        // con el fondo ni con las formas, que son blancas.
+        (string Name, Vector3 Color)[] colors =
+        [
+            ("líneas de la cuadrícula", Primitives.GridLineColor),
+            ("eje X", Primitives.GridAxisXColor),
+            ("eje Y", Primitives.AxisYColor),
+            ("eje Z", Primitives.GridAxisZColor),
+            ("resaltado", Primitives.SelectionColor),
+        ];
 
-        for (int i = 0; i < colors.Count; i++)
+        for (int i = 0; i < colors.Length; i++)
         {
-            Assert.False(Renderer.IsBackgroundColor(colors[i]), $"La cara {i} se confunde con el fondo.");
-            for (int j = i + 1; j < colors.Count; j++)
+            Assert.False(Renderer.IsBackgroundColor(colors[i].Color), $"El color de {colors[i].Name} se confunde con el fondo.");
+            Assert.False(Renderer.ColorsMatch(colors[i].Color, Primitives.ShapeColor), $"El color de {colors[i].Name} se confunde con las formas.");
+            for (int j = i + 1; j < colors.Length; j++)
             {
-                Assert.False(Renderer.ColorsMatch(colors[i], colors[j]), $"Las caras {i} y {j} se confunden.");
+                Assert.False(Renderer.ColorsMatch(colors[i].Color, colors[j].Color), $"Se confunden {colors[i].Name} y {colors[j].Name}.");
             }
         }
     }
 
     [Fact]
-    public void GridColors_AreDistinguishableFromEachOtherTheBackgroundAndTheCube()
+    public void LitUniforms_IncludeTheTexture()
     {
-        // La prueba de humo reconoce los ejes por su color: una cara del cubo no puede pasar por un eje.
-        Vector3[] gridColors = [Primitives.GridLineColor, Primitives.GridAxisXColor, Primitives.GridAxisZColor];
-
-        for (int i = 0; i < gridColors.Length; i++)
-        {
-            Assert.False(Renderer.IsBackgroundColor(gridColors[i]), $"El color {i} se confunde con el fondo.");
-            for (int j = i + 1; j < gridColors.Length; j++)
-            {
-                Assert.False(Renderer.ColorsMatch(gridColors[i], gridColors[j]), $"Los colores {i} y {j} se confunden.");
-            }
-
-            foreach (Vector3 face in Primitives.CubeFaceColors)
-            {
-                Assert.False(Renderer.ColorsMatch(gridColors[i], face), $"El color {i} se confunde con una cara del cubo.");
-            }
-        }
-    }
-
-    [Fact]
-    public void PlaneColor_IsDistinguishableFromTheBackgroundTheGridAndTheCube()
-    {
-        // La prueba de humo reconoce el plano por su color.
-        Assert.False(Renderer.IsBackgroundColor(Primitives.PlaneColor));
-        Assert.False(Renderer.ColorsMatch(Primitives.PlaneColor, Primitives.GridLineColor));
-        Assert.DoesNotContain(Primitives.CubeFaceColors, face => Renderer.ColorsMatch(Primitives.PlaneColor, face));
-    }
-
-    [Fact]
-    public void SelectionColor_IsDistinguishableFromEverythingElseInTheScene()
-    {
-        // La prueba de humo busca el resaltado por su color: nada más puede tenerlo.
-        Assert.False(Renderer.IsBackgroundColor(Primitives.SelectionColor));
-        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.PlaneColor));
-        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridLineColor));
-        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridAxisXColor));
-        Assert.False(Renderer.ColorsMatch(Primitives.SelectionColor, Primitives.GridAxisZColor));
-        Assert.DoesNotContain(Primitives.CubeFaceColors, face => Renderer.ColorsMatch(Primitives.SelectionColor, face));
+        Assert.Contains(Renderer.TextureUniform, Renderer.LitUniforms);
+        Assert.Equal(Renderer.LitUniforms.Count, Renderer.LitUniforms.Distinct().Count());
     }
 
     [Fact]

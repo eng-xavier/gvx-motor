@@ -6,24 +6,16 @@ namespace GVX.Engine.Geometry;
 public static class Primitives
 {
     /// <summary>
-    /// Color de cada cara del cubo, en el orden +X, -X, +Y, -Y, +Z, -Z. Cada cara tiene un color propio: así se distingue
-    /// cada una aunque la luz las deje casi iguales. El material de cada objeto lo multiplica.
+    /// Color de los vértices del cubo, el plano y la esfera: blanco. El color de un objeto lo ponen su material y su
+    /// textura, que multiplican a este: con blanco, se ven tal cual.
     /// </summary>
-    public static IReadOnlyList<Vector3> CubeFaceColors { get; } =
-    [
-        new(0.91f, 0.30f, 0.24f), // +X: rojo
-        new(0.95f, 0.61f, 0.07f), // -X: naranja
-        new(0.18f, 0.80f, 0.44f), // +Y: verde
-        new(0.95f, 0.77f, 0.06f), // -Y: amarillo
-        new(0.20f, 0.60f, 0.86f), // +Z: azul
-        new(0.61f, 0.35f, 0.71f), // -Z: morado
-    ];
+    public static Vector3 ShapeColor { get; } = Vector3.One;
 
-    /// <summary>Color del plano: gris claro, para que se distinga del fondo y de la cuadrícula.</summary>
-    public static Vector3 PlaneColor { get; } = new(0.70f, 0.72f, 0.75f);
-
-    /// <summary>Color del resaltado del objeto seleccionado: blanco, que no usa ninguna cara ni la cuadrícula.</summary>
-    public static Vector3 SelectionColor { get; } = Vector3.One;
+    /// <summary>
+    /// Color del resaltado del objeto seleccionado: naranja. Se distingue de las formas blancas, del fondo, de la
+    /// cuadrícula y de los colores de los ejes.
+    /// </summary>
+    public static Vector3 SelectionColor { get; } = new(1f, 0.55f, 0.1f);
 
     /// <summary>Color de las líneas normales de la cuadrícula: gris.</summary>
     public static Vector3 GridLineColor { get; } = new(0.36f, 0.38f, 0.44f);
@@ -31,12 +23,17 @@ public static class Primitives
     /// <summary>Color del eje X en la cuadrícula: rojo.</summary>
     public static Vector3 GridAxisXColor { get; } = new(0.90f, 0.20f, 0.20f);
 
+    /// <summary>Color del eje Y: verde. La cuadrícula no lo dibuja (está en el suelo); lo usa el manipulador.</summary>
+    public static Vector3 AxisYColor { get; } = new(0.18f, 0.80f, 0.44f);
+
     /// <summary>Color del eje Z en la cuadrícula: azul.</summary>
     public static Vector3 GridAxisZColor { get; } = new(0.20f, 0.45f, 0.95f);
 
     // Cada cara se describe con su dirección hacia fuera (normal) y dos ejes U y V sobre la cara,
     // elegidos de forma que U x V = normal. Así los vértices recorren la cara en sentido antihorario
-    // vistos desde fuera, que es lo que OpenGL considera la cara delantera.
+    // vistos desde fuera, que es lo que OpenGL considera la cara delantera. U y V son también los ejes de la
+    // textura: U hacia la derecha de la imagen y V hacia arriba. En las caras laterales V es +Y, así que la imagen
+    // queda de pie; en la de arriba, su parte alta apunta a -Z.
     private static readonly (Vector3 Normal, Vector3 U, Vector3 V)[] CubeFaces =
     [
         (Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY),
@@ -67,8 +64,9 @@ public static class Primitives
     }
 
     /// <summary>
-    /// Cubo centrado en el origen con 24 vértices (4 por cara) y 36 índices (2 triángulos por cara).
-    /// Las caras no comparten vértices porque cada una tiene su propio color y su propia normal.
+    /// Cubo blanco centrado en el origen con 24 vértices (4 por cara) y 36 índices (2 triángulos por cara).
+    /// Las caras no comparten vértices porque cada una tiene su propia normal y sus propias coordenadas de textura: en
+    /// cada cara cabe la imagen entera.
     /// </summary>
     /// <param name="size">Longitud de cada arista.</param>
     public static MeshData CreateCube(float size = 1f)
@@ -83,15 +81,15 @@ public static class Primitives
         {
             (Vector3 normal, Vector3 u, Vector3 v) = CubeFaces[face];
             Vector3 center = normal * half;
-            Vector3 color = CubeFaceColors[face];
             int first = face * 4;
 
             // Esquinas en sentido antihorario: abajo-izquierda, abajo-derecha, arriba-derecha, arriba-izquierda.
             // Los cuatro vértices de una cara comparten su normal: la cara es plana y la luz la ilumina por igual.
-            vertices[first + 0] = new Vertex(center + ((-u - v) * half), color, normal);
-            vertices[first + 1] = new Vertex(center + ((u - v) * half), color, normal);
-            vertices[first + 2] = new Vertex(center + ((u + v) * half), color, normal);
-            vertices[first + 3] = new Vertex(center + ((-u + v) * half), color, normal);
+            // En la textura, (0, 0) es arriba a la izquierda: por eso las esquinas de abajo llevan un 1 en la segunda.
+            vertices[first + 0] = new Vertex(center + ((-u - v) * half), ShapeColor, normal, new Vector2(0f, 1f));
+            vertices[first + 1] = new Vertex(center + ((u - v) * half), ShapeColor, normal, new Vector2(1f, 1f));
+            vertices[first + 2] = new Vertex(center + ((u + v) * half), ShapeColor, normal, new Vector2(1f, 0f));
+            vertices[first + 3] = new Vertex(center + ((-u + v) * half), ShapeColor, normal, new Vector2(0f, 0f));
 
             // Dos triángulos por cara: (0, 1, 2) y (0, 2, 3).
             int index = face * 6;
@@ -129,8 +127,9 @@ public static class Primitives
     }
 
     /// <summary>
-    /// Plano horizontal (XZ, con Y = 0) centrado en el origen y de un solo color. Mira hacia +Y: por debajo no se
-    /// ve, igual que las caras traseras de cualquier otra malla.
+    /// Plano horizontal (XZ, con Y = 0) centrado en el origen y blanco. Mira hacia +Y: por debajo no se ve, igual que
+    /// las caras traseras de cualquier otra malla. La textura lo cubre entero, con su parte alta hacia -Z: vista desde
+    /// +Z, que es de donde mira la cámara al empezar, la imagen queda derecha.
     /// </summary>
     /// <param name="size">Longitud de cada lado.</param>
     public static MeshData CreatePlane(float size = 1f)
@@ -140,10 +139,10 @@ public static class Primitives
         float half = size / 2f;
         Vertex[] vertices =
         [
-            new(new Vector3(-half, 0f, half), PlaneColor, Vector3.UnitY),
-            new(new Vector3(half, 0f, half), PlaneColor, Vector3.UnitY),
-            new(new Vector3(half, 0f, -half), PlaneColor, Vector3.UnitY),
-            new(new Vector3(-half, 0f, -half), PlaneColor, Vector3.UnitY),
+            new(new Vector3(-half, 0f, half), ShapeColor, Vector3.UnitY, new Vector2(0f, 1f)),
+            new(new Vector3(half, 0f, half), ShapeColor, Vector3.UnitY, new Vector2(1f, 1f)),
+            new(new Vector3(half, 0f, -half), ShapeColor, Vector3.UnitY, new Vector2(1f, 0f)),
+            new(new Vector3(-half, 0f, -half), ShapeColor, Vector3.UnitY, new Vector2(0f, 0f)),
         ];
 
         uint[] indices = [0, 1, 2, 0, 2, 3];
@@ -152,9 +151,14 @@ public static class Primitives
     }
 
     /// <summary>
-    /// Esfera centrada en el origen, hecha de anillos paralelos entre dos polos. El color de cada vértice sale de su
-    /// dirección (+X rojizo, +Y verdoso, +Z azulado), y su normal es esa misma dirección: en una esfera, la superficie
-    /// mira siempre hacia fuera desde el centro.
+    /// Esfera blanca centrada en el origen, hecha de anillos paralelos entre dos polos. La normal de cada vértice es su
+    /// dirección desde el centro: en una esfera, la superficie mira siempre hacia fuera.
+    /// <para>
+    /// La textura la envuelve como un mapamundi: el ancho de la imagen da la vuelta entera y el alto va de polo a polo. El
+    /// centro de la imagen mira a +Z y sus bordes izquierdo y derecho se juntan detrás, en -Z. Ahí hay una
+    /// <b>costura</b>: una columna de vértices repetida, porque el mismo punto tiene que ser a la vez el final de la
+    /// imagen (1) y su principio (0). Y en cada polo hay un vértice por división, cada uno con su punto de la imagen.
+    /// </para>
     /// </summary>
     /// <param name="radius">Radio.</param>
     /// <param name="segments">Divisiones alrededor de la esfera; al menos 3.</param>
@@ -165,38 +169,50 @@ public static class Primitives
         ArgumentOutOfRangeException.ThrowIfLessThan(segments, 3);
         ArgumentOutOfRangeException.ThrowIfLessThan(rings, 2);
 
-        static Vertex CreateVertex(Vector3 direction, float radius) =>
-            new(direction * radius, (direction + Vector3.One) / 2f, direction);
+        static Vertex CreateVertex(Vector3 direction, float radius, Vector2 texCoord) =>
+            new(direction * radius, ShapeColor, direction, texCoord);
 
-        // Polo norte, los anillos intermedios y polo sur.
-        var vertices = new Vertex[2 + ((rings - 1) * segments)];
-        vertices[0] = CreateVertex(Vector3.UnitY, radius);
+        // Primero los vértices del polo norte, después los anillos intermedios (con la columna repetida de la costura) y
+        // al final los del polo sur.
+        int columns = segments + 1;
+        var vertices = new Vertex[(2 * segments) + ((rings - 1) * columns)];
+        int firstRingVertex = segments;
+        int firstSouthVertex = vertices.Length - segments;
+
+        for (int segment = 0; segment < segments; segment++)
+        {
+            // Un polo es un solo punto, pero cada triángulo que llega a él necesita su propio punto de la imagen: el
+            // del centro de su franja.
+            float u = (segment + 0.5f) / segments;
+            vertices[segment] = CreateVertex(Vector3.UnitY, radius, new Vector2(u, 0f));
+            vertices[firstSouthVertex + segment] = CreateVertex(-Vector3.UnitY, radius, new Vector2(u, 1f));
+        }
+
         for (int ring = 1; ring < rings; ring++)
         {
-            float polar = MathF.PI * ring / rings;
-            for (int segment = 0; segment < segments; segment++)
+            float v = (float)ring / rings;
+            float polar = MathF.PI * v;
+            for (int column = 0; column < columns; column++)
             {
-                float around = 2f * MathF.PI * segment / segments;
+                // La vuelta empieza y acaba detrás (-Z): la mitad de la imagen cae delante (+Z).
+                float u = (float)column / segments;
+                float around = 2f * MathF.PI * (u - 0.5f);
                 var direction = new Vector3(
                     MathF.Sin(polar) * MathF.Sin(around),
                     MathF.Cos(polar),
                     MathF.Sin(polar) * MathF.Cos(around));
-                vertices[1 + ((ring - 1) * segments) + segment] = CreateVertex(direction, radius);
+                vertices[firstRingVertex + ((ring - 1) * columns) + column] = CreateVertex(direction, radius, new Vector2(u, v));
             }
         }
 
-        uint southPole = (uint)(vertices.Length - 1);
-        vertices[southPole] = CreateVertex(-Vector3.UnitY, radius);
-
-        uint RingVertex(int ring, int segment) =>
-            (uint)(1 + ((ring - 1) * segments) + (segment % segments));
+        uint RingVertex(int ring, int column) => (uint)(firstRingVertex + ((ring - 1) * columns) + column);
 
         // Vista desde fuera, la esfera avanza hacia la derecha al subir "segment": así los triángulos quedan en
         // sentido antihorario. Un casquete de un triángulo por segmento en cada polo y dos por segmento en el resto.
         var indices = new List<uint>(6 * segments * (rings - 1));
         for (int segment = 0; segment < segments; segment++)
         {
-            indices.AddRange([0, RingVertex(1, segment), RingVertex(1, segment + 1)]);
+            indices.AddRange([(uint)segment, RingVertex(1, segment), RingVertex(1, segment + 1)]);
 
             for (int ring = 1; ring < rings - 1; ring++)
             {
@@ -207,7 +223,7 @@ public static class Primitives
                 indices.AddRange([upperLeft, lowerLeft, lowerRight, upperLeft, lowerRight, upperRight]);
             }
 
-            indices.AddRange([RingVertex(rings - 1, segment), southPole, RingVertex(rings - 1, segment + 1)]);
+            indices.AddRange([RingVertex(rings - 1, segment), (uint)(firstSouthVertex + segment), RingVertex(rings - 1, segment + 1)]);
         }
 
         return new MeshData(vertices, [.. indices]);

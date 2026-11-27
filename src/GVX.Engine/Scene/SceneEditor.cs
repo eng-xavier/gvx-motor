@@ -157,6 +157,21 @@ public sealed class SceneEditor
             }));
     }
 
+    /// <summary>Pone o quita la textura del material de un objeto, de modo que se pueda deshacer. Si ya era esa, no hace nada.</summary>
+    /// <param name="gameObject">El objeto, que debe tener un <see cref="MeshRenderer"/>.</param>
+    /// <param name="texturePath">La ruta completa del archivo de la imagen, o <c>null</c> para quitarla.</param>
+    /// <exception cref="ArgumentException">Si el objeto no tiene <see cref="MeshRenderer"/> o la ruta no sirve como textura.</exception>
+    public void SetTexture(GameObject gameObject, string? texturePath)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+
+        Material material = gameObject.GetComponent<MeshRenderer>()?.Material
+            ?? throw new ArgumentException($"El objeto '{gameObject.Name}' no tiene malla ni material.", nameof(gameObject));
+        MaterialState before = material.Capture();
+        material.TexturePath = texturePath;
+        RecordMaterialChange(gameObject, before);
+    }
+
     /// <summary>Anota un cambio de una luz que ya se hizo. Si no cambió nada, no hay nada que deshacer.</summary>
     /// <param name="gameObject">El objeto, que debe tener una <see cref="Light"/>.</param>
     /// <param name="before">La luz antes de empezar, de <see cref="Light.Capture"/>.</param>

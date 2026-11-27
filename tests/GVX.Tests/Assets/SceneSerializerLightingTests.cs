@@ -93,13 +93,13 @@ public class SceneSerializerLightingTests
     }
 
     [Fact]
-    public void AVersion1File_IsSavedAsVersion2()
+    public void AVersion1File_IsSavedWithTheCurrentVersion()
     {
         string json = Scene("[]").Replace("\"version\": 2", "\"version\": 1", StringComparison.Ordinal);
 
         string saved = SceneSerializer.Serialize(SceneSerializer.Deserialize(json).Scene);
 
-        Assert.Contains("\"version\": 2", saved, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 3", saved, StringComparison.Ordinal);
         Assert.Contains("\"ambient\": [0.25, 0.25, 0.25]", saved, StringComparison.Ordinal);
     }
 

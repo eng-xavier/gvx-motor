@@ -54,10 +54,10 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
 | `GVX.Engine` | `Geometry/MeshData` | Vértices e índices en memoria, validados (figuras completas, índices dentro de rango). |
 | `GVX.Engine` | `Geometry/BuiltinMeshes` | Las mallas de las formas básicas, una de cada y compartida, con su clave (`cube`, `plane`, `sphere`): lo que escribe un archivo de escena en lugar de los vértices. |
-| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba, cubo con un color por cara, plano y esfera (con sus normales), cuadrícula con los ejes destacados y cubo de líneas para el resaltado. |
+| `GVX.Engine` | `Geometry/Primitives` | Generadores de mallas: triángulo de prueba; cubo, plano y esfera blancos, con sus normales y sus coordenadas de textura (la esfera, con su costura); cuadrícula con los ejes destacados y cubo de líneas para el resaltado. Colores de los ejes y del resaltado. |
 | `GVX.Engine` | `Scene/GameScene` | Los objetos de un mundo y los que no tienen padre: crear, quitar una rama entera, nombres sin repetir, primer punto libre, recuento de triángulos y luz ambiente. |
 | `GVX.Engine` | `Scene/GameObject` | Un objeto: número único, nombre, `Transform`, componentes, padre e hijos, y su matriz en el mundo. |
-| `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer`, `Scene/Material` | Capacidades de un objeto: qué malla se dibuja, con qué material (color y brillo) y dónde queda su caja. |
+| `GVX.Engine` | `Scene/Component`, `Scene/MeshRenderer`, `Scene/Material` | Capacidades de un objeto: qué malla se dibuja, con qué material (color, brillo y la ruta de su textura) y dónde queda su caja. |
 | `GVX.Engine` | `Scene/Light` | Componente de luz, direccional o puntual: color, intensidad, alcance, y su dirección y posición en el mundo. |
 | `GVX.Engine` | `Scene/Lighting` | Qué luces se usan (hasta 4, o la luz por defecto) y el cálculo de Blinn-Phong en C#, con el que se comprueba lo que dibuja la GPU. |
 | `GVX.Engine` | `Scene/Ray`, `Scene/ScenePicker` | Un rayo, y qué objeto toca: el más cercano, con las mismas reglas que el dibujo. |
@@ -72,7 +72,9 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Engine` | `Scene/SceneViewport` | El lugar de la ventana donde se ve la escena: su tamaño en píxeles y la traducción entre ambos sistemas de coordenadas. |
 | `GVX.Engine` | `Scene/OrbitCameraInput` | Reglas del ratón: un arrastre mueve la cámara según dónde empezó la pulsación. |
 | `GVX.Engine` | `Imaging/ImageData`, `Imaging/Rgba32` | Una imagen en memoria: siempre 4 bytes por píxel (rojo, verde, azul y alfa), la fila de arriba primero, de hasta 4096 × 4096. No cambia después de crearla. |
-| `GVX.Assets` | `Scenes/SceneSerializer` | Escena a texto JSON y al revés. Al leer, trata el archivo como un dato que no es de fiar: lista cerrada de componentes, límites y comprobaciones, y nada a medias. |
+| `GVX.Engine` | `Imaging/TexturePaths` | Qué rutas sirven como textura: solo la ruta completa de un archivo en un disco de este equipo (nada de red, dispositivos ni nombres reservados). |
+| `GVX.Engine` | `Imaging/ImageLoader`, `Imaging/ImageLoadResult` | La forma de una función que lee una imagen y devuelve la imagen o el motivo por el que no pudo: así Rendering recibe imágenes sin saber leer archivos. |
+| `GVX.Assets` | `Scenes/SceneSerializer` | Escena a texto JSON y al revés (formato versión 3; lee también la 1 y la 2). Las texturas, relativas a la carpeta de la escena. Al leer, trata el archivo como un dato que no es de fiar: lista cerrada de componentes, límites y comprobaciones, y nada a medias. |
 | `GVX.Assets` | `Scenes/SceneFile`, `Scenes/SceneFileException` | Guardar y abrir archivos `.gvxscene`, con mensajes en español que dicen qué falla. |
 | `GVX.Assets` | `SafeFile` | Escribir un archivo sin arriesgar el anterior: un temporal en la misma carpeta que lo sustituye cuando está completo. |
 | `GVX.Assets` | `FileProblems` | Los fallos del sistema de archivos explicados en español; lo comparten las escenas y las imágenes. |
@@ -80,15 +82,16 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Assets` | `Images/PngPixelDecoder`, `Images/PngFormat` | Los píxeles de un PNG, fila a fila: descomprimir, quitar el filtro, pasar las muestras a 4 bytes y colocarlas (también con entrelazado). Nunca descomprime más de lo que anuncia la cabecera. |
 | `GVX.Assets` | `Images/PngWriter` | Escribe un PNG sencillo y exacto: color con alfa de 8 bits, sin filtros. |
 | `GVX.Assets` | `Images/Crc32`, `Images/Adler32` | Las dos sumas de comprobación del formato: la de cada bloque y la de los datos comprimidos. |
-| `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer y guardar archivos de imagen, con límite de tamaño y mensajes en español que dicen qué falla. |
+| `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer y guardar archivos de imagen, con límite de tamaño y mensajes en español que dicen qué falla. `TryLoad` es el `ImageLoader` del editor. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
 | `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo sin luz y con luz (luces, material y matriz de normales), sentido de las caras en objetos reflejados y lectura de píxeles. |
-| `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer`, iluminado y con su material, y guarda una `GpuMesh` por malla distinta. |
+| `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer`, iluminado y con su material y su textura, y guarda una `GpuMesh` por malla distinta. |
+| `GVX.Rendering` | `TextureCache` | Las texturas de los materiales en la GPU, una por ruta: la lee con el `ImageLoader` que recibe la primera vez que hace falta. Blanca sin textura; tablero magenta y negro, con el motivo guardado, si no se pudo leer. |
 | `GVX.Rendering` | `UiRenderer`, `UiVertex`, `ScissorRect` | Dibujo de la interfaz en 2D: transparencia, recorte y textura. Recibe direcciones de memoria y números; no conoce ImGui. |
-| `GVX.Rendering` | `OpenGL/Texture2D` | Imagen RGBA en la GPU (de momento, las letras de la interfaz). |
+| `GVX.Rendering` | `OpenGL/Texture2D` | Imagen RGBA en la GPU: las letras de la interfaz y las texturas de los objetos (con mipmaps y repetición, o pixelada). |
 | `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
 | `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace, errores del driver legibles, uniforms validados y envío de matrices, vectores, números y listas. |
-| `GVX.Rendering` | `Shaders/lit_color`, `Shaders/vertex_color` | Shaders de los objetos (Blinn-Phong por píxel, hasta 4 luces) y de lo que no se ilumina (cuadrícula y resaltado). |
+| `GVX.Rendering` | `Shaders/lit_color`, `Shaders/vertex_color` | Shaders de los objetos (textura, Blinn-Phong por píxel, hasta 4 luces) y de lo que no se ilumina (cuadrícula y resaltado). |
 | `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo como triángulos o líneas. |
 | `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados. |
 | `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU, versión del contexto OpenGL y bits de profundidad de la ventana. |
@@ -96,10 +99,10 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
 | `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. Como `ISceneDocumentHost`, abre los diálogos y lee y escribe las escenas; el título dice qué escena está abierta. |
 | `GVX.Editor` | `FileDialogs` | Los diálogos de Windows para elegir un archivo (`comdlg32`). |
-| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), añade luces y materiales, pasa la escena por el formato de archivo y sigue con la copia leída, comprueba la escena en su framebuffer (cada color iluminado, calculado aparte con `Lighting`) y después la ventana ya compuesta. |
+| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), añade luces, materiales y texturas (creadas en memoria), pasa la escena por el formato de archivo y sigue con la copia leída, comprueba la escena en su framebuffer (cada color iluminado y el de la textura en ese punto, calculados aparte) y después la ventana ya compuesta. |
 | `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y el teclado y traduce sus listas de dibujo a `UiRenderer`. |
 | `GVX.Editor` | `ImGuiBackend/DockBuilder` | Disposición inicial de los paneles, con funciones de `cimgui` que ImGui.NET no ofrece. |
-| `GVX.Editor` | `Panels/EditorUi` | Menú principal, atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), secciones Material, Luz y Escena del Inspector, asas del manipulador e iconos de las luces sobre la escena, y ventanas "Acerca de", "¿Guardar los cambios?" y de mensajes. |
+| `GVX.Editor` | `Panels/EditorUi` | Menú principal, atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), secciones Material (con el campo Textura), Luz y Escena del Inspector, asas del manipulador e iconos de las luces sobre la escena, y ventanas "Acerca de", "¿Guardar los cambios?" y de mensajes. |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
@@ -119,7 +122,7 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 5. Crear el `Renderer` (`glClipControl`), compilar los shaders, crear el framebuffer de la escena e iniciar ImGui. Si un
    shader no compila, le falta un uniform, el driver no acepta el framebuffer, falta la biblioteca `cimgui` o los vértices
    de ImGui no tienen la disposición esperada, salir con código 1 mostrando el motivo.
-6. Subir la cuadrícula a la GPU. Si se indicó `--scene`, abrir esa escena; si no se puede, salir con código 1 explicando por qué.
+6. Crear la caché de texturas (sube la blanca y la de aviso) y subir la cuadrícula a la GPU. Si se indicó `--scene`, abrir esa escena; si no se puede, salir con código 1 explicando por qué.
 7. Activar la sincronización vertical, mostrar la ventana y entrar en el bucle. Los
    eventos del ratón van a la interfaz y, si empezaron sobre la escena, a la cámara; los del teclado van a la interfaz y,
    si no se está escribiendo ni hay una ventana esperando respuesta, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
@@ -128,8 +131,8 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
    2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño, y se dibujan los objetos, la cuadrícula y el
       resaltado de lo seleccionado. Cada malla sube a la GPU la primera vez que hace falta.
    3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena.
-   4. Después de presentar la imagen se atiende lo pedido en el menú Archivo, la respuesta a "¿Guardar los cambios?" o la X de la
-      ventana, por `SceneDocument`. Los diálogos de Windows se abren aquí, fuera del fotograma de la interfaz, y se actualiza el título.
+   4. Después de presentar la imagen se atiende lo pedido en el menú Archivo, la respuesta a "¿Guardar los cambios?", la X de la
+      ventana (por `SceneDocument`) o "Elegir..." en el campo Textura. Los diálogos de Windows se abren aquí, fuera del fotograma de la interfaz, y se actualiza el título.
 8. Cerrar la ventana (la X, Alt+F4 o Archivo → Salir) con cambios sin guardar no cierra todavía: primero se pregunta. Las pruebas
    automáticas (`--exit-after-frames`, `--smoke-test`) cierran sin preguntar.
 9. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
