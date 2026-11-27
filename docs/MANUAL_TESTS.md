@@ -361,17 +361,17 @@ desde Blender con **Archivo → Exportar → glTF 2.0**).
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 10A.1 | **Archivo → Importar modelo...** y elegir un `.glb` | Aparece junto a lo que se mira, con un objeto que lleva el nombre del archivo y, debajo, sus partes en la Jerarquía; queda seleccionado | ⬜ Pendiente |
-| 10A.2 | Mirar el modelo y girar la cámara | Se ve con la forma y la orientación que tenía en el programa que lo exportó (de pie, sin reflejar) | ⬜ Pendiente |
-| 10A.3 | **Ctrl+Z** y **Ctrl+Y** tras importar | El modelo entero desaparece y vuelve de una vez | ⬜ Pendiente |
-| 10A.4 | Mover, rotar y escalar el objeto del modelo | Todo el modelo se mueve con él | ⬜ Pendiente |
-| 10A.5 | Hacer clic en una parte del modelo | Se elige esa parte | ⬜ Pendiente |
-| 10A.6 | Importar un `.gltf` con su `.bin` al lado | Se importa igual | ⬜ Pendiente |
-| 10A.7 | Importar un modelo con animaciones o materiales | Se importa y una ventana dice qué se ignoró | ⬜ Pendiente |
-| 10A.8 | Importar un archivo que no es glTF (un FBX, un OBJ, una imagen renombrada) | Una ventana explica qué es y que solo se leen glTF; la escena no cambia | ⬜ Pendiente |
-| 10A.9 | Guardar la escena junto al modelo y abrirla con el Bloc de notas | El modelo aparece con su nombre, relativo: `"model": "robot.glb"` | ⬜ Pendiente |
-| 10A.10 | Cambiar el nombre del modelo y volver a abrir la escena | Se abre, avisa del modelo que falta y sus objetos se ven como cubos con el tablero magenta | ⬜ Pendiente |
-| 10A.11 | Importar un modelo grande (decenas de miles de triángulos) | Tarda poco y el editor sigue fluido | ⬜ Pendiente |
+| 10A.1 | **Archivo → Importar modelo...** y elegir un `.glb` | Aparece junto a lo que se mira, con un objeto que lleva el nombre del archivo y, debajo, sus partes en la Jerarquía; queda seleccionado | 🖱️ Con ratón real |
+| 10A.2 | Mirar el modelo y girar la cámara | Se ve con la forma y la orientación que tenía en el programa que lo exportó (de pie, sin reflejar) | 🖱️ Con ratón real |
+| 10A.3 | **Ctrl+Z** y **Ctrl+Y** tras importar | El modelo entero desaparece y vuelve de una vez | 🖱️ Con ratón real |
+| 10A.4 | Mover, rotar y escalar el objeto del modelo | Todo el modelo se mueve con él | 🖱️ Con ratón real |
+| 10A.5 | Hacer clic en una parte del modelo | Se elige esa parte | 🖱️ Con ratón real |
+| 10A.6 | Importar un `.gltf` con su `.bin` al lado | Se importa igual | 🖱️ Con ratón real |
+| 10A.7 | Importar un modelo con animaciones o materiales | Se importa y una ventana dice qué se ignoró | 🖱️ Con ratón real |
+| 10A.8 | Importar un archivo que no es glTF (un FBX, un OBJ, una imagen renombrada) | Una ventana explica qué es y que solo se leen glTF; la escena no cambia | 🖱️ Con ratón real |
+| 10A.9 | Guardar la escena junto al modelo y abrirla con el Bloc de notas | El modelo aparece con su nombre, relativo: `"model": "robot.glb"` | 🖱️ Con ratón real (leído por el script, no con el Bloc de notas) |
+| 10A.10 | Cambiar el nombre del modelo y volver a abrir la escena | Se abre, avisa del modelo que falta y sus objetos se ven como cubos con el tablero magenta | 🖱️ Con ratón real |
+| 10A.11 | Importar un modelo grande (decenas de miles de triángulos) | Tarda poco y el editor sigue fluido | 🖱️ Con ratón real (ver abajo: tiempos y FPS) |
 | 10A.12 | Usar modelos importados un rato | Resulta cómodo | ⬜ Pendiente |
 
 ### Comprobaciones automáticas ya verificadas
@@ -381,5 +381,32 @@ desde Blender con **Archivo → Exportar → glTF 2.0**).
   objeto cuyo modelo "no existe" se ve como el cubo con el tablero de aviso. Código 0.
 - Los 19 modelos glTF distintos del equipo, solo leídos: 16 se leen y 3 se rechazan por los límites, con su motivo. Con cada uno de los 16
   se guardó una escena de prueba en una carpeta temporal, y el editor las abrió con `--scene` sin tocar el ratón ni el teclado: todas se
-  dibujaron de pie y con su forma (vista inicial, sin girar la cámara) y el editor se cerró con el código 0. Eso adelanta parte de 10A.2 y
-  10A.11, pero no las sustituye: falta girar la cámara y usar el menú.
+  dibujaron de pie y con su forma (vista inicial, sin girar la cámara) y el editor se cerró con el código 0.
+
+### Con el ratón y el teclado reales (2026-11-27)
+
+Con permiso expreso del usuario ("Sí, usa mi mouse"). Un guion movió el ratón real y pulsó las teclas, en Debug y en Release, con copias
+de los modelos en una carpeta temporal (las dos ciudades se leyeron de su sitio, sin modificarlas). Cada comprobación lee el registro del
+editor y el archivo de escena guardado; las capturas muestran lo demás. 12 de 12 en Debug y 12 de 12 en Release:
+
+- **10A.1 y 10A.7:** la pista de baile (`.glb`, 116 objetos, 27 730 triángulos) se importa en 0,17 s como "dancefloor", queda seleccionada
+  (F la encuadra en su sitio) y una ventana dice lo que se ignora: una extensión, la animación y los 14 materiales.
+- **10A.9:** el archivo guarda `"model": "dancefloor.glb"` en sus 103 partes, relativo, con 117 objetos.
+- **10A.3:** Ctrl+Z deja la escena con 1 objeto; Ctrl+Y devuelve los 117, y el archivo queda idéntico al primero. El menú dice
+  "Deshacer importar el modelo".
+- **10A.4:** mover con el asa roja y rotar y escalar con el Inspector cambian solo el objeto de arriba; las 116 transformaciones de debajo
+  quedan iguales, y en la captura se mueve todo el modelo.
+- **10A.5:** un clic en el suelo de la pista elige una de sus partes ("Plane.296 3").
+- **10A.2:** con F y el botón derecho la cámara gira alrededor del modelo: se ve de pie y sin reflejar.
+- **10A.6:** un `.gltf` con su `.bin` al lado (una llanta) se importa en 0,1 s.
+- **10A.8:** un FBX y un OBJ reales, el `.mtl` del OBJ y una imagen PNG renombrada a `.glb`: cada uno abre una ventana que dice qué es, y la
+  escena guardada antes y después es idéntica.
+- **10A.10:** con el modelo renombrado, Ctrl+O abre la escena, avisa una vez y sus objetos se ven como cubos con el tablero magenta; al
+  guardar se conservan las 103 referencias.
+- **10A.11:** una ciudad de 343 402 triángulos se importa en 0,15 s (Release) y el editor sigue a 100 FPS (el límite del monitor); otra de
+  1 118 514 triángulos y 1 931 objetos, en 0,34 s (Release; 0,93 s en Debug), y el editor queda a 78 FPS (13 ms por fotograma).
+- **Al cerrar:** código 0 y todos los recursos de GPU liberados (6 666 de 6 666).
+
+Fallos encontrados al prepararla, y corregidos antes de repetirla: un OBJ real que empieza con comentarios ("# File generated by…") y una
+imagen renombrada se explicaban como "JSON mal formado"; y deshacer una importación se llamaba "crear". Sigue pendiente 10A.12, que solo
+puede juzgar una persona.

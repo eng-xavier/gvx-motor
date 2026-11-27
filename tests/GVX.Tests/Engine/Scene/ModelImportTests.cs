@@ -230,7 +230,10 @@ public class SceneEditorImportTests
         GameObject root = editor.ImportModel(Robot(), RobotPath, Vector3.Zero);
         int withModel = editor.Scene.Objects.Count;
 
+        // El menú Editar lo nombra: "Deshacer importar el modelo", no un "crear" que no dice qué.
+        Assert.Equal("importar el modelo", editor.History.UndoDescription);
         editor.History.Undo();
+        Assert.Equal("importar el modelo", editor.History.RedoDescription);
         Assert.Single(editor.Scene.Objects);
         Assert.Same(cube, editor.Selected);
         Assert.False(editor.History.CanUndo);

@@ -919,7 +919,10 @@ motivo en español y el lugar del archivo ("el nodo 3", "el accesor 5"). Nada qu
 - **Es un error:** una extensión "necesaria" que cambia cómo se leen las mallas (comprimidas con Draco o meshopt, o cuantizadas: el
   mensaje lo explica) o que no se conoce, índices o accesores que se salen de sus datos, posiciones, matrices o transformaciones que no
   son números finitos, una matriz con inclinación o de proyección, un nodo con dos padres o hijo de sí mismo, una jerarquía con ciclos y
-  triángulos incompletos. Si el archivo es un FBX, un OBJ, un STL, un `.blend` o un ZIP, el mensaje lo dice.
+  triángulos incompletos. Si el archivo es un FBX, un OBJ, un STL, un `.blend`, un ZIP, la lista de materiales de un OBJ (`.mtl`) o
+  una imagen renombrada (PNG, JPEG, GIF, WebP o BMP), el mensaje lo dice. Un OBJ se reconoce aunque empiece con comentarios: se
+  saltan las líneas con `#` y en blanco de sus primeros 4 KB, y su primera orden tiene que ser de OBJ (`v`, `f`, `o`, `mtllib`...).
+  Un `.gltf` válido empieza con `{`, así que estas comprobaciones nunca rechazan uno bueno.
 - **Se ignora, con un aviso:** animaciones, esqueletos (el modelo se ve en su postura de reposo), cámaras, luces, deformaciones, partes de
   puntos o líneas, extensiones que no son necesarias y, de momento, los materiales (llegan en la 10B). También las extensiones
   "necesarias" que solo cambian el **aspecto** (las de materiales, texturas y luces, como `KHR_materials_pbrSpecularGlossiness`): la forma
@@ -940,7 +943,11 @@ que no eran números. Rechazarlos enteros por algo que no cambia su forma no ayu
 - Un objeto de arriba con el **nombre del archivo** (`robot.glb` → "robot"), en el primer punto libre junto a lo que se mira. De él
   cuelgan los nodos del modelo, con sus nombres, posiciones, rotaciones y escalas. Una matriz se convierte en posición, rotación y escala.
 - Un objeto dibuja una sola malla: si la malla de un nodo tiene **varias partes**, cada una va en un hijo ("Brazo 1", "Brazo 2").
-- **Todo se deshace de una vez**, como crear una forma básica, y queda seleccionado el objeto de arriba.
+- **Todo se deshace de una vez**, como crear una forma básica, y queda seleccionado el objeto de arriba. El menú Editar lo llama
+  "Deshacer importar el modelo".
+- **Se importa a su tamaño real**, sin escalarlo, y en el primer punto libre para su origen, no para su tamaño. Con los modelos del equipo
+  (de 0,03 a 685 unidades) eso hace que uno grande tape lo que había o deje la cámara dentro: ajustar el tamaño o la cámara al importar
+  queda pendiente (ver ROADMAP).
 - Los objetos del mismo modelo **comparten sus mallas**, también en la GPU, aunque se importe varias veces.
 - **Nombres:** los de fuera pasan por `ObjectNames.Fit`: los caracteres de control se cambian por espacios, se cortan a 127 bytes sin partir
   ningún carácter y, si no queda nada, se usa uno de reserva ("Nodo 3", "Malla 0").
@@ -999,3 +1006,6 @@ Como el de PNG (D-080), por caminos que no dependen unos de otros:
    menos de 0,3 segundos cada uno; los otros 3 superan los límites a propósito (uno ocupa 259 MB, otro pasa de 6 millones de índices y
    otro, de 2 millones de vértices) y se rechazan con su motivo. Ninguno hizo fallar al lector. Con cada uno de los 16 se guardó una
    escena de prueba, y el editor las abrió todas con `--scene`, las dibujó y se cerró con el código 0.
+7. **Con el ratón y el teclado reales**, con permiso expreso del usuario: las pruebas 10A.1 a 10A.11 de `MANUAL_TESTS.md`, en Debug y en
+   Release, comprobadas con el registro, el archivo de escena y capturas. Al prepararlas aparecieron dos mensajes engañosos con archivos
+   reales (un OBJ con comentarios al principio y una imagen renombrada), que se corrigieron antes de hacerlas.

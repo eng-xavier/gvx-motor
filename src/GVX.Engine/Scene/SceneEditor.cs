@@ -152,7 +152,7 @@ public sealed class SceneEditor
             }
         }
 
-        RecordCreation(root, previousSelection);
+        RecordCreation(root, previousSelection, "importar el modelo");
         return root;
     }
 
@@ -428,13 +428,13 @@ public sealed class SceneEditor
         }
     }
 
-    private void RecordCreation(GameObject created, GameObject? previousSelection)
+    private void RecordCreation(GameObject created, GameObject? previousSelection, string description = "crear")
     {
         int index = created.SiblingIndex;
         _selected = created;
 
         History.Record(new EditCommand(
-            "crear",
+            description,
             apply: () =>
             {
                 Scene.Restore(created, null, index);

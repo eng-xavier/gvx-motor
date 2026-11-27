@@ -185,16 +185,35 @@ public static class GltfReader
         return (json!.Value, binary);
     }
 
-    /// <summary>Si el archivo es de otro formato de modelo conocido, lo dice con su nombre.</summary>
+    /// <summary>Si el archivo es de otro formato de modelo conocido, o una imagen, lo dice con su nombre.</summary>
     private static void CheckForOtherFormats(ReadOnlySpan<byte> file)
     {
-        static bool Starts(ReadOnlySpan<byte> data, string text) => data.StartsWith(Encoding.ASCII.GetBytes(text));
+        static bool Starts(ReadOnlySpan<byte> data, string text) => data.StartsWith(Encoding.Latin1.GetBytes(text));
+
+        // Una imagen con la terminación cambiada (por ejemplo, una foto renombrada a .glb).
+        string? image = Starts(file, "\u0089PNG\r\n\u001A\n") ? "PNG"
+            : Starts(file, "ÿØÿ") ? "JPEG"
+            : Starts(file, "GIF87a") || Starts(file, "GIF89a") ? "GIF"
+            : Starts(file, "RIFF") && file.Length >= 12 && Starts(file[8..], "WEBP") ? "WebP"
+            : Starts(file, "BM") ? "BMP"
+            : null;
+        if (image is not null)
+        {
+            throw new ModelFileException($"El archivo es una imagen {image}, no un modelo: solo se leen modelos glTF (.gltf y .glb).");
+        }
+
+        string? word = FirstObjWord(file);
+        if (word == "newmtl")
+        {
+            throw new ModelFileException(
+                "El archivo es la lista de materiales (.mtl) de un modelo OBJ, no un modelo: solo se leen modelos glTF (.gltf y .glb).");
+        }
 
         string? format = Starts(file, "Kaydara FBX Binary") || Starts(file, "; FBX") ? "FBX"
             : Starts(file, "BLENDER") ? "de Blender (.blend)"
             : Starts(file, "solid ") ? "STL"
             : Starts(file, "PK\u0003\u0004") ? "comprimido (ZIP)"
-            : Starts(file, "# Blender") || Starts(file, "mtllib ") || Starts(file, "v ") || Starts(file, "o ") ? "OBJ"
+            : Starts(file, "# Blender") || (word is not null && ObjWords.Contains(word)) ? "OBJ"
             : null;
 
         if (format is not null)
@@ -203,5 +222,40 @@ public static class GltfReader
                 $"El archivo es un modelo {format}, y solo se leen modelos glTF (.gltf y .glb). Se puede convertir, por ejemplo, " +
                 "abriéndolo en Blender y exportándolo como glTF.");
         }
+    }
+
+    /// <summary>Las órdenes con las que empiezan las líneas de un OBJ (vértices, caras, objetos, grupos, materiales).</summary>
+    private static readonly string[] ObjWords = ["v", "vt", "vn", "vp", "f", "l", "p", "o", "g", "s", "mtllib", "usemtl"];
+
+    /// <summary>Hasta dónde se busca la primera orden de un OBJ: sus comentarios del principio son cortos.</summary>
+    private const int ObjSniffBytes = 4096;
+
+    /// <summary>
+    /// La primera palabra de la primera línea que no está en blanco ni es un comentario (<c>#</c>), si va seguida de un espacio
+    /// o un tabulador; o <c>null</c>. Un OBJ suele empezar con comentarios del programa que lo exportó, y después sus órdenes.
+    /// </summary>
+    private static string? FirstObjWord(ReadOnlySpan<byte> file)
+    {
+        ReadOnlySpan<byte> rest = file[..Math.Min(file.Length, ObjSniffBytes)];
+        while (!rest.IsEmpty)
+        {
+            int end = rest.IndexOf((byte)'\n');
+            if (end < 0 && file.Length > ObjSniffBytes)
+            {
+                return null; // La línea sigue más allá de lo que se mira: no se sabe cómo acaba.
+            }
+
+            ReadOnlySpan<byte> line = (end < 0 ? rest : rest[..end]).Trim(" \t\r"u8);
+            rest = end < 0 ? [] : rest[(end + 1)..];
+            if (line.IsEmpty || line[0] == (byte)'#')
+            {
+                continue;
+            }
+
+            int space = line.IndexOfAny(" \t"u8);
+            return space > 0 ? Encoding.ASCII.GetString(line[..space]) : null;
+        }
+
+        return null;
     }
 }

@@ -510,18 +510,18 @@ Aprobada con "apruebo, ejecuta" sobre la propuesta de dividir la Fase 10 en 10A 
 y sin descargas: el JSON lo lee `System.Text.Json`, que viene con .NET.
 
 - Compilación en Debug y Release: 0 advertencias, 0 errores.
-- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1321 de 1321 pruebas correctas (195 nuevas):
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1335 de 1335 pruebas correctas (209 nuevas):
   - el lector (39): `.gltf` con los datos dentro (base64) o en un archivo aparte, `.glb`, índices de 8, 16 y 32 bits, tiras y abanicos con su sentido,
     normales que faltan (por cara), datos intercalados, accesores dispersos, enteros normalizados, matrices, jerarquías con el orden de los hijos,
     varias escenas, avisos de lo que se ignora y valores que no son números (normales por cara; coordenadas a 0 y colores a blanco);
-  - los rechazos (90): cada motivo con su mensaje y su lugar ("el accesor 5"), los límites sin reservar memoria antes, extensiones necesarias
+  - los rechazos (104): cada motivo con su mensaje y su lugar ("el accesor 5"), los límites sin reservar memoria antes, extensiones necesarias
     (las de aspecto avisan; Draco, meshopt y la cuantización se rechazan con una pista; una desconocida, sin pista equivocada), matrices con
-    inclinación (también pequeña) o de proyección, ciclos y nodos con dos padres, y otros formatos (FBX, OBJ, STL, `.blend`, ZIP);
+    inclinación (también pequeña) o de proyección, ciclos y nodos con dos padres, y otros formatos (FBX, OBJ también con comentarios al principio, STL, `.blend`, ZIP, el `.mtl` de un OBJ e imágenes renombradas), sin llamar OBJ a un texto que no lo es;
   - robustez (6): un `.glb` cortado en cada byte, cada bit cambiado, miles de daños al azar y de números extremos, con semilla fija; normales y
     rotaciones enormes o diminutas siguen midiendo 1; y menos colores que vértices se rechazan enseguida (con tiempo límite, por si vuelve el
     bucle sin fin de abajo);
   - importar en la escena (25): nombres, sitio libre, una parte en el nodo o varias en hijos, la referencia de cada parte, la rotación con sus
-    grados, deshacer y rehacer de una vez, y mallas compartidas;
+    grados, deshacer y rehacer de una vez (con el nombre "importar el modelo"), y mallas compartidas;
   - el formato versión 4 (20): ida y vuelta, ruta relativa, un modelo que falta (cubo de aviso, conserva la referencia, un solo aviso por modelo),
     una parte que ya no existe y 11 textos no válidos con su motivo; y `ModelFile` y `ModelLibrary` (15).
 - `--smoke-test` en Debug y Release: importa un modelo escrito en memoria (jerarquía, matriz y colores de vértice), comprueba su jerarquía, su
@@ -538,9 +538,19 @@ y sin descargas: el JSON lo lee `System.Text.Json`, que viene con .NET.
   (lo encontró la prueba de robustez); al arreglar un color no válido solo se cambiaba el número malo y no quedaba blanco; y un error mío al
   escribir ese arreglo: el número de componentes del color salía de una división que podía dar 0, y el bucle no terminaba nunca. Ahora sale
   del accesor, después de comprobar la cuenta, y una guarda y una prueba con tiempo límite lo vigilan.
+- **Con el ratón y el teclado reales**, con permiso expreso del usuario ("Sí, usa mi mouse"): 12 comprobaciones en Debug y 12 en Release, todas
+  correctas, con copias de los modelos en una carpeta temporal. Importar la pista de baile (116 objetos) desde el menú, con su ventana de avisos;
+  guardarla relativa; deshacer y rehacer de una vez (archivo idéntico); mover con el asa y rotar y escalar con el Inspector sin cambiar los hijos;
+  elegir una parte con un clic; encuadrar y girar la cámara; un `.gltf` con su `.bin`; un FBX, un OBJ, un `.mtl` y una imagen renombrada, cada
+  uno explicado y sin cambiar la escena; dos ciudades grandes (0,15 s y 100 FPS con 343 402 triángulos; 0,34 s y 78 FPS con 1 118 514, en
+  Release); abrir la escena sin el modelo (cubos de aviso, referencias conservadas); y cerrar con el código 0 y 6 666 de 6 666 recursos de GPU
+  liberados. Detalle en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+- Lo que cambió al preparar esa sesión: un OBJ real que empieza con comentarios y una imagen renombrada a `.glb` se explicaban como "JSON mal
+  formado" (ahora se nombran, también el `.mtl` y otros formatos de imagen), y deshacer una importación se llamaba "crear" (ahora
+  "importar el modelo"). Un error del guion, no del motor: en PowerShell 5.1, contar una lista de un solo objeto JSON da vacío.
 - Errores provocados temporalmente y retirados después (cada archivo vuelve a quedar como estaba, comprobado con su huella y, al final, buscando
-  que no quede ninguno en el código): 65.
-  - 64 se detectan: 55 solo con las pruebas, 7 con las pruebas y la prueba de humo (colores de 4 componentes leídos como de 3, la matriz
+  que no quede ninguno en el código): 74.
+  - 73 se detectan: 64 solo con las pruebas (9 de ellos, del reconocimiento de otros formatos y del nombre de deshacer, añadidos tras la sesión con el ratón), 7 con las pruebas y la prueba de humo (colores de 4 componentes leídos como de 3, la matriz
     traspuesta, el nombre del objeto con la terminación del archivo, los grados de la rotación importada, la ruta completa del modelo, un modelo
     que falta impide abrir la escena, la biblioteca que no recuerda) y 2 solo con la prueba de humo (un modelo perdido dibujado con su textura,
     código 4; olvidar las mallas sin liberarlas de la GPU, código 2).
@@ -550,9 +560,12 @@ y sin descargas: el JSON lo lee `System.Text.Json`, que viene con .NET.
 - Errores míos en los guiones, no en el motor: la sesión se cortó con un error provocado puesto, y se restauró desde una copia limpia
   comprobando la huella (desde entonces el guion guarda una copia antes de cada cambio); y PowerShell ignora `-Include` con `-LiteralPath`
   al buscar modelos en el disco.
-- **Sin comprobar:** las pruebas con el ratón y el teclado reales (10A.1-10A.12): para esta fase no hay permiso todavía. Que la imagen se repita
+- **Sin comprobar:** la comodidad (10A.12), que solo puede juzgar una persona. Que la imagen se repita
   fuera de 0 a 1 (pendiente de la 9B) sigue sin comprobarse: los modelos ya traen esas coordenadas, pero sus texturas llegan en la 10B.
 - Limitaciones conocidas: los materiales y texturas del modelo se ignoran (10B); no hay animaciones, esqueletos, deformaciones ni mallas
   comprimidas o cuantizadas (`KHR_mesh_quantization`); un modelo modificado fuera del editor no se vuelve a leer hasta importarlo otra vez o
   abrir de nuevo la escena; los límites (256 MB, 2 millones de vértices, 6 millones de índices) dejan fuera 3 de los 19 modelos del equipo.
-- Pendiente de una persona: 10A.1-10A.12, en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+  Un modelo se importa a su tamaño real y en un sitio libre para su origen, no para su tamaño: uno grande tapa lo que había o deja la cámara
+  dentro (pendiente: ajustar el tamaño o encuadrarlo al importar). Cada objeto es una llamada de dibujo: con 2 050 objetos y 1,1 millones de
+  triángulos el editor baja a 78 FPS.
+- Pendiente de una persona: 10A.12 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
