@@ -26,7 +26,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
-| 10B | Modelos glTF, el aspecto: materiales y texturas del modelo | ⏳ Pendiente |
+| 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo | ⏳ En curso: lector de JPEG hecho |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
@@ -569,3 +569,33 @@ y sin descargas: el JSON lo lee `System.Text.Json`, que viene con .NET.
   dentro (pendiente: ajustar el tamaño o encuadrarlo al importar). Cada objeto es una llamada de dibujo: con 2 050 objetos y 1,1 millones de
   triángulos el editor baja a 78 FPS.
 - Pendiente de una persona: 10A.12 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 10B, primera parte: lector de JPEG. Resultado verificado (2026-11-27)
+
+Aprobada con "Apruebo, ejecuta" sobre la propuesta de la 10B (D-097): lector de JPEG propio primero, materiales de los modelos después.
+La versión sigue siendo la 0.10.0 hasta terminar la fase. Sin dependencias nuevas y sin descargas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1472 de 1472 pruebas correctas (137 nuevas):
+  - el lector (49): bloques planos exactos en gris y en RGB, degradados, cada submuestreo (1 × 1, 2 × 1, 1 × 2, 2 × 2, 4 × 1, 4 × 2 y 1 × 4) y
+    tamaños impares; 11 variantes (progresiva como libjpeg, solo por bandas, con refinamientos de 3 bits, con reinicios, por pasadas
+    separadas, con tablas de todos los símbolos, cuantización de 16 bits, marca de Adobe, EXIF, comentarios y relleno) que dan exactamente
+    los mismos píxeles que la secuencial; la IDCT contra la exacta (nunca más de un nivel, sin desviarse); la ampliación suave del color;
+    reinicios que cortan una serie de finales de banda; cuantización que no cambia tras su primera pasada; y `ImageFile` con los dos formatos;
+  - los rechazos (82): cada motivo con su mensaje, de la firma a los datos comprimidos; y en `ImageFile`, un JPEG cortado (1);
+  - robustez (5): cada corte, cada bit cambiado, 3000 daños al azar y valores extremos en las cabeceras dan una imagen o un error explicado;
+    un archivo diminuto que dice medir 4096 × 4096 se rechaza sin reservar memoria.
+- `--smoke-test` en Debug y Release: código 0 (esta parte no cambia lo que dibuja).
+- **Contra el decodificador de Windows (WIC)**, con herramientas temporales fuera del repositorio (D-098): los 24 JPEG de los modelos del
+  equipo (5 progresivos) y los 2822 de las carpetas de programas y de Windows que leen los dos (287 progresivos) nunca difieren en más de
+  4 niveles por canal; diferencia media 0,038. Se rechazan a propósito 7 GIF con la terminación .jpg, 2 CMYK y 9 de más de 4096 píxeles; uno
+  que Windows no abre por sus metadatos se lee bien. El más grande, de 4096 × 4096, tarda de 0,4 a 1 s.
+- Fallos encontrados y corregidos durante la fase: el color submuestreado solo en vertical (1 × 2) se repetía en lugar de suavizarse y 13
+  imágenes del sistema salían con hasta 71 niveles de diferencia (ahora 4); una tabla Huffman con demasiados códigos se salía de su tabla
+  rápida antes de comprobarlo (habría dado otro error que el del lector); y un archivo de pocos bytes que dice medir 4096 × 4096 habría
+  hecho reservar unos 100 MB.
+- Errores provocados temporalmente y retirados después: 46. Se detectan 44 (37 al principio; para los otros 7 se añadieron pruebas). Los
+  2 que no se detectan no cambian nada visible: el redondeo de la ampliación suave 2 × 2 (un nivel en algunos píxeles) y el muestreo de
+  una imagen gris, que con un solo componente no cuenta.
+- **Sin comprobar:** 10B.1-10B.4 con el ratón (se harán al final de la fase, con permiso).
+- Limitaciones conocidas: no lee CMYK, 12 bits, aritmético, sin pérdida ni jerárquico; no aplica perfiles de color ni la orientación EXIF.

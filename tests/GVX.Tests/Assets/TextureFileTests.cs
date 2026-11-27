@@ -76,15 +76,27 @@ public sealed class TextureFileTests : IDisposable
     }
 
     [Fact]
-    public void TryLoad_ExplainsAFileThatIsNotAPng()
+    public void TryLoad_ExplainsAFileThatIsNotAnImageItReads()
     {
         string path = PathOf("foto.png");
+        File.WriteAllBytes(path, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]);
+
+        ImageLoadResult result = ImageFile.TryLoad(path);
+
+        Assert.Null(result.Image);
+        Assert.Contains("GIF", result.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryLoad_ExplainsACutJpeg()
+    {
+        string path = PathOf("foto.jpg");
         File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0]);
 
         ImageLoadResult result = ImageFile.TryLoad(path);
 
         Assert.Null(result.Image);
-        Assert.Contains("JPEG", result.Problem, StringComparison.Ordinal);
+        Assert.Contains("incompleto", result.Problem, StringComparison.Ordinal);
     }
 
     [Fact]

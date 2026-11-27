@@ -11,7 +11,7 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio), se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
 sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
-tiene su material, con color, brillo y una textura: una imagen PNG, leída por un lector propio. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
+tiene su material, con color, brillo y una textura: una imagen PNG o JPEG, leída por lectores propios. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
 de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -100,7 +100,7 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
 | Material | En el Inspector, **Color** (con su selector) y **Brillo**, de mate a pulido |
 | Importar un modelo | **Archivo → Importar modelo...** y elegir un `.gltf` o un `.glb`. Aparece junto a lo que se mira, con sus partes como hijos de un objeto que lleva el nombre del archivo. Se deshace de una vez. Animaciones, esqueletos y (de momento) materiales se ignoran, y una ventana lo dice |
-| Textura | En el Inspector, **Elegir...** abre una imagen PNG y **Quitar** la quita. Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
+| Textura | En el Inspector, **Elegir...** abre una imagen PNG o JPEG y **Quitar** la quita. Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
 

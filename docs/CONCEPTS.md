@@ -796,3 +796,41 @@ compartido por dos caras necesitaría dos normales, los triángulos dejan de com
 Normalizar (llevar a longitud 1) parece fácil, dividir por la longitud, pero tiene una trampa numérica: con componentes enormes, el cuadrado
 de la longitud se **desborda** a infinito, y dividir por infinito deja la dirección en 0. Se evita dividiendo antes por el componente más
 grande, que deja todos los números entre -1 y 1.
+
+## 65. Cómo guarda una foto un JPEG: la DCT y la cuantización (Fase 10B)
+
+Un JPEG no guarda los píxeles, sino **cómo cambian**. La imagen se corta en bloques de 8 × 8 y cada bloque se describe con 64
+números, los **coeficientes de la DCT** (transformada discreta del coseno): el primero, el **DC**, es el tono medio del bloque; los
+otros 63, los **AC**, dicen cuánto hay de cada "ondulación", de las suaves (un degradado) a las finas (un borde nítido).
+
+La pérdida de calidad está en la **cuantización**: cada coeficiente se divide por un número de una tabla y se redondea. Los de
+detalle fino se dividen por números grandes y muchos quedan en 0, que ocupa casi nada. Al leer, se multiplica por la misma tabla y la
+**IDCT** (la transformada inversa) devuelve las 64 muestras. Una tabla de todo unos casi no pierde nada; la "calidad 75" de los
+programas usa números de 8 a 100.
+
+## 66. Huffman y el zigzag (Fase 10B)
+
+Los coeficientes de cada bloque se leen en **zigzag**: de la esquina de arriba a la izquierda (lo grueso) a la de abajo a la derecha
+(lo fino), para que los ceros del final queden juntos y se digan con un solo "fin de bloque" (EOB). Cada valor se guarda como un
+par: cuántos ceros hay antes y cuántos bits ocupa, seguido de esos bits.
+
+Esos pares se codifican con **Huffman**: los más frecuentes con códigos cortos, de 1 o 2 bits, y los raros con códigos de hasta 16.
+El archivo no guarda el árbol, sino cuántos códigos hay de cada longitud: con eso y los símbolos en orden, los códigos se deducen
+solos. El DC de cada bloque se guarda como diferencia con el anterior, porque los bloques vecinos se parecen.
+
+## 67. JPEG progresivo (Fase 10B)
+
+Un JPEG **progresivo** manda la imagen en varias **pasadas**: primero los DC de todos los bloques (una imagen borrosa), después
+bandas de coeficientes AC (cada vez más detalle) y, con **aproximaciones sucesivas**, primero los bits altos de cada valor y luego
+los bajos. En una conexión lenta, la imagen se ve entera desde el principio y va mejorando.
+
+Para el lector, el resultado es el mismo que el de un JPEG secuencial: los mismos coeficientes, que llegan por partes. Por eso las
+pruebas comparan las dos versiones de una misma imagen píxel a píxel. Una pasada AC puede decir "fin de banda" para muchos bloques
+seguidos (**EOBRUN**), y en las de refinamiento cada coeficiente que ya valía algo recibe un bit de corrección.
+
+## 68. Submuestreo del color (Fase 10B)
+
+El ojo distingue mucho mejor el brillo que el color. Por eso casi todos los JPEG guardan la imagen en **YCbCr** (brillo Y y dos
+diferencias de color, Cb y Cr) y el color con **menos muestras**: la mitad a lo ancho y a lo alto (4:2:0) es lo más común. Al leer,
+el color se vuelve a ampliar. Repetir cada muestra deja bordes de color en escalera; la ampliación "suave" mezcla 3/4 de la muestra
+propia y 1/4 de la vecina, y es la que usan casi todos los programas.

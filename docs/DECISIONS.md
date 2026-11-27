@@ -1009,3 +1009,47 @@ Como el de PNG (D-080), por caminos que no dependen unos de otros:
 7. **Con el ratón y el teclado reales**, con permiso expreso del usuario: las pruebas 10A.1 a 10A.11 de `MANUAL_TESTS.md`, en Debug y en
    Release, comprobadas con el registro, el archivo de escena y capturas. Al prepararlas aparecieron dos mensajes engañosos con archivos
    reales (un OBJ con comentarios al principio y una imagen renombrada), que se corrigieron antes de hacerlas.
+
+## D-097 · Fase 10B en dos partes, con un lector de JPEG propio (2026-11-27)
+
+La Fase 10B (el aspecto de los modelos) se hace como la 9B: **primero un lector de JPEG propio** y después los materiales de los
+modelos. Lo aprobó el usuario con "Apruebo, ejecuta" sobre esa propuesta, que daba cuatro opciones para el JPEG: lector propio, el de
+Windows (WIC), un paquete NuGet o nada por ahora. Los datos que la decidieron: 5 de los 15 modelos del equipo con imágenes usan JPEG
+para el color, uno de ellos progresivo.
+
+- **Propio, como el de PNG (D-077):** sin dependencias, en C# seguro y con la misma regla de "un archivo no es de fiar" (D-078). El
+  de Windows ataría el motor a Windows; un paquete pediría instalar algo y los que hay trabajan con punteros.
+- **Qué lee:** JPEG secuencial (base y extendido de 8 bits) y progresivo (selección espectral y aproximaciones sucesivas), en gris,
+  YCbCr o RGB (marca de Adobe o componentes llamados R, G y B), con cualquier submuestreo de 1 a 4 que sea una fracción exacta, y con
+  marcas de reinicio.
+- **Qué no lee, explicándolo:** CMYK (de imprenta), 12 bits, codificación aritmética, sin pérdida y jerárquico. No aplica perfiles de
+  color ni la orientación EXIF.
+- **Cómo lo hace:** la IDCT entera "lenta y exacta" de libjpeg (jidctint.c) y, para el color submuestreado, su ampliación "suave"
+  (2 × 1, 1 × 2 y 2 × 2: 3/4 de la muestra propia y 1/4 de la vecina); con 3 o 4 veces menos muestras, se repite. Así los píxeles
+  quedan a uno o dos niveles de los de casi todos los programas.
+- **Un dato cortado es un error:** si hace falta un solo bit más allá de los datos, la imagen se rechaza. Otros lectores rellenan con
+  gris; aquí esos bits deciden píxeles (D-078).
+- **Memoria:** el tamaño máximo es el de `ImageData` (4096 × 4096), y como cada bloque necesita al menos un bit, un archivo pequeño
+  que dice medir mucho se rechaza antes de reservar nada. Como mucho 128 pasadas.
+- **`ImageFile` lee los dos formatos:** lo decide el contenido, no el nombre (una foto renombrada a `.png` se lee). El diálogo de
+  Elegir... muestra `.png`, `.jpg` y `.jpeg`. Un GIF, un BMP o un WebP se nombran en el mensaje.
+
+## D-098 · Cómo se comprueba el lector de JPEG (2026-11-27)
+
+Como el de PNG (D-080), por caminos que no dependen unos de otros:
+
+1. **Un codificador escrito para las pruebas** (`JpegBuilder`), aparte del lector y a partir de la norma: secuencial y progresivo,
+   con todos los submuestreos, reinicios, tablas de la norma o con los 256 símbolos, cuantización de 8 y 16 bits.
+2. **Lo mismo por caminos distintos:** con las mismas tablas de cuantización, una imagen secuencial y sus versiones progresivas
+   (como libjpeg, solo por bandas y con refinamientos de 3 bits), con reinicios, por pasadas separadas o con segmentos extra tienen
+   los mismos coeficientes: el lector tiene que dar exactamente los mismos píxeles.
+3. **La IDCT contra la exacta:** los píxeles no se alejan más de un nivel de una IDCT en coma flotante de los mismos coeficientes.
+4. **Cada motivo de rechazo con su mensaje,** y robustez: cada corte, cada bit cambiado y miles de daños al azar dan una imagen o un
+   `ImageFileException`, nunca otro error.
+5. **Contra el decodificador de Windows (WIC),** con una herramienta temporal fuera del repositorio: los 24 JPEG de los modelos y los
+   2844 de las carpetas de programas y de Windows (no las personales). Dos decodificadores nunca coinciden del todo, así que se mide
+   la diferencia mayor. Resultado: los 24 de los modelos y los 2822 del sistema que leen los dos (287 progresivos; 4:4:4, 4:2:0,
+   gris, 1 × 2 y 2 × 1) nunca se alejan más de 4 niveles por canal, con una diferencia media de 0,038. Rechazados a propósito: 7 GIF
+   con la terminación .jpg, 2 CMYK y 9 de más de 4096 píxeles de lado. Uno que Windows no abre (sus metadatos están mal) se lee bien.
+6. **Errores provocados** en el lector, para comprobar que las pruebas los detectan: 46, de los que se detectan 44. Los otros dos no
+   cambian nada visible: el redondeo de la ampliación suave 2 × 2 (un nivel en algunos píxeles) y el muestreo de una imagen gris.

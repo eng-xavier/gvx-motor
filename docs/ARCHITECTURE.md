@@ -43,7 +43,7 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (Fase 9A, más el lector de PNG de la 9B)
+## Contenido actual (hasta la Fase 10B, primera parte: lector de JPEG)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
@@ -85,10 +85,12 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Assets` | `Images/PngReader` | Lee un PNG: recorre y comprueba sus bloques (firma, cabecera, paleta, transparencia, datos y final). Trata el archivo como un dato que no es de fiar: lo que decide un píxel tiene que ser correcto y lo que no se usa se ignora. |
 | `GVX.Assets` | `Images/PngPixelDecoder`, `Images/PngFormat` | Los píxeles de un PNG, fila a fila: descomprimir, quitar el filtro, pasar las muestras a 4 bytes y colocarlas (también con entrelazado). Nunca descomprime más de lo que anuncia la cabecera. |
 | `GVX.Assets` | `Images/PngWriter` | Escribe un PNG sencillo y exacto: color con alfa de 8 bits, sin filtros. |
-| `GVX.Assets` | `Images/Crc32`, `Images/Adler32` | Las dos sumas de comprobación del formato: la de cada bloque y la de los datos comprimidos. |
+| `GVX.Assets` | `Images/JpegReader`, `Images/JpegFormat` | Lee un JPEG: recorre sus segmentos (tablas de cuantización y Huffman, cabecera, intervalo de reinicio, pasadas) y comprueba cada uno, con la misma regla que el PNG. Rechaza explicándolo lo que no lee (CMYK, 12 bits, aritmético, sin pérdida, jerárquico). |
+| `GVX.Assets` | `Images/JpegScanDecoder` | Los datos comprimidos de cada pasada, bit a bit: secuencial y progresiva (DC, bandas AC con EOBRUN y refinamientos), con marcas de reinicio. Un dato cortado es un error. |
+| `GVX.Assets` | `Images/JpegPixels` | De los coeficientes a los píxeles: la IDCT entera de libjpeg, la ampliación suave del color submuestreado y el paso de YCbCr a RGB. || `GVX.Assets` | `Images/Crc32`, `Images/Adler32` | Las dos sumas de comprobación del formato: la de cada bloque y la de los datos comprimidos. |
 | `GVX.Assets` | `Models/GltfReader`, `Models/GltfParser` | Lee modelos glTF 2.0 (`.gltf` y `.glb`): búferes, vistas, accesores (también intercalados y dispersos), mallas y nodos. Trata el archivo como un dato que no es de fiar, con límites que se miran antes de reservar memoria. |
 | `GVX.Assets` | `Models/ModelFile`, `Models/ModelFileException`, `Models/ModelLibrary` | Leer un modelo de un archivo (con sus archivos de datos aparte, con las reglas de `LocalFilePaths`) y recordar los leídos para no leerlos dos veces. |
-| `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer y guardar archivos de imagen, con límite de tamaño y mensajes en español que dicen qué falla. `TryLoad` es el `ImageLoader` del editor. |
+| `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer archivos de imagen, PNG o JPEG según su contenido (no su nombre), y guardar PNG, con límite de tamaño y mensajes en español que dicen qué falla. `TryLoad` es el `ImageLoader` del editor. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
 | `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; limpieza, dibujo sin luz y con luz (luces, material y matriz de normales), sentido de las caras en objetos reflejados y lectura de píxeles. |
 | `GVX.Rendering` | `SceneRenderer` | Dibuja cada objeto con `MeshRenderer`, iluminado y con su material y su textura (con la de aviso si su modelo falta), y guarda una `GpuMesh` por malla distinta, que libera al cambiar de escena. |

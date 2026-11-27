@@ -89,15 +89,16 @@ public sealed class ImageFileTests : IDisposable
     }
 
     [Fact]
-    public void Load_FileThatIsNotAPng_NamesTheFileAndTheReason()
+    public void Load_FileThatIsNotAPngNorAJpeg_NamesTheFileAndTheReason()
     {
+        // Desde la Fase 10B los JPEG se leen: el ejemplo de formato que no se lee es un GIF.
         string path = PathOf("foto.png");
-        File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46]);
+        File.WriteAllBytes(path, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]);
 
         ImageFileException ex = Assert.Throws<ImageFileException>(() => ImageFile.Load(path));
 
         Assert.Contains(path, ex.Message, StringComparison.Ordinal);
-        Assert.Contains("es una imagen JPEG", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("es una imagen GIF", ex.Message, StringComparison.Ordinal);
         Assert.IsType<ImageFileException>(ex.InnerException);
     }
 

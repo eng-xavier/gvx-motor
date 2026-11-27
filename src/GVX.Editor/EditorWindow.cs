@@ -38,7 +38,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     // Tipos de archivo de los diálogos: pares de descripción y patrón, separados por \0.
     private const string SceneFilter = "Escenas de GVX Motor (*.gvxscene)\0*.gvxscene\0";
     private const string OpenFilter = SceneFilter + "Todos los archivos (*.*)\0*.*\0";
-    private const string ImageDialogFilter = "Imágenes PNG (*.png)\0*.png\0Todos los archivos (*.*)\0*.*\0";
+    private const string ImageDialogFilter = "Imágenes PNG y JPEG (*.png;*.jpg;*.jpeg)\0*.png;*.jpg;*.jpeg\0Todos los archivos (*.*)\0*.*\0";
     private const string ModelDialogFilter = "Modelos glTF (*.gltf, *.glb)\0*.gltf;*.glb\0Todos los archivos (*.*)\0*.*\0";
 
     // Nombre que se propone al guardar por primera vez.

@@ -2,20 +2,53 @@ using GVX.Engine.Imaging;
 
 namespace GVX.Assets.Images;
 
-/// <summary>Lee imágenes de archivos PNG y las guarda.</summary>
+/// <summary>Lee imágenes de archivos PNG y JPEG, y las guarda como PNG.</summary>
 public static class ImageFile
 {
-    /// <summary>Terminación de los archivos de imagen que se leen.</summary>
-    public const string Extension = ".png";
+    /// <summary>Terminaciones de los archivos de imagen que se leen. Lo que decide el formato es el contenido, no el nombre.</summary>
+    public static IReadOnlyList<string> Extensions { get; } = [".png", ".jpg", ".jpeg"];
 
     /// <summary>
     /// Tamaño máximo de un archivo de imagen: 64 MB, lo que ocupa sin comprimir la mayor imagen que admite
-    /// <see cref="ImageData"/>. Un PNG normal ocupa mucho menos.
+    /// <see cref="ImageData"/>. Un PNG o un JPEG normal ocupa mucho menos.
     /// </summary>
     public const long MaxFileBytes = 64L * 1024 * 1024;
 
-    /// <summary>Lee una imagen PNG.</summary>
-    /// <exception cref="ImageFileException">Si el archivo no se puede leer o no es un PNG válido.</exception>
+    /// <summary>
+    /// Convierte el contenido de un archivo de imagen en una imagen: PNG o JPEG, según sus primeros bytes (una imagen
+    /// renombrada se lee igual).
+    /// </summary>
+    /// <exception cref="ImageFileException">Si no es un PNG ni un JPEG válido.</exception>
+    public static ImageData Decode(ReadOnlyMemory<byte> file)
+    {
+        ReadOnlySpan<byte> start = file.Span;
+        if (start.Length >= 2 && start[0] == 0xFF && start[1] == 0xD8)
+        {
+            return JpegReader.Decode(file);
+        }
+
+        // Lo que no empieza como un JPEG lo explica el lector de PNG (vacío, cortado, copiado como texto...), salvo que
+        // sea otro formato de imagen conocido.
+        string? other = start.StartsWith("GIF8"u8) ? "GIF"
+            : start.StartsWith("BM"u8) ? "BMP"
+            : start.Length >= 12 && start.StartsWith("RIFF"u8) && start.Slice(8, 4).SequenceEqual("WEBP"u8) ? "WebP"
+            : null;
+        if (other is not null)
+        {
+            throw new ImageFileException(
+                $"El archivo es una imagen {other} y solo se pueden leer imágenes PNG y JPEG. Se puede convertir con cualquier programa de dibujo.");
+        }
+
+        if (!start.IsEmpty && !PngReader.HasSignature(start) && start[0] != 0x89)
+        {
+            throw new ImageFileException("El archivo no es una imagen PNG ni JPEG.");
+        }
+
+        return PngReader.Decode(file);
+    }
+
+    /// <summary>Lee una imagen PNG o JPEG.</summary>
+    /// <exception cref="ImageFileException">Si el archivo no se puede leer o no es un PNG ni un JPEG válido.</exception>
     public static ImageData Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -42,7 +75,7 @@ public static class ImageFile
 
         try
         {
-            return PngReader.Decode(bytes);
+            return Decode(bytes);
         }
         catch (ImageFileException ex)
         {
