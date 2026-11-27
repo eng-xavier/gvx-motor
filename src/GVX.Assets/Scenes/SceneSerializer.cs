@@ -40,9 +40,10 @@ public static class SceneSerializer
 
     /// <summary>
     /// La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente;
-    /// la 3, la textura del material; la 4, las mallas de modelos importados.
+    /// la 3, la textura del material; la 4, las mallas de modelos importados; la 5, el aspecto de los modelos (su textura
+    /// y su emisión, la doble cara y el recorte).
     /// </summary>
-    public const int FormatVersion = 4;
+    public const int FormatVersion = 5;
 
     /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
     public const int MaxTextLength = 16 * 1024 * 1024;
@@ -85,6 +86,11 @@ public static class SceneSerializer
     private const string ModelProperty = "model";
     private const string ModelMeshProperty = "modelMesh";
     private const string ModelPrimitiveProperty = "modelPrimitive";
+    private const string ModelTextureProperty = "modelTexture";
+    private const string EmissionProperty = "emission";
+    private const string ModelEmissionTextureProperty = "modelEmissionTexture";
+    private const string DoubleSidedProperty = "doubleSided";
+    private const string AlphaCutoffProperty = "alphaCutoff";
     private const string KindProperty = "kind";
     private const string IntensityProperty = "intensity";
     private const string RangeProperty = "range";
@@ -116,6 +122,7 @@ public static class SceneSerializer
     private static readonly string[] MeshRendererProperties =
     [
         TypeProperty, MeshProperty, ModelProperty, ModelMeshProperty, ModelPrimitiveProperty, ColorProperty, GlossinessProperty, TextureProperty,
+        ModelTextureProperty, EmissionProperty, ModelEmissionTextureProperty, DoubleSidedProperty, AlphaCutoffProperty,
     ];
 
     private static readonly FileSubject TextureSubject = new("la textura", "de la textura", "imagen.png");
@@ -337,7 +344,8 @@ public static class SceneSerializer
                 components.Add(
                     $"{{ \"{TypeProperty}\": \"{MeshRendererType}\", {mesh}, " +
                     $"\"{ColorProperty}\": {FormatNumbers(material.Color, context, "el color del material")}, " +
-                    $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")}{texture} }}");
+                    $"\"{GlossinessProperty}\": {FormatNumber(material.Glossiness, context, "el brillo")}{texture}" +
+                    $"{DescribeAppearance(meshRenderer, context)} }}");
             }
             else if (component is Light light)
             {
@@ -666,7 +674,7 @@ public static class SceneSerializer
                     {
                         Mesh = mesh,
                         Source = source,
-                        Material = ReadMaterial(properties, componentContext, state),
+                        Material = ReadMaterial(properties, componentContext, state, source),
                     };
                     break;
 
@@ -765,7 +773,7 @@ public static class SceneSerializer
         return value >= 0 ? value : throw new SceneFileException($"{context}: {what} ({value}) no puede ser negativa.");
     }
 
-    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context, ReadState state)
+    private static MaterialState ReadMaterial(Dictionary<string, JsonElement> properties, string context, ReadState state, ModelMeshReference? source)
     {
         Vector3 color = properties.TryGetValue(ColorProperty, out JsonElement colorElement)
             ? ReadColor(colorElement, context, "el color del material")
@@ -776,7 +784,102 @@ public static class SceneSerializer
         string? texturePath = properties.TryGetValue(TextureProperty, out JsonElement textureElement)
             ? ReadFilePath(textureElement, state.SceneDirectory, context, TextureSubject, TexturePaths.DescribeProblem)
             : null;
-        return new MaterialState(color, glossiness, texturePath);
+        ModelTextureReference? modelTexture = ReadModelTexture(properties, ModelTextureProperty, context, state, source, "la textura del modelo");
+        if (texturePath is not null && modelTexture is not null)
+        {
+            throw new SceneFileException($"{context}: un material tiene una sola textura: \"{TextureProperty}\" o \"{ModelTextureProperty}\", no las dos.");
+        }
+
+        Vector3 emission = properties.TryGetValue(EmissionProperty, out JsonElement emissionElement)
+            ? ReadColor(emissionElement, context, "la emisión del material")
+            : Vector3.Zero;
+        ModelTextureReference? emissionTexture =
+            ReadModelTexture(properties, ModelEmissionTextureProperty, context, state, source, "la imagen de la emisión del modelo");
+        bool doubleSided = properties.TryGetValue(DoubleSidedProperty, out JsonElement sidedElement) && ReadBoolean(sidedElement, context, "la doble cara");
+        float? cutoff = properties.TryGetValue(AlphaCutoffProperty, out JsonElement cutoffElement)
+            ? ReadNumberInRange(cutoffElement, 0f, 1f, context, "el recorte")
+            : null;
+        return new MaterialState(color, glossiness, texturePath, modelTexture, emission, emissionTexture, doubleSided, cutoff);
+    }
+
+    /// <summary>
+    /// Una textura del modelo de la parte (<c>"modelTexture"</c> o <c>"modelEmissionTexture"</c>): solo tiene sentido con
+    /// <c>"model"</c>. Si el modelo se leyó y ya no tiene esa textura (porque el archivo cambió), se avisa una vez y el
+    /// material se queda sin ella; si el modelo no se pudo leer, se conserva (ya se ve como el cubo de aviso).
+    /// </summary>
+    private static ModelTextureReference? ReadModelTexture(
+        Dictionary<string, JsonElement> properties, string property, string context, ReadState state, ModelMeshReference? source, string what)
+    {
+        if (!properties.TryGetValue(property, out JsonElement element))
+        {
+            return null;
+        }
+
+        if (source is null)
+        {
+            throw new SceneFileException($"{context}: \"{property}\" solo tiene sentido con \"{ModelProperty}\".");
+        }
+
+        int index = ReadIndexNumber(element, context, what);
+        if (state.Models?.Invoke(source.ModelPath).Model is ModelData model && index >= model.Textures.Count)
+        {
+            state.WarnOnce(
+                $"{source.ModelPath}|textura {index}",
+                $"{context}: el modelo '{source.ModelPath}' ya no tiene la textura {index} (¿cambió el archivo?); se ve sin ella.");
+            return null;
+        }
+
+        return new ModelTextureReference(source.ModelPath, index);
+    }
+
+    private static bool ReadBoolean(JsonElement element, string context, string what) => element.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => throw new SceneFileException($"{context}: {what} debe ser true o false."),
+    };
+
+    /// <summary>
+    /// Lo que el formato 5 añade al material, solo si no es lo de siempre: así una escena sin modelos no cambia. Las
+    /// texturas de un modelo se guardan por número, y solo pueden ser del modelo de la propia parte.
+    /// </summary>
+    private static string DescribeAppearance(MeshRenderer meshRenderer, string context)
+    {
+        Material material = meshRenderer.Material;
+        var text = new StringBuilder();
+        string? Texture(ModelTextureReference? reference, string property)
+        {
+            if (reference is null)
+            {
+                return null;
+            }
+
+            if (meshRenderer.Source is not ModelMeshReference source || !string.Equals(source.ModelPath, reference.ModelPath, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SceneFileException($"{context} no se puede guardar: su material usa una textura de un modelo que no es el suyo.");
+            }
+
+            return $", \"{property}\": {reference.Texture.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        text.Append(Texture(material.ModelTexture, ModelTextureProperty));
+        if (material.Emission != Vector3.Zero)
+        {
+            text.Append($", \"{EmissionProperty}\": {FormatNumbers(material.Emission, context, "la emisión")}");
+        }
+
+        text.Append(Texture(material.EmissionTexture, ModelEmissionTextureProperty));
+        if (material.DoubleSided)
+        {
+            text.Append($", \"{DoubleSidedProperty}\": true");
+        }
+
+        if (material.AlphaCutoff is float cutoff)
+        {
+            text.Append($", \"{AlphaCutoffProperty}\": {FormatNumber(cutoff, context, "el recorte")}");
+        }
+
+        return text.ToString();
     }
 
     /// <summary>

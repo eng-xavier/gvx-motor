@@ -38,17 +38,22 @@ public sealed class Renderer
     public const string LightRadianceUniform = "u_LightRadiance";
     public const string LightRangesUniform = "u_LightRanges";
     public const string TextureUniform = "u_Texture";
+    public const string EmissionTextureUniform = "u_EmissionTexture";
+    public const string EmissionUniform = "u_Emission";
+    public const string AlphaCutoffUniform = "u_AlphaCutoff";
+    public const string DoubleSidedUniform = "u_DoubleSided";
 
     /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz y el material.</summary>
     public static IReadOnlyList<string> LitUniforms { get; } =
     [
         ModelUniform, ViewUniform, ProjectionUniform, NormalMatrixUniform, MaterialColorUniform, SpecularStrengthUniform,
         SpecularExponentUniform, AmbientUniform, CameraPositionUniform, LightCountUniform, LightVectorsUniform,
-        LightRadianceUniform, LightRangesUniform, TextureUniform,
+        LightRadianceUniform, LightRangesUniform, TextureUniform, EmissionTextureUniform, EmissionUniform, AlphaCutoffUniform, DoubleSidedUniform,
     ];
 
-    // La textura del material se lee de la primera unidad de texturas.
+    // La textura del material se lee de la primera unidad de texturas, y la de su emisión, de la segunda.
     private const int TextureSlot = 0;
+    private const int EmissionTextureSlot = 1;
 
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
@@ -163,10 +168,13 @@ public sealed class Renderer
     /// <param name="texture">
     /// La textura del material, de <see cref="TextureCache.Get"/>: la blanca si no tiene, así el color no cambia.
     /// </param>
-    public void DrawLit(GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera, Material material, Texture2D texture)
+    /// <param name="emissionTexture">La imagen de su emisión: la blanca si no tiene.</param>
+    public void DrawLit(
+        GpuMesh mesh, Shader shader, Matrix4x4 model, Camera camera, Material material, Texture2D texture, Texture2D emissionTexture)
     {
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(emissionTexture);
 
         GL.FrontFace(Transform.IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
 
@@ -183,7 +191,27 @@ public sealed class Renderer
         GL.ActiveTexture(TextureUnit.Texture0 + TextureSlot);
         GL.BindTexture(TextureTarget.Texture2D, texture.Handle);
         shader.SetInt(TextureUniform, TextureSlot);
+        GL.ActiveTexture(TextureUnit.Texture0 + EmissionTextureSlot);
+        GL.BindTexture(TextureTarget.Texture2D, emissionTexture.Handle);
+        shader.SetInt(EmissionTextureUniform, EmissionTextureSlot);
+        GL.ActiveTexture(TextureUnit.Texture0 + TextureSlot);
+
+        shader.SetVector3(EmissionUniform, material.Emission);
+        shader.SetFloat(AlphaCutoffUniform, material.AlphaCutoff ?? -1f);
+        shader.SetInt(DoubleSidedUniform, material.DoubleSided ? 1 : 0);
+
+        // De doble cara: la de atrás no se descarta (y el shader le da la vuelta a la normal). Después, como siempre.
+        if (material.DoubleSided)
+        {
+            GL.Disable(EnableCap.CullFace);
+        }
+
         mesh.Draw();
+
+        if (material.DoubleSided)
+        {
+            GL.Enable(EnableCap.CullFace);
+        }
     }
 
     /// <summary>

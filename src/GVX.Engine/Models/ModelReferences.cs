@@ -1,5 +1,6 @@
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
+using GVX.Engine.Imaging;
 
 namespace GVX.Engine.Models;
 
@@ -47,6 +48,61 @@ public sealed record ModelMeshReference
 
     public int Primitive { get; }
 }
+
+/// <summary>
+/// Una textura de un modelo: el archivo del modelo y el número de la textura dentro de él. Es lo que guarda un material
+/// cuya imagen viene del modelo (una imagen dentro de un .glb no tiene ruta propia).
+/// </summary>
+public sealed record ModelTextureReference
+{
+    /// <param name="modelPath">Ruta completa del archivo del modelo.</param>
+    /// <param name="texture">Índice de la textura en el modelo.</param>
+    /// <exception cref="ArgumentException">Si la ruta no sirve (ver <see cref="ModelPaths"/>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Si el índice es negativo.</exception>
+    public ModelTextureReference(string modelPath, int texture)
+    {
+        if (ModelPaths.DescribeProblem(modelPath) is string problem)
+        {
+            throw new ArgumentException($"No se puede usar ese modelo: {problem}.", nameof(modelPath));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(texture);
+        ModelPath = modelPath;
+        Texture = texture;
+    }
+
+    public string ModelPath { get; }
+
+    public int Texture { get; }
+
+    // En Windows, "C:\Robot.glb" y "c:\robot.GLB" son el mismo archivo.
+    public bool Equals(ModelTextureReference? other) =>
+        other is not null && Texture == other.Texture && string.Equals(ModelPath, other.ModelPath, StringComparison.OrdinalIgnoreCase);
+
+    public override int GetHashCode() => HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(ModelPath), Texture);
+}
+
+/// <summary>Lo que da un intento de leer la textura de un modelo: la imagen y cómo se lee, o por qué no se pudo.</summary>
+/// <param name="Image">La imagen, o <c>null</c> si no se pudo leer.</param>
+/// <param name="Problem">Por qué no se pudo leer, en español, o <c>null</c> si se leyó.</param>
+/// <param name="Sampling">Repetición y filtro que pide el modelo.</param>
+public readonly record struct ModelTextureLoadResult(ImageData? Image, string? Problem, TextureSampling Sampling)
+{
+    public static ModelTextureLoadResult Loaded(ImageData image, TextureSampling sampling)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return new ModelTextureLoadResult(image, null, sampling);
+    }
+
+    public static ModelTextureLoadResult Failed(string problem)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(problem);
+        return new ModelTextureLoadResult(null, problem, TextureSampling.Default);
+    }
+}
+
+/// <summary>Lee la imagen de una textura de un modelo. Como <see cref="ModelLoader"/>: un fallo es un resultado, no una excepción.</summary>
+public delegate ModelTextureLoadResult ModelTextureLoader(ModelTextureReference texture);
 
 /// <summary>Lo que da un intento de leer un modelo: el modelo, o la explicación de por qué no se pudo. Nunca las dos.</summary>
 /// <param name="Model">El modelo, o <c>null</c> si no se pudo leer.</param>

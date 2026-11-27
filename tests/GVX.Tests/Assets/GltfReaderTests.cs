@@ -377,7 +377,7 @@ public class GltfReaderTests
         string warnings = string.Join(" | ", Read(builder.ToGlb()).Warnings);
 
         Assert.Contains("1 animación(es)", warnings, StringComparison.Ordinal);
-        Assert.Contains("se ignoran 2 material(es)", warnings, StringComparison.Ordinal);
+        Assert.DoesNotContain("material(es) y sus texturas", warnings, StringComparison.Ordinal); // desde la 10B, los materiales se leen
         Assert.Contains("KHR_materials_unlit", warnings, StringComparison.Ordinal);
         Assert.Contains("1 cámara(s)", warnings, StringComparison.Ordinal);
         Assert.Contains("esqueleto de 1 nodo(s)", warnings, StringComparison.Ordinal);

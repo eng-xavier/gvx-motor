@@ -169,7 +169,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         Log.Info($"Interfaz: Dear ImGui {ImGuiController.Version}");
 
         // La prueba de humo no lee imágenes del disco: las suyas se crean en memoria.
-        _textures = new TextureCache(_smokeTest ? EditorSmokeTest.LoadImage : ImageFile.TryLoad);
+        _textures = new TextureCache(_smokeTest ? EditorSmokeTest.LoadImage : ImageFile.TryLoad, _models.LoadTexture);
         _sceneRenderer = new SceneRenderer(_renderer, _litShader!, _textures);
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
@@ -521,6 +521,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         }
 
         _models.Forget(path);
+        _textures?.ForgetModel(path);
         ModelLoadResult result = _models.Get(path);
         if (result.Model is not ModelData model)
         {

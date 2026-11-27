@@ -26,7 +26,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
-| 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo | ⏳ En curso: lector de JPEG hecho |
+| 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo, formato de escena versión 5 | ✅ Completada (falta la sesión con el ratón real, con permiso) |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
@@ -599,3 +599,51 @@ La versión sigue siendo la 0.10.0 hasta terminar la fase. Sin dependencias nuev
   una imagen gris, que con un solo componente no cuenta.
 - **Sin comprobar:** 10B.1-10B.4 con el ratón (se harán al final de la fase, con permiso).
 - Limitaciones conocidas: no lee CMYK, 12 bits, aritmético, sin pérdida ni jerárquico; no aplica perfiles de color ni la orientación EXIF.
+
+## Fase 10B, segunda parte: materiales y texturas de los modelos. Resultado verificado (2026-11-27)
+
+Segunda parte de la 10B, aprobada con la misma propuesta (D-097). Versión 0.10.1. Sin dependencias nuevas y sin descargas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1556 de 1556 pruebas correctas (84 nuevas; 221 en toda la 10B):
+  - el lector de materiales (31): la traducción de PBR (color, brillo = 1 − rugosidad, valores por defecto y fuera de rango), especular y
+    brillo (también con las dos formas a la vez), la fuerza de la emisión, recorte, doble cara, muestreos, imágenes dentro del `.glb`, en
+    base64 y aparte (solo las que se usan; nunca fuera de la carpeta del modelo), una imagen que falta (con aviso y conservando la
+    textura), WebP, KTX2 y DDS, otras coordenadas, `KHR_texture_transform`, los avisos de lo que no se usa, 8 datos del aspecto que no
+    valen (el modelo se importa igual) y un material que no existe; y `ModelLibrary.LoadTexture` (2): PNG, JPEG y cada motivo de fallo;
+  - el formato versión 5 (19): ida y vuelta exacta, nada nuevo en una escena corriente, formas básicas con emisión, doble cara y recorte,
+    una textura que el modelo ya no tiene (también la del total), un modelo que no se puede leer, 10 textos no válidos, una textura de
+    otro modelo y las versiones 1 y 4;
+  - el material, la importación y elegir con un clic (23): texturas exclusivas, valores fuera de rango, `Restore` todo o nada, la
+    referencia sin distinguir mayúsculas, la emisión en `Lighting.Shade`, `HalfSize`, el material de cada parte al importar, sustituir y
+    quitar la textura del modelo con deshacer, una ruta que no sirve sin perder nada, `SetMaterial` y su deshacer, índices que no
+    existen (también el del total) y elegir por detrás un objeto de doble cara (también reflejado);
+  - el tamaño de las texturas (8): 2048 y cómo se reduce cada caso; y el texto del shader (1).
+- `--smoke-test` en Debug y Release: el modelo de prueba trae un cartel (imagen PNG de 2 × 2, pixelada, con recorte, emisión, doble cara y
+  coordenadas de 0 a 1,5) y la rampa con una imagen JPEG. El cartel, visto por detrás, tiene el color calculado aparte en un píxel de la
+  imagen, junto al borde con otro, donde la imagen se repite a lo ancho y donde se queda en su borde a lo alto; su parte transparente
+  no se dibuja; y un clic por detrás lo elige. La rampa, con su imagen JPEG, también. 13 de 13 objetos iguales al guardar y abrir.
+  Recursos de GPU: 39 y 39. Código 0. Con esto queda comprobado que una imagen se repite fuera de 0 a 1, pendiente desde la 9B.
+- **Modelos reales del equipo** (D-103), solo leídos con una herramienta temporal fuera del repositorio: las 133 texturas que usan los 16
+  que se leen se descomprimen sin fallos y 9 se reducen a 2048. Lo que más tarda: un grupo de personajes con seis imágenes de 4096, unos
+  2 s la primera vez que se dibuja. Lo que más ocupa: una cocina con 69 imágenes de 1024, unos 367 MB en la GPU. El editor abrió una
+  escena de cada uno con `--scene`, sin tocar el ratón ni el teclado: todos se ven con sus imágenes y colores, sin avisos ni errores, y
+  se cerró con el código 0. Una pista de baile se ve oscura, y es lo esperado: su vidrio semitransparente se dibuja opaco y tapa las
+  luces de debajo.
+- Fallos encontrados y corregidos durante la fase: con una textura del modelo puesta, elegir una ruta que no sirve quitaba esa textura
+  sin dejar deshacerlo (ahora se cambia todo o nada); y la prueba de humo, si el cartel no tenía la textura del modelo, se cerraba con
+  un error en vez de decir qué fallaba. La reducción a 2048 estaba dentro de la caché de texturas, que necesita la GPU, y ninguna prueba
+  la cubría: ahora es `ImageData.FitWithin`, con sus pruebas.
+- Errores provocados temporalmente y retirados después (cada archivo vuelve a quedar como estaba, comprobado byte a byte y con el
+  estado del repositorio): 56. Se detectan 55: 51 al principio y 4 después de añadir dos pruebas (el brillo por defecto de especular y
+  brillo, y una imagen que no existe por uno) y dos puntos del cartel (sin pixelar, y el borde tomado como repetición), que solo se ven
+  en la GPU. El que queda es equivalente: `Restore` vacía la ruta de la textura justo antes de volver a ponerla.
+- Errores míos en los guiones, no en el motor: una herramienta temporal se lanzó sin el SDK privado y no arrancó; y una prueba nueva
+  pedía una imagen de 5000 píxeles, más que el máximo.
+- **Sin comprobar:** 10B.1-10B.13 con el ratón (pendiente de permiso) y la comodidad (10B.14), que solo puede juzgar una persona.
+- Limitaciones conocidas: los materiales semitransparentes (`BLEND`) se dibujan opacos; no se usan los mapas de normales, de metal y
+  rugosidad ni de oclusión, lo metálico, las segundas coordenadas de textura, `KHR_texture_transform`, `KHR_materials_unlit` ni las
+  imágenes WebP, KTX2, DDS o GIF; para el recorte solo cuenta el alfa de la imagen; un clic en la parte recortada también elige el
+  objeto. La primera vez que se dibuja un modelo con imágenes grandes, el editor se para mientras las descomprime (hasta unos 2 s), y
+  las texturas no se comprimen en la GPU. Una escena guardada en la 10A sigue viendo blanco su modelo: hay que importarlo otra vez.
+- Pendiente de una persona: 10B.14 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).

@@ -74,7 +74,25 @@ public class ShaderLibraryTests
         string fragment = ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
 
         Assert.Contains($"uniform sampler2D {Renderer.TextureUniform};", fragment);
-        Assert.Contains($"v_Color * u_MaterialColor * texture({Renderer.TextureUniform}, v_TexCoord).rgb", fragment);
+        Assert.Contains($"vec4 texel = texture({Renderer.TextureUniform}, v_TexCoord);", fragment);
+        Assert.Contains("v_Color * u_MaterialColor * texel.rgb", fragment);
+    }
+
+    [Fact]
+    public void TheLitShader_CutsGlowsAndTurnsTheBackFace_LikeLightingShade()
+    {
+        // Lo mismo que Lighting.Shade y la prueba de humo: recorte antes de iluminar, emisión al final y normal girada por detrás.
+        string fragment = ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
+
+        Assert.Contains($"if ({Renderer.AlphaCutoffUniform} >= 0.0 && texel.a < {Renderer.AlphaCutoffUniform})", fragment);
+        Assert.Contains($"if ({Renderer.DoubleSidedUniform} != 0 && !gl_FrontFacing)", fragment);
+        Assert.Contains($"color += {Renderer.EmissionUniform} * texture({Renderer.EmissionTextureUniform}, v_TexCoord).rgb;", fragment);
+        Assert.True(
+            fragment.IndexOf("discard;", StringComparison.Ordinal) < fragment.IndexOf("vec3 baseColor", StringComparison.Ordinal),
+            "El recorte debe ir antes de calcular el color.");
+        Assert.True(
+            fragment.IndexOf($"color += {Renderer.EmissionUniform}", StringComparison.Ordinal) < fragment.IndexOf("o_Color = vec4(clamp(color", StringComparison.Ordinal),
+            "La emisión debe sumarse antes de limitar el color.");
     }
 
     [Fact]

@@ -31,8 +31,8 @@ internal sealed partial class GltfParser
 
     private const float MatrixTolerance = 1e-5f;
 
-    // Prefijos de las extensiones que solo cambian el aspecto del modelo (materiales, texturas, luces y metadatos), que de
-    // momento se ignora entero. Con la 10B, las de materiales y texturas tendrán que revisarse una a una.
+    // Prefijos de las extensiones que solo cambian el aspecto del modelo (materiales, texturas, luces y metadatos): sin
+    // ellas se puede importar la forma. Las que se leen están en SupportedAppearanceExtensions.
     private static readonly string[] AppearanceOnlyExtensions =
         ["KHR_materials_", "KHR_texture_", "KHR_lights_", "EXT_texture_", "EXT_lights_", "MSFT_texture_", "KHR_xmp"];
     private const float MinRotationLength = 1e-6f;
@@ -79,6 +79,7 @@ internal sealed partial class GltfParser
         LoadBuffers();
         LoadBufferViews();
         _accessors = [.. OptionalArray(_root, "accessors", "El modelo")];
+        ReadAppearance();
 
         List<ModelMesh> meshes = ReadMeshes();
         List<(ModelNode Node, IReadOnlyList<int> Children)> nodes = ReadNodes(meshes.Count);
@@ -86,7 +87,7 @@ internal sealed partial class GltfParser
         CheckDepth(nodes, roots);
         WarnAboutIgnoredParts(meshes, nodes, roots);
 
-        return new ModelData(meshes, [.. nodes.Select(n => n.Node)], roots, _warnings);
+        return new ModelData(meshes, [.. nodes.Select(n => n.Node)], roots, _warnings, _materials, _textures, _images);
     }
 
     // ---------------------------------------------------------------- Cabecera y extensiones
@@ -143,14 +144,15 @@ internal sealed partial class GltfParser
                 $"El modelo necesita extensiones de glTF que no se saben leer: {string.Join(", ", blocking.Select(Quote))}.{hint}");
         }
 
-        if (required.Count > 0)
+        string[] ignored = [.. required.Where(name => !SupportedAppearanceExtensions.Contains(name))];
+        if (ignored.Length > 0)
         {
             _warnings.Add(
-                $"El modelo pide extensiones de glTF para su aspecto, que de momento se ignora: {string.Join(", ", required.Select(Quote))}. " +
-                "Se importa su forma.");
+                $"El modelo pide extensiones de glTF para su aspecto que no se leen: {string.Join(", ", ignored.Select(Quote))}. " +
+                "Se importa sin ellas.");
         }
 
-        string[] used = [.. ReadStringList("extensionsUsed").Where(name => !required.Contains(name))];
+        string[] used = [.. ReadStringList("extensionsUsed").Where(name => !required.Contains(name) && !SupportedAppearanceExtensions.Contains(name))];
         if (used.Length > 0)
         {
             _warnings.Add($"El modelo usa extensiones de glTF que se ignoran: {string.Join(", ", used.Select(Quote))}.");
@@ -559,10 +561,17 @@ internal sealed partial class GltfParser
             RequireObject(mesh, context);
             string name = ObjectNames.Fit(ReadOptionalString(mesh, "name", context), $"Malla {index}");
             var primitives = new List<MeshData?>();
+            var materials = new List<int?>();
             int primitiveIndex = 0;
             foreach (JsonElement primitive in RequireArray(mesh, "primitives", context))
             {
-                primitives.Add(ReadPrimitive(primitive, $"{context}, parte {primitiveIndex}"));
+                string where = $"{context}, parte {primitiveIndex}";
+                primitives.Add(ReadPrimitive(primitive, where));
+
+                // El material es del aspecto: uno que no existe no impide importar la parte, que queda con el de siempre.
+                materials.Add(primitive.TryGetProperty("material", out JsonElement material)
+                    ? Appearance(() => (int?)ReadIndex(material, where, "su material", _materials.Count), null)
+                    : null);
                 primitiveIndex++;
             }
 
@@ -571,7 +580,7 @@ internal sealed partial class GltfParser
                 throw new ModelFileException($"{context} no tiene ninguna parte.");
             }
 
-            meshes.Add(new ModelMesh(name, primitives));
+            meshes.Add(new ModelMesh(name, primitives, materials.Any(m => m is not null) ? materials : null));
             index++;
         }
 
@@ -1027,11 +1036,7 @@ internal sealed partial class GltfParser
             _warnings.Add($"Se ignoran {animations} animación(es): el motor todavía no reproduce animaciones.");
         }
 
-        int materials = OptionalArray(_root, "materials", "El modelo").Count();
-        if (materials > 0)
-        {
-            _warnings.Add($"De momento se ignoran {materials} material(es) y sus texturas: las partes se ven blancas o con el color de sus vértices.");
-        }
+        WarnAboutAppearance();
 
         if (_invalidNormals > 0)
         {

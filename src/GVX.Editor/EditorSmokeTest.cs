@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
+using GVX.Assets.Images;
 using GVX.Assets.Models;
 using GVX.Assets.Scenes;
 using GVX.Editor.Panels;
@@ -91,10 +92,10 @@ internal sealed class EditorSmokeTest
     private const float PointLightRange = 4f;
     private static readonly Vector3 TestAmbientColor = new(0.2f, 0.22f, 0.25f);
 
-    // 12 objetos al final (el inicial, cubo, grupo, esfera, plano, dos luces, los 4 del modelo y el del modelo perdido) y 5
+    // 13 objetos al final (el inicial, cubo, grupo, esfera, plano, dos luces, los 5 del modelo y el del modelo perdido) y 6
     // mallas distintas: los cubos comparten la suya, y el modelo perdido usa la de reserva.
-    private const int ExpectedObjectCount = 12;
-    private const int ExpectedMeshCount = 5;
+    private const int ExpectedObjectCount = 13;
+    private const int ExpectedMeshCount = 6;
 
     // Dónde está el objeto cuyo modelo se perdió: a la vista, detrás de los puntos del suelo que se comprueban.
     private static readonly Vector3 LostModelSpot = new(2.8f, 0.5f, -1.2f);
@@ -105,10 +106,24 @@ internal sealed class EditorSmokeTest
     // Color de los vértices de la rampa del modelo, guardado en bytes normalizados: 51, 153 y 230 de 255.
     private static readonly Vector3 ModelVertexColor = new Vector3(51f, 153f, 230f) / 255f;
 
-    // Rutas de textura distintas en la escena (la de cuadrantes, que comparten el cubo creado y el plano, y la que falta) y
-    // cuántas de ellas se pueden leer.
-    private const int ExpectedTexturePaths = 2;
-    private const int ExpectedLoadedTextures = 1;
+    // Texturas distintas en la escena: dos de archivo (la de cuadrantes, que comparten el cubo creado y el plano, y la que
+    // falta) y dos del modelo (la JPEG de la rampa y la PNG del cartel); y cuántas de ellas se pueden leer.
+    private const int ExpectedTexturePaths = 4;
+    private const int ExpectedLoadedTextures = 3;
+
+    // El cartel del modelo: un cuadrado vertical por encima del cubo inicial, que mira hacia -Z (de espaldas a la cámara).
+    // Su material es de doble cara, recorta lo transparente, emite un poco de luz y su imagen de 2 × 2 no se suaviza. Sus
+    // coordenadas de textura van de 0 a CartelUvRange: a lo ancho la imagen se repite, y a lo alto se queda en el borde.
+    private static readonly Vector3 CartelOffset = new(-1.5f, 2.4f, -1.5f);
+    private const float CartelUvRange = 1.5f;
+    private static readonly Vector3 CartelEmission = new(0.15f, 0.1f, 0.05f);
+    private static readonly Rgba32 CartelOpaqueColor = new(220, 60, 40);
+    private static readonly Rgba32 CartelOtherColor = new(40, 80, 220);
+    private static readonly Rgba32 CartelHiddenColor = new(0, 255, 0, 0);
+
+    // La imagen de la rampa: un JPEG de 8 × 8 de un solo color (codificado una vez con el de Windows; el motor lo lee).
+    private const string RampJpeg =
+        "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1Ciiivxo/UD//2Q==";
 
     // Un color iluminado se calcula aquí en C# y en la GPU con otros redondeos: se admite algo más que en un color fijo.
     private const float LitColorTolerance = 3f / 255f;
@@ -143,6 +158,7 @@ internal sealed class EditorSmokeTest
     private GameObject? _createdPlane;
     private GameObject? _modelRamp;
     private GameObject? _lostModel;
+    private GameObject? _cartel;
     private bool _sceneIsCorrect;
     private bool _reloadIsCorrect;
 
@@ -229,15 +245,25 @@ internal sealed class EditorSmokeTest
     /// </summary>
     private static string CreateModelText()
     {
-        var buffer = new byte[118];
+        var buffer = new byte[256];
         Vector3[] positions = [new(-0.5f, 0f, 0.5f), new(0.5f, 0f, 0.5f), new(0.5f, 0f, -0.5f), new(-0.5f, 0f, -0.5f)];
+
+        // El cartel: un cuadrado en el plano XY que mira hacia -Z. Visto desde -Z, sus triángulos van en sentido antihorario.
+        Vector3[] cartel = [new(-0.5f, -0.5f, 0f), new(0.5f, -0.5f, 0f), new(0.5f, 0.5f, 0f), new(-0.5f, 0.5f, 0f)];
         for (int i = 0; i < 4; i++)
         {
             for (int axis = 0; axis < 3; axis++)
             {
                 BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan((i * 12) + (axis * 4)), positions[i][axis]);
                 BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(48 + (i * 12) + (axis * 4)), axis == 1 ? 1f : 0f);
+                BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(120 + (i * 12) + (axis * 4)), cartel[i][axis]);
+                BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(168 + (i * 12) + (axis * 4)), axis == 2 ? -1f : 0f);
             }
+
+            // Coordenadas de textura del cartel: (0, 0) es su esquina de arriba con x = -0,5, y llegan hasta CartelUvRange.
+            Vector2 uv = CartelUv(cartel[i].X, cartel[i].Y);
+            BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(216 + (i * 8)), uv.X);
+            BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(216 + (i * 8) + 4), uv.Y);
 
             buffer[96 + (i * 4)] = 51;
             buffer[96 + (i * 4) + 1] = 153;
@@ -247,35 +273,83 @@ internal sealed class EditorSmokeTest
 
         byte[] indices = [0, 1, 2, 0, 2, 3];
         indices.CopyTo(buffer, 112);
+        byte[] cartelIndices = [0, 3, 2, 0, 2, 1];
+        cartelIndices.CopyTo(buffer, 248);
         string data = Convert.ToBase64String(buffer);
         string half = (MathF.Sqrt(0.5f)).ToString("R", CultureInfo.InvariantCulture);
+        string png = Convert.ToBase64String(PngWriter.Encode(CreateCartelImage()));
+        string offset = FormattableString.Invariant($"{CartelOffset.X}, {CartelOffset.Y}, {CartelOffset.Z}");
+        string emission = FormattableString.Invariant($"{CartelEmission.X}, {CartelEmission.Y}, {CartelEmission.Z}");
 
         return $$"""
             {
               "asset": { "version": "2.0", "generator": "Prueba de humo de GVX Motor" },
               "scene": 0,
-              "scenes": [{ "nodes": [0, 2] }],
+              "scenes": [{ "nodes": [0, 2, 3] }],
               "nodes": [
                 { "name": "Base", "rotation": [0, {{half}}, 0, {{half}}], "scale": [0.8, 1, 0.8], "children": [1] },
                 { "name": "Rampa", "mesh": 0, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.3, 0, 1] },
-                { "name": "Marcador" }
+                { "name": "Marcador" },
+                { "name": "Cartel", "mesh": 1, "translation": [{{offset}}] }
               ],
-              "meshes": [{ "name": "Rampa", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "COLOR_0": 2 }, "indices": 3 }] }],
-              "buffers": [{ "byteLength": 118, "uri": "data:application/octet-stream;base64,{{data}}" }],
+              "meshes": [
+                { "name": "Rampa", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "COLOR_0": 2 }, "indices": 3, "material": 0 }] },
+                { "name": "Cartel", "primitives": [{ "attributes": { "POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6 }, "indices": 7, "material": 1 }] }
+              ],
+              "materials": [
+                { "name": "Rampa", "pbrMetallicRoughness": { "baseColorTexture": { "index": 1 }, "roughnessFactor": 0.75 } },
+                {
+                  "name": "Cartel",
+                  "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 }, "roughnessFactor": 0.6 },
+                  "emissiveFactor": [{{emission}}],
+                  "alphaMode": "MASK",
+                  "doubleSided": true
+                }
+              ],
+              "textures": [{ "source": 0, "sampler": 0 }, { "source": 1 }],
+              "samplers": [{ "magFilter": 9728, "wrapS": 10497, "wrapT": 33071 }],
+              "images": [
+                { "name": "cartel", "uri": "data:image/png;base64,{{png}}" },
+                { "name": "rampa", "uri": "data:image/jpeg;base64,{{RampJpeg}}" }
+              ],
+              "buffers": [{ "byteLength": 256, "uri": "data:application/octet-stream;base64,{{data}}" }],
               "bufferViews": [
                 { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
                 { "buffer": 0, "byteOffset": 48, "byteLength": 48 },
                 { "buffer": 0, "byteOffset": 96, "byteLength": 16 },
-                { "buffer": 0, "byteOffset": 112, "byteLength": 6 }
+                { "buffer": 0, "byteOffset": 112, "byteLength": 6 },
+                { "buffer": 0, "byteOffset": 120, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": 168, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": 216, "byteLength": 32 },
+                { "buffer": 0, "byteOffset": 248, "byteLength": 6 }
               ],
               "accessors": [
                 { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, 0, -0.5], "max": [0.5, 0, 0.5] },
                 { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 2, "componentType": 5121, "normalized": true, "count": 4, "type": "VEC4" },
-                { "bufferView": 3, "componentType": 5121, "count": 6, "type": "SCALAR" }
+                { "bufferView": 3, "componentType": 5121, "count": 6, "type": "SCALAR" },
+                { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, -0.5, 0], "max": [0.5, 0.5, 0] },
+                { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 6, "componentType": 5126, "count": 4, "type": "VEC2" },
+                { "bufferView": 7, "componentType": 5121, "count": 6, "type": "SCALAR" }
               ]
             }
             """;
+    }
+
+    // Las coordenadas de textura de un punto del cartel (en su espacio, de -0,5 a 0,5), y al revés.
+    private static Vector2 CartelUv(float x, float y) => new((x + 0.5f) * CartelUvRange, (0.5f - y) * CartelUvRange);
+
+    private static Vector3 CartelPoint(Vector2 uv) => new((uv.X / CartelUvRange) - 0.5f, 0.5f - (uv.Y / CartelUvRange), 0f);
+
+    /// <summary>
+    /// La imagen del cartel, de 2 × 2: arriba a la izquierda y abajo a la izquierda, dos colores opacos; a la derecha, verde
+    /// del todo transparente, que el recorte no debe dibujar.
+    /// </summary>
+    private static ImageData CreateCartelImage()
+    {
+        Rgba32[] pixels = [CartelOpaqueColor, CartelHiddenColor, CartelOtherColor, CartelHiddenColor];
+        return new ImageData(2, 2, [.. pixels.SelectMany(p => new[] { p.R, p.G, p.B, p.A })]);
     }
 
     /// <summary>
@@ -295,6 +369,7 @@ internal sealed class EditorSmokeTest
         _editor.History.Undo();
         _editor.History.Redo();
         _modelRamp = root.Descendants.FirstOrDefault(o => o.Name == "Rampa");
+        _cartel = root.Descendants.FirstOrDefault(o => o.Name == "Cartel");
 
         // Un objeto de un modelo que ya no está, como el de una escena cuyo archivo se borró: al leer la escena, su malla debe
         // ser la de reserva, conservando la referencia, y verse con el tablero de aviso.
@@ -334,7 +409,7 @@ internal sealed class EditorSmokeTest
 
         GameObject? modelRoot = _modelRamp.Parent?.Parent;
         bool hierarchyIsCorrect = _modelRamp.Parent?.Name == "Base" && modelRoot?.Name == "modelo" && modelRoot.Parent is null &&
-            modelRoot.Children.Select(child => child.Name).SequenceEqual(["Base", "Marcador"]);
+            modelRoot.Children.Select(child => child.Name).SequenceEqual(["Base", "Marcador", "Cartel"]);
         bool placeIsCorrect = Vector3.Distance(_modelRamp.WorldPosition, ModelSpot + new Vector3(0f, 0.3f, 0f)) < 1e-4f;
         Log.Info($"Prueba de humo, modelo: jerarquía {(hierarchyIsCorrect ? "correcta" : "NO es la del archivo")}; " +
                  $"rampa {(placeIsCorrect ? "en su sitio" : "FUERA de su sitio")}.");
@@ -502,6 +577,7 @@ internal sealed class EditorSmokeTest
         _createdPlane = CopyOf(_createdPlane);
         _modelRamp = CopyOf(_modelRamp);
         _lostModel = CopyOf(_lostModel);
+        _cartel = CopyOf(_cartel);
         _editor.ReplaceScene(loaded.Scene);
     }
 
@@ -572,9 +648,10 @@ internal sealed class EditorSmokeTest
         bool createdAreCorrect = CheckCreatedObjects(width, height);
         bool highlightIsCorrect = CheckHighlight(width, height);
         bool pickingIsCorrect = CheckPicking(width, height);
+        bool cartelIsCorrect = CheckCartel(width, height);
 
         _sceneIsCorrect = centerIsCorrect && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
-            aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect;
+            aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect && cartelIsCorrect;
 
         Log.Info($"Prueba de humo, escena de {width}x{height}: " +
                  $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}; " +
@@ -840,10 +917,16 @@ internal sealed class EditorSmokeTest
     /// la de cuadrantes y el de la casilla del tablero si es la que no se puede leer. <c>null</c> si el punto está tan cerca
     /// del borde entre dos colores que la GPU podría mezclarlos.
     /// </summary>
-    private static Vector3? TextureColorAt(GameObject gameObject, Vector2 uv, out string description)
+    private Vector3? TextureColorAt(GameObject gameObject, Vector2 uv, out string description)
     {
         // El objeto de un modelo que no se pudo leer se dibuja con el tablero de aviso, tenga la textura que tenga.
         MeshRenderer renderer = gameObject.GetComponent<MeshRenderer>()!;
+        if (!ModelPlaceholder.Is(renderer.Mesh) && renderer.Material.ModelTexture is ModelTextureReference modelTexture)
+        {
+            Vector4? texel = ModelTexel(modelTexture, uv, out description);
+            return texel is Vector4 value ? new Vector3(value.X, value.Y, value.Z) : null;
+        }
+
         string? path = ModelPlaceholder.Is(renderer.Mesh) ? MissingTexturePath : renderer.Material.TexturePath;
         if (path is null)
         {
@@ -886,6 +969,148 @@ internal sealed class EditorSmokeTest
         return new Vector3(color.R, color.G, color.B) / 255f;
     }
 
+    /// <summary>
+    /// El color (con su opacidad) que tiene la imagen de una textura de un modelo en un punto, sacado aquí de los bytes de la
+    /// imagen con el lector de PNG o JPEG, aparte de la caché de texturas. Una imagen de un solo color vale en cualquier punto;
+    /// en las demás, <c>null</c> si el punto está tan cerca del borde entre dos píxeles que la GPU podría tomar el otro.
+    /// </summary>
+    private Vector4? ModelTexel(ModelTextureReference reference, Vector2 uv, out string description)
+    {
+        if (_models(reference.ModelPath).Model is not ModelData model || model.Textures[reference.Texture].Image is not int index)
+        {
+            description = "NO se pudo leer el modelo";
+            return null;
+        }
+
+        ImageData image = ImageFile.Decode(model.Images[index].Bytes);
+        Rgba32 first = image.GetPixel(0, 0);
+        bool uniform = true;
+        for (int y = 0; y < image.Height && uniform; y++)
+        {
+            for (int x = 0; x < image.Width && uniform; x++)
+            {
+                uniform = image.GetPixel(x, y) == first;
+            }
+        }
+
+        Rgba32 color = first;
+        if (!uniform)
+        {
+            TextureSampling sampling = model.Textures[reference.Texture].Sampling;
+            Vector2 cell = new(TexelCoordinate(uv.X, image.Width, sampling.WrapS), TexelCoordinate(uv.Y, image.Height, sampling.WrapT));
+            Vector2 inCell = cell - new Vector2(MathF.Floor(cell.X), MathF.Floor(cell.Y));
+            float margin = MathF.Min(MathF.Min(inCell.X, 1f - inCell.X), MathF.Min(inCell.Y, 1f - inCell.Y));
+            if (margin < MinCellMargin)
+            {
+                description = "en un borde";
+                return null;
+            }
+
+            color = image.GetPixel(Math.Min((int)cell.X, image.Width - 1), Math.Min((int)cell.Y, image.Height - 1));
+        }
+
+        description = $"imagen '{model.Images[index].Name}' del modelo, {image.Width}x{image.Height}, píxel RGBA({color.R}, {color.G}, {color.B}, {color.A})";
+        return new Vector4(color.R, color.G, color.B, color.A) / 255f;
+    }
+
+    /// <summary>
+    /// El cartel del modelo, que la cámara ve por detrás. Su material es de doble cara: la cara de atrás se dibuja y se
+    /// ilumina con la normal vuelta hacia la cámara, más su emisión, con el píxel exacto de su imagen (no se suaviza, ni
+    /// siquiera cerca del borde entre dos píxeles). Fuera de 0 a 1, la imagen se repite a lo ancho y se queda en el borde a lo
+    /// alto, como dice su muestreo. Lo transparente de la imagen se recorta: ahí no puede verse el verde que tiene la imagen.
+    /// Y un clic por detrás lo elige.
+    /// </summary>
+    private bool CheckCartel(int width, int height)
+    {
+        if (_cartel is null)
+        {
+            Log.Info("Prueba de humo, cartel: NO está en la escena.");
+            return false;
+        }
+
+        Matrix4x4 world = _cartel.WorldMatrix;
+        if (!Matrix4x4.Invert(world, out Matrix4x4 toLocal))
+        {
+            return false;
+        }
+
+        // La cara de atrás, vista desde la cámara: su normal es la contraria a la del modelo (que mira hacia -Z).
+        Vector3 normal = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, Transform.NormalMatrix(world)));
+        Material material = _cartel.GetComponent<MeshRenderer>()!.Material;
+
+        (Vector2 Pixel, Vector4? Texel, Vector3 Expected, string Description) Sample(Vector2 uv)
+        {
+            Vector2 pixel = _camera.WorldToPixel(Vector3.Transform(CartelPoint(uv), world), width, height);
+            Ray ray = _camera.PixelToRay(new Vector2((int)pixel.X + 0.5f, (int)pixel.Y + 0.5f), width, height);
+            Vector3 origin = Vector3.Transform(ray.Origin, toLocal);
+            Vector3 direction = Vector3.TransformNormal(ray.Direction, toLocal);
+            Vector3 hit = origin + (direction * (-origin.Z / direction.Z));
+            Vector2 exactUv = CartelUv(hit.X, hit.Y);
+            Vector4? texel = null;
+            string description = "el cartel NO tiene la textura del modelo";
+            if (material.ModelTexture is ModelTextureReference reference)
+            {
+                texel = ModelTexel(reference, exactUv, out description);
+            }
+
+            Vector3 baseColor = texel is Vector4 t ? new Vector3(t.X, t.Y, t.Z) : Vector3.Zero;
+            Vector3 expected = ExpectedColor(_cartel, baseColor, normal, Vector3.Transform(hit, world), Lighting.Collect(_editor.Scene, out _));
+            return (pixel, texel, expected, $"imagen en {DescribeUv(exactUv)} ({description})");
+        }
+
+        bool Check(string name, Vector2 uv)
+        {
+            var sample = Sample(uv);
+            if (sample.Texel is null)
+            {
+                Log.Info($"Prueba de humo, {name}: NO se puede comprobar, {sample.Description}.");
+                return false;
+            }
+
+            return CompareLit($"{name}, {sample.Description}", (int)sample.Pixel.X, (int)sample.Pixel.Y, sample.Expected, LitColorTolerance);
+        }
+
+        var opaque = Sample(new Vector2(0.25f, 0.25f));
+        bool opaqueIsCorrect = Check("cartel visto por detrás (doble cara, emisión, sin suavizar)", new Vector2(0.25f, 0.25f));
+
+        // Cerca del borde con el píxel de abajo (de otro color): suavizando, ya se mezclaría con él.
+        bool sharpIsCorrect = Check("cartel junto al borde entre dos píxeles (sin suavizar)", new Vector2(0.25f, 0.41f));
+
+        // Fuera de 0 a 1: a lo ancho se repite (vuelve el píxel de la izquierda) y a lo alto se queda en el de abajo.
+        bool repeatIsCorrect = Check("cartel con la imagen repetida a lo ancho", new Vector2(1.25f, 0.25f));
+        bool clampIsCorrect = Check("cartel con la imagen en su borde a lo alto", new Vector2(0.25f, 1.25f));
+
+        var hidden = Sample(new Vector2(0.75f, 0.25f));
+        Vector3 seen = _renderer.ReadPixel((int)hidden.Pixel.X, (int)hidden.Pixel.Y);
+        Vector3 difference = Vector3.Abs(seen - hidden.Expected);
+        bool hiddenIsCut = hidden.Texel is Vector4 { W: 0f } && MathF.Max(difference.X, MathF.Max(difference.Y, difference.Z)) > 0.15f;
+        Log.Info($"Prueba de humo, cartel, parte transparente ({hidden.Description}): {Describe(seen)}, si se dibujara {Describe(hidden.Expected)} -> " +
+                 $"{(hiddenIsCut ? "recortada" : "NO se recorta")}.");
+
+        bool picked = ReferenceEquals(PickAt(new Vector2((int)opaque.Pixel.X + 0.5f, (int)opaque.Pixel.Y + 0.5f), width, height), _cartel);
+        Log.Info($"Prueba de humo, cartel: un clic por detrás {(picked ? "lo elige" : "NO lo elige")}.");
+        return opaqueIsCorrect && sharpIsCorrect && repeatIsCorrect && clampIsCorrect && hiddenIsCut && picked;
+    }
+
+    /// <summary>
+    /// Dónde cae una coordenada de textura dentro de la imagen, en píxeles, con un muestreo sin suavizar: fuera de 0 a 1 se
+    /// repite, se refleja o se queda en el borde, según el muestreo. En el borde se usa el centro del píxel del borde, que es
+    /// el único que puede tomar la GPU.
+    /// </summary>
+    private static float TexelCoordinate(float coordinate, int size, TextureWrap wrap)
+    {
+        switch (wrap)
+        {
+            case TextureWrap.ClampToEdge:
+                return coordinate <= 0f ? 0.5f : coordinate >= 1f ? size - 0.5f : coordinate * size;
+            case TextureWrap.MirroredRepeat:
+                float period = coordinate - (2f * MathF.Floor(coordinate / 2f));
+                return (period <= 1f ? period : 2f - period) * size;
+            default:
+                return (coordinate - MathF.Floor(coordinate)) * size;
+        }
+    }
+
     private static string DescribeUv(Vector2 uv) => FormattableString.Invariant($"({uv.X:0.000}, {uv.Y:0.000})");
 
     /// <summary>
@@ -923,7 +1148,7 @@ internal sealed class EditorSmokeTest
     private Vector3 ExpectedColor(GameObject gameObject, Vector3 baseColor, Vector3 normal, Vector3 point, IReadOnlyList<ActiveLight> lights)
     {
         Material material = gameObject.GetComponent<MeshRenderer>()!.Material;
-        return Lighting.Shade(baseColor * material.Color, normal, point, _camera.Position, material, _editor.Scene.AmbientColor, lights);
+        return Lighting.Shade(baseColor * material.Color, normal, point, _camera.Position, material, _editor.Scene.AmbientColor, lights, material.Emission);
     }
 
     private bool CompareLit(string name, int x, int y, Vector3 expected, float tolerance, bool addToPanel = true)

@@ -834,3 +834,43 @@ El ojo distingue mucho mejor el brillo que el color. Por eso casi todos los JPEG
 diferencias de color, Cb y Cr) y el color con **menos muestras**: la mitad a lo ancho y a lo alto (4:2:0) es lo más común. Al leer,
 el color se vuelve a ampliar. Repetir cada muestra deja bordes de color en escalera; la ampliación "suave" mezcla 3/4 de la muestra
 propia y 1/4 de la vecina, y es la que usan casi todos los programas.
+
+## 69. De PBR a Blinn-Phong (Fase 10B)
+
+Los programas de hoy describen un material con **PBR** (*render* basado en la física): un **color base**, cuánto tiene de **metal** y
+su **rugosidad**, de 0 (un espejo) a 1 (tiza). El motor usa Blinn-Phong (concepto 48): un color y un **brillo** que decide la fuerza y
+el tamaño del reflejo. Se traducen así: el color, igual; el brillo, lo contrario de la rugosidad (1 − rugosidad).
+
+Lo que se pierde: un metal de verdad refleja lo que tiene alrededor, y aquí no hay alrededor que reflejar, así que se ve como un
+plástico de su color. Los **mapas de normales** (el relieve fino de una superficie lisa) y de **oclusión** (la sombra de las rendijas)
+tampoco se usan: el modelo se ve más plano que en el programa que lo hizo.
+
+## 70. Recortar por la opacidad (Fase 10B)
+
+Una hoja, una reja o el pelo de un personaje suelen ser un rectángulo con una imagen cuyo **alfa** es 0 donde no hay nada. **Recortar**
+es que el shader descarte (`discard`) cada píxel con menos alfa que el **recorte**: no escribe ni color ni profundidad, así que se ve lo
+que hay detrás, dibujado antes o después. Es todo o nada (el borde queda en escalera), pero no depende del orden.
+
+La **transparencia** de verdad (un vidrio, que deja ver lo de detrás teñido) mezcla colores (concepto 24): los objetos semitransparentes
+tienen que dibujarse después de los opacos y de lejos a cerca. El motor todavía no lo hace, y los dibuja opacos: un vidrio tapa lo que
+hay detrás.
+
+## 71. Doble cara (Fase 10B)
+
+El motor no dibuja los triángulos vistos por detrás (concepto 12): en un objeto cerrado nunca se ven, y así se dibuja la mitad. Pero
+una hoja o un cartel son un solo plano, y por detrás desaparecen. Un material de **doble cara** desactiva ese descarte para sus
+triángulos. Además, en la cara de atrás la normal apunta hacia el otro lado: el shader le da la vuelta (sabe qué cara ve con
+`gl_FrontFacing`) para que la ilumine la luz de ese lado.
+
+## 72. Emisión (Fase 10B)
+
+La **emisión** es luz propia: se suma al color después de calcular la luz, así que se ve igual a oscuras (un neón, una pantalla, los
+ojos de un robot). No ilumina a los demás objetos; para eso hace falta una luz. Con una imagen de emisión, solo brillan las zonas claras
+de la imagen, como las letras de un letrero.
+
+## 73. Cuánta memoria ocupa una textura (Fase 10B)
+
+En la GPU, una imagen sin comprimir ocupa ancho × alto × 4 bytes, y sus mipmaps (concepto 57), un tercio más. Una de 4096 × 4096 son 64
+MB más 21: **85 MB**. Una de 2048 × 2048, la cuarta parte: 21 MB. Por eso los motores limitan el lado de las texturas (Unity, a 2048 por
+omisión) o las guardan **comprimidas en formatos de GPU** (BC, ASTC, KTX2), que ocupan de 4 a 8 veces menos. El motor reduce las
+grandes a 2048 y todavía no comprime.

@@ -1053,3 +1053,89 @@ Como el de PNG (D-080), por caminos que no dependen unos de otros:
    con la terminación .jpg, 2 CMYK y 9 de más de 4096 píxeles de lado. Uno que Windows no abre (sus metadatos están mal) se lee bien.
 6. **Errores provocados** en el lector, para comprobar que las pruebas los detectan: 46, de los que se detectan 44. Los otros dos no
    cambian nada visible: el redondeo de la ampliación suave 2 × 2 (un nivel en algunos píxeles) y el muestreo de una imagen gris.
+
+## D-099 · Los materiales de glTF, traducidos al material del motor (2026-11-27)
+
+glTF describe los materiales con PBR, "metal y rugosidad"; el motor ilumina con Blinn-Phong (D-069). La traducción es sencilla, y lo que
+no se traduce se dice al importar (concepto 69):
+
+- **Color:** `baseColorFactor` (sin su alfa) por la imagen `baseColorTexture`. **Brillo = 1 − rugosidad** (`roughnessFactor`, que por
+  defecto es 1: mate). Lo metálico y los mapas de normales, de metal y rugosidad y de oclusión se ignoran, con un aviso que dice cuántos hay.
+- **Especular y brillo** (`KHR_materials_pbrSpecularGlossiness`, el modelo antiguo que aún exportan algunos programas): su color difuso,
+  su imagen y su brillo (1 si no lo dice) mandan sobre los otros. Ya no se avisa como extensión ignorada.
+- **Emisión:** `emissiveFactor` por la fuerza de `KHR_materials_emissive_strength`, limitada a 0-1, y su imagen `emissiveTexture`.
+- **Alfa:** `MASK` recorta, con `alphaCutoff` (0,5 si no lo dice); solo cuenta el alfa de la imagen, no el del color del material ni
+  el de los vértices. `BLEND` se dibuja opaco, con un aviso: mezclar exige ordenar los objetos de lejos a cerca y queda para más
+  adelante (concepto 70). `KHR_materials_unlit` también se avisa: esas partes se iluminan como las demás.
+- **Doble cara:** `doubleSided`.
+- **Muestreo:** la repetición de cada eje (`REPEAT`, `CLAMP_TO_EDGE` o `MIRRORED_REPEAT`) y, si `magFilter` es `NEAREST`, pixelada (los
+  modelos de estilo *pixel art*). Siempre con mipmaps, como las texturas de archivo (D-087).
+- **Solo las primeras coordenadas de textura** (`TEXCOORD_0`): una imagen que pide otras no se usa, y `KHR_texture_transform` (mover,
+  girar o escalar la imagen) se ignora. Los dos casos, con un aviso.
+- **Imágenes:** dentro del `.glb`, en base64 o en un archivo aparte (con las reglas de D-091). Solo se leen las que usa algún material
+  para el color o la emisión, hasta 256 MB entre todas; se guardan comprimidas y se descomprimen la primera vez que se dibujan, con los
+  lectores de PNG y JPEG propios. WebP, KTX2, DDS y GIF se reconocen: esas partes se ven sin imagen, con un aviso. Si una imagen falta o
+  está dañada, la parte conserva su textura y se ve con el tablero de aviso, como una textura de archivo (D-086).
+- **El aspecto no decide la forma (D-091):** un dato del aspecto que no vale (un modo de alfa desconocido, un color de 3 números, una
+  textura o un material que no existen...) se cambia por el valor por defecto de glTF, se avisa una vez con el primer motivo y el
+  modelo se importa.
+- **Una parte sin material** usa el de siempre (blanco y un poco brillante).
+
+## D-100 · El material del motor: textura de un modelo, emisión, doble cara y recorte (2026-11-27)
+
+- `Material` gana `ModelTexture` (una `ModelTextureReference`: la ruta del modelo y el número de la textura), `Emission`,
+  `EmissionTexture` (solo de modelos), `DoubleSided` y `AlphaCutoff`. Tiene **una sola textura**, la de un archivo o la de un modelo:
+  elegir una de archivo sustituye a la del modelo, y **Quitar** quita la que haya. Cualquier objeto puede usar la emisión, la doble cara
+  y el recorte, no solo los de los modelos.
+- **Las texturas de un modelo se guardan por número**, sin copiar la imagen: al abrir la escena se vuelven a sacar del modelo, como sus
+  mallas (D-093). `TextureCache` sube cada una una vez y las olvida al importar otra vez ese modelo, por si cambió.
+- **El shader** recorta antes de calcular la luz, da la vuelta a la normal en la cara de atrás de un material de doble cara (que ya no
+  se descarta) y suma la emisión al final, antes de limitar el color (conceptos 70 a 72). `Lighting.Shade` hace la misma cuenta en C#,
+  y la prueba de humo compara las dos.
+- **Elegir con un clic respeta la doble cara:** por detrás, un cartel de doble cara se elige y uno normal no, igual que se ven. La parte
+  recortada de una imagen sí se elige: elegir no mira la imagen.
+- **Inspector:** Emisión (un color), Recorte (si tiene), las casillas **Doble cara** y **Recortar lo transparente** (con 0,5) y, si la
+  tiene, "Emisión con la imagen N del modelo" con su botón **Quitar**. El campo Textura dice "la N del modelo X", con su vista previa
+  y, si falla, el motivo. Cada cambio se deshace por separado.
+- **Un fallo que se encontró al escribir las pruebas:** con una textura del modelo puesta, elegir una ruta que no sirve quitaba esa
+  textura sin dejar deshacerlo. Ahora el cambio se hace de una vez (`Material.Restore`): o todo o nada.
+
+## D-101 · Texturas de hasta 2048 píxeles de lado en la GPU (2026-11-27)
+
+Una imagen de más de 2048 píxeles de lado se reduce a la mitad (cada píxel, la media de un cuadrado de 2 × 2) las veces que haga falta
+antes de subirla a la GPU, como hace Unity por omisión. Una de 4096 × 4096 ocupa 85 MB en la GPU con sus mipmaps, y reducida, 21 MB
+(concepto 73); un modelo del equipo trae seis. Vale también para las texturas de archivo. La imagen leída no cambia: solo su copia en la
+GPU. `ImageData.FitWithin` hace la cuenta (y se prueba sin GPU) y `TextureCache` cuenta cuántas redujo.
+
+## D-102 · Formato de escena versión 5: el aspecto (2026-11-27)
+
+El `MeshRenderer` puede llevar `"modelTexture"` y `"modelEmissionTexture"` (el número de una textura del modelo de la propia parte),
+`"emission"`, `"doubleSided"` y `"alphaCutoff"`. **Solo se escriben si no son lo de siempre**: una escena sin nada de esto se escribe
+igual que en la versión 4, salvo el número. Las versiones 1 a 4 se siguen leyendo.
+
+- **Es un error:** una textura del modelo sin `"model"`, `"texture"` y `"modelTexture"` a la vez, un número negativo o que no es entero,
+  un recorte o una emisión fuera de 0 a 1 y una doble cara que no es `true` o `false`. Al guardar, una textura de un modelo que no es el
+  de la parte (desde el editor no puede pasar).
+- **Si el modelo ya no tiene esa textura** (cambió el archivo), se avisa una vez y el material se queda sin ella. Si el modelo no se puede
+  leer, se conserva: sus objetos ya se ven como el cubo de aviso (D-093), y guardar no la pierde.
+- **El material es de la escena, no del modelo:** al abrir una escena se usa el material que guardó. Una escena de la 10A, con un modelo
+  importado entonces, sigue viéndolo blanco; para tener el material del modelo hay que importarlo otra vez.
+
+## D-103 · Cómo se comprueban los materiales (2026-11-27)
+
+1. **Pruebas automáticas:** el lector con `GltfBuilder` (cada regla de D-099, cada aviso y cada dato que no vale), `ModelLibrary.LoadTexture`
+   (PNG, JPEG y cada motivo de fallo), el material con su deshacer, la importación, elegir por detrás, la emisión en `Lighting.Shade`, la
+   reducción a 2048, el formato 5 y el texto del shader.
+2. **La prueba de humo** importa un modelo con un cartel (una imagen PNG de 2 × 2 en base64, pixelada, con recorte, emisión y doble cara,
+   y coordenadas de textura de 0 a 1,5) y una rampa con una imagen JPEG. Mira el cartel por detrás y compara con el color calculado
+   aparte (con la normal girada y la emisión): en un píxel de la imagen, junto al borde con otro (si se suavizara, se mezclarían), donde
+   la imagen se repite a lo ancho y donde se queda en su borde a lo alto (lo que espera lo saca del muestreo del modelo). La parte
+   transparente no se dibuja, y un clic por detrás elige el cartel. Así queda comprobado también que una imagen se repite fuera de 0 a 1,
+   pendiente desde la 9B.
+3. **Los modelos reales del equipo**, solo leídos con una herramienta temporal fuera del repositorio: las 133 texturas que usan los 16
+   que se leen se descomprimen sin fallos (9 se reducen); el que más tarda, unos 2 s, y el que más ocupa, unos 367 MB en la GPU. El
+   editor abrió una escena de cada uno con `--scene`, sin tocar el ratón ni el teclado: todos se ven con sus imágenes y colores.
+4. **Errores provocados:** 56, de los que se detectan 55 (51 al principio; para los otros 4 se añadieron pruebas y puntos del cartel).
+   El que queda es equivalente: `Restore` vacía la ruta de la textura justo antes de volver a ponerla. Uno de ellos hacía que la prueba
+   de humo se cerrara con un error en vez de explicar qué fallaba: ahora lo explica.
+5. **Con el ratón real**, con permiso del usuario: 10B.1 a 10B.13 de `MANUAL_TESTS.md`.

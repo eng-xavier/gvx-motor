@@ -5,7 +5,8 @@ namespace GVX.Engine.Scene;
 
 /// <summary>
 /// Averigua qué objeto hay bajo un punto de la imagen, lanzando un rayo contra los triángulos de la escena. Sigue las
-/// mismas reglas que el dibujo: se ve lo que está más cerca, y las caras traseras no cuentan.
+/// mismas reglas que el dibujo: se ve lo que está más cerca, y las caras traseras no cuentan (salvo en los materiales de
+/// doble cara).
 /// </summary>
 public static class ScenePicker
 {
@@ -23,7 +24,7 @@ public static class ScenePicker
         foreach (GameObject gameObject in scene.Objects)
         {
             if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer &&
-                IntersectMesh(meshRenderer.Mesh, gameObject.WorldMatrix, ray) is float distance &&
+                IntersectMesh(meshRenderer.Mesh, gameObject.WorldMatrix, ray, meshRenderer.Material.DoubleSided) is float distance &&
                 distance < nearestDistance)
             {
                 nearest = gameObject;
@@ -35,7 +36,7 @@ public static class ScenePicker
     }
 
     /// <summary>Distancia hasta el triángulo más cercano de una malla, o <c>null</c> si el rayo no toca ninguno.</summary>
-    private static float? IntersectMesh(MeshData mesh, Matrix4x4 world, Ray ray)
+    private static float? IntersectMesh(MeshData mesh, Matrix4x4 world, Ray ray, bool doubleSided)
     {
         if (mesh.Topology != MeshTopology.Triangles)
         {
@@ -53,7 +54,7 @@ public static class ScenePicker
             Vector3 b = Vector3.Transform(vertices[(int)indices[i + 1]].Position, world);
             Vector3 c = Vector3.Transform(vertices[(int)indices[i + 2]].Position, world);
 
-            if (IntersectFrontFace(a, b, c, mirrored, ray) is float distance && (nearest is null || distance < nearest))
+            if (Intersect(a, b, c, mirrored, doubleSided, ray) is float distance && (nearest is null || distance < nearest))
             {
                 nearest = distance;
             }
@@ -62,8 +63,8 @@ public static class ScenePicker
         return nearest;
     }
 
-    /// <summary>Algoritmo de Möller-Trumbore, descartando la cara trasera igual que al dibujar.</summary>
-    private static float? IntersectFrontFace(Vector3 a, Vector3 b, Vector3 c, bool mirrored, Ray ray)
+    /// <summary>Algoritmo de Möller-Trumbore, descartando la cara trasera igual que al dibujar (salvo en un material de doble cara).</summary>
+    private static float? Intersect(Vector3 a, Vector3 b, Vector3 c, bool mirrored, bool doubleSided, Ray ray)
     {
         Vector3 edge1 = b - a;
         Vector3 edge2 = c - a;
@@ -71,7 +72,7 @@ public static class ScenePicker
         float determinant = Vector3.Dot(edge1, p);
 
         // Positivo: los vértices se ven en sentido antihorario desde el rayo. En un objeto reflejado, al revés.
-        float facing = mirrored ? -determinant : determinant;
+        float facing = doubleSided ? MathF.Abs(determinant) : mirrored ? -determinant : determinant;
         if (facing < ParallelTolerance)
         {
             return null;

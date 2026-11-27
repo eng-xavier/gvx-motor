@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 16 minutos. Corresponde a la versión 0.10.0 (Fase 10A).
+Guía para enseñar el editor en unos 17 minutos. Corresponde a la versión 0.10.1 (Fase 10B).
 
 ## Antes de empezar
 
@@ -12,8 +12,8 @@ dotnet run --project src/GVX.Editor -- --smoke-test
 ```
 
 Deben terminar con todas las pruebas correctas y con "Prueba de humo superada". Ten a mano una carpeta con una o dos imágenes PNG (una foto o un dibujo,
-por ejemplo `ladrillo.png`): servirán de texturas. Y un modelo glTF (`.glb`), por ejemplo uno exportado desde Blender con
-**Archivo → Exportar → glTF 2.0**. Después, abre el editor:
+por ejemplo `ladrillo.png`): servirán de texturas. Y un modelo glTF (`.glb`) con colores o imágenes, por ejemplo uno exportado desde
+Blender con **Archivo → Exportar → glTF 2.0**. Después, abre el editor:
 
 ```powershell
 dotnet run --project src/GVX.Editor
@@ -117,18 +117,22 @@ actualiza en directo.
 > Idea que contar: el PNG lo lee un lector propio, escrito para este motor y comparado con el de Windows en más de 9000 imágenes. La escena solo
 > guarda la ruta, relativa a su carpeta: la carpeta entera se puede copiar a otro equipo.
 
-### 8. Modelos (1 minuto)
+### 8. Modelos (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
-| **Archivo → Importar modelo...** y elige tu `.glb` | Aparece junto a lo que se mira. En la Jerarquía, un objeto con el nombre del archivo y, debajo, sus partes |
+| **Archivo → Importar modelo...** y elige tu `.glb` | Aparece junto a lo que se mira, con sus colores e imágenes. En la Jerarquía, un objeto con el nombre del archivo y, debajo, sus partes |
 | Gira la cámara alrededor | Tiene la misma forma y orientación que en Blender: los ejes no se convierten, porque glTF y el motor usan los mismos |
+| Selecciona una de sus partes | El Inspector muestra su material: el color y el brillo que traía y "Textura: la N del modelo", con su vista previa |
+| Sube la **Emisión** de esa parte | Se ve más clara por todos lados, también donde no le llega la luz; **Ctrl+Z** la deja como estaba |
 | Mueve el objeto del modelo con el manipulador | Todo el modelo lo sigue |
 | Pulsa **Ctrl+Z** | El modelo entero desaparece de una vez; **Ctrl+Y** lo devuelve |
 | Guarda la escena, cambia el nombre del modelo en el Explorador y vuelve a abrirla | Se abre igual, avisa, y sus objetos se ven como cubos con el tablero magenta |
 
 > Idea que contar: el lector de glTF también es propio. Un modelo puede venir de cualquier parte, así que se comprueba cada número antes de
-> usarlo; las pruebas lo cortan en cada byte y le cambian cada bit, y solo puede devolver un modelo sano o explicar por qué no lo lee.
+> usarlo; las pruebas lo cortan en cada byte y le cambian cada bit, y solo puede devolver un modelo sano o explicar por qué no lo lee. Sus
+> materiales vienen en PBR (metal y rugosidad) y el motor los traduce a los suyos; lo que no puede traducir (el relieve, las
+> transparencias) lo dice al importar. Muchas imágenes de los modelos son JPEG, y ese lector también es propio.
 
 ### 9. La cámara (1 minuto)
 
@@ -178,8 +182,8 @@ GVX Motor se cerró correctamente.
 | Pregunta | Respuesta |
 |---|---|
 | ¿Se guarda algo? | La escena sí, en un archivo `.gvxscene` de texto. La cámara y la disposición de los paneles, no |
-| ¿Se pueden usar modelos hechos en otro programa? | Sí, en glTF (`.gltf` y `.glb`), el formato que exporta Blender. Sus materiales y texturas llegan en la Fase 10B; las animaciones, más adelante |
-| ¿Hay luces o texturas? | Sí: luces direccionales y puntuales, hasta 4, y una textura PNG por material. Las texturas que traen los propios modelos llegan en la Fase 10B |
+| ¿Se pueden usar modelos hechos en otro programa? | Sí, en glTF (`.gltf` y `.glb`), el formato que exporta Blender, con sus materiales e imágenes. Las animaciones, más adelante |
+| ¿Hay luces o texturas? | Sí: luces direccionales y puntuales, hasta 4, y una textura PNG o JPEG por material, o la que trae el modelo. También luz propia, doble cara y partes recortadas; las transparencias todavía no |
 | ¿Ya se pueden crear juegos? | Todavía no: faltan física, audio y scripts. Ver [ROADMAP.md](ROADMAP.md) |
 | ¿Cómo se sabe que funciona? | Pruebas automáticas, una prueba de humo que lee píxeles y errores provocados a propósito para comprobar que se detectan |
 

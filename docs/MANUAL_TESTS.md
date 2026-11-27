@@ -411,10 +411,11 @@ Fallos encontrados al prepararla, y corregidos antes de repetirla: un OBJ real q
 imagen renombrada se explicaban como "JSON mal formado"; y deshacer una importación se llamaba "crear". Sigue pendiente 10A.12, que solo
 puede juzgar una persona.
 
-## Fase 10B, primera parte: lector de JPEG
+## Fase 10B: lector de JPEG y materiales de los modelos
 
 Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. Hace falta alguna foto `.jpg` (por ejemplo, una de las de
-fondo de pantalla de `C:\Windows\Web`, que solo se lee).
+fondo de pantalla de `C:\Windows\Web`, que solo se lee) y modelos glTF con imágenes (los del equipo sirven; mejor una copia en una
+carpeta temporal).
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
@@ -422,6 +423,16 @@ fondo de pantalla de `C:\Windows\Web`, que solo se lee).
 | 10B.2 | Elegir un JPEG progresivo (por ejemplo, uno guardado "para web") | Se ve igual que uno normal | ⬜ Pendiente |
 | 10B.3 | Elegir un JPEG renombrado a `.png` | Se lee: lo que cuenta es el contenido, no el nombre | ⬜ Pendiente |
 | 10B.4 | Elegir un GIF o un JPEG en CMYK | Una ventana dice qué es y que no se lee; el material no cambia | ⬜ Pendiente |
+| 10B.5 | **Archivo → Importar modelo...** y elegir un modelo con imágenes (por ejemplo, la llanta, un `.gltf` con su imagen al lado) | Se ve con su imagen, no en blanco; la ventana de avisos dice qué mapas se ignoran | ⬜ Pendiente |
+| 10B.6 | Seleccionar una parte de ese modelo y mirar el Inspector | "Textura: la N del modelo ...", con la vista previa; al pasar el ratón, la ruta del modelo | ⬜ Pendiente |
+| 10B.7 | Importar un modelo de estilo *pixel art* con recorte (por ejemplo, Teto o Steve, del equipo) | Los píxeles se ven nítidos, sin suavizar, y lo transparente de su imagen no se dibuja | ⬜ Pendiente |
+| 10B.8 | Mirar por detrás una parte de doble cara (una hoja, un cartel, la ropa de un personaje) y hacer clic en ella | Se ve iluminada y se elige | ⬜ Pendiente |
+| 10B.9 | Quitar **Doble cara** en el Inspector; después, Ctrl+Z | Por detrás deja de verse y de poder elegirse; Ctrl+Z la devuelve | ⬜ Pendiente |
+| 10B.10 | Poner un color claro en **Emisión**, con la escena sin luces; después, Ctrl+Z | El objeto se ve claro por todos lados, también donde no le llega luz; Ctrl+Z lo deja como estaba, de una vez | ⬜ Pendiente |
+| 10B.11 | **Elegir...** una imagen de archivo en una parte con la textura del modelo; después **Quitar**, y Ctrl+Z dos veces | La de archivo sustituye a la del modelo; Quitar deja la parte sin imagen; deshacer vuelve a la de archivo y después a la del modelo | ⬜ Pendiente |
+| 10B.12 | Guardar la escena y abrirla otra vez | Se ve igual; el archivo dice `"version": 5` y lleva `"modelTexture"` | ⬜ Pendiente |
+| 10B.13 | Importar un modelo con imágenes de 4096 × 4096 (por ejemplo, el semáforo) | Se ve con sus imágenes; la primera vez tarda un momento en verse (hasta 1 o 2 s) | ⬜ Pendiente |
+| 10B.14 | Usar un rato los modelos con sus materiales | Resulta cómodo y se entiende qué hace cada control | ⬜ Pendiente de una persona |
 
 ### Comprobaciones automáticas ya verificadas
 
@@ -430,3 +441,10 @@ fondo de pantalla de `C:\Windows\Web`, que solo se lee).
   con su mensaje; cortes, bits cambiados y daños al azar.
 - Comparado con el decodificador de Windows en los 24 JPEG de los modelos del equipo y 2822 de las carpetas de programas y de Windows:
   nunca más de 4 niveles por canal de diferencia (media 0,038).
+- Materiales: la prueba de humo importa un modelo con un cartel (imagen PNG pixelada, recorte, emisión y doble cara) y una rampa con
+  una imagen JPEG; mira el cartel por detrás y compara su color con el calculado en un píxel de la imagen, junto al borde con otro,
+  donde la imagen se repite a lo ancho y donde se queda en su borde a lo alto; comprueba que su parte transparente no se dibuja y que
+  un clic por detrás lo elige. Código 0.
+- Los 16 modelos glTF del equipo que se leen: sus 133 texturas usadas se descomprimen sin fallos (9 se reducen a 2048), y el editor
+  abrió una escena de cada uno con `--scene`, sin tocar el ratón ni el teclado: todos se ven con sus imágenes y colores, y se cerró con
+  el código 0.

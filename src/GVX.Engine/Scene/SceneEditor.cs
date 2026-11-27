@@ -143,7 +143,7 @@ public sealed class SceneEditor
 
             if (node.Mesh is int meshIndex)
             {
-                AddModelMesh(gameObject, model.Meshes[meshIndex], meshIndex, modelPath);
+                AddModelMesh(gameObject, model, meshIndex, modelPath);
             }
 
             for (int i = node.Children.Count - 1; i >= 0; i--)
@@ -225,7 +225,23 @@ public sealed class SceneEditor
         Material material = gameObject.GetComponent<MeshRenderer>()?.Material
             ?? throw new ArgumentException($"El objeto '{gameObject.Name}' no tiene malla ni material.", nameof(gameObject));
         MaterialState before = material.Capture();
-        material.TexturePath = texturePath;
+
+        // Un material tiene una sola textura: la de archivo sustituye a la del modelo, y quitar quita la que haya. Restore
+        // cambia todo o nada: con una ruta que no sirve, el material se queda como estaba.
+        material.Restore(before with { TexturePath = texturePath, ModelTexture = null });
+        RecordMaterialChange(gameObject, before);
+    }
+
+    /// <summary>Cambia todo el material de un objeto de una vez (por ejemplo, la doble cara) y lo anota para deshacerlo.</summary>
+    /// <exception cref="ArgumentException">Si el objeto no tiene <see cref="MeshRenderer"/> o los valores no son válidos.</exception>
+    public void SetMaterial(GameObject gameObject, MaterialState state)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+
+        Material material = gameObject.GetComponent<MeshRenderer>()?.Material
+            ?? throw new ArgumentException($"El objeto '{gameObject.Name}' no tiene malla ni material.", nameof(gameObject));
+        MaterialState before = material.Capture();
+        material.Restore(state);
         RecordMaterialChange(gameObject, before);
     }
 
@@ -403,8 +419,9 @@ public sealed class SceneEditor
     /// Una parte: la malla va en el propio objeto. Varias: cada una en un hijo, porque un objeto dibuja una sola malla.
     /// Las partes que se descartaron al leer el modelo no crean nada, pero las demás conservan su número.
     /// </summary>
-    private void AddModelMesh(GameObject gameObject, ModelMesh mesh, int meshIndex, string modelPath)
+    private void AddModelMesh(GameObject gameObject, ModelData model, int meshIndex, string modelPath)
     {
+        ModelMesh mesh = model.Meshes[meshIndex];
         List<(MeshData Data, int Index)> parts = [];
         for (int i = 0; i < mesh.Primitives.Count; i++)
         {
@@ -414,9 +431,16 @@ public sealed class SceneEditor
             }
         }
 
+        MeshRenderer Renderer(MeshData data, int index)
+        {
+            var renderer = new MeshRenderer(data, new ModelMeshReference(modelPath, meshIndex, index));
+            renderer.Material.Restore(MaterialFromModel(model, mesh.MaterialOf(index), modelPath));
+            return renderer;
+        }
+
         if (parts.Count == 1)
         {
-            gameObject.AddComponent(new MeshRenderer(parts[0].Data, new ModelMeshReference(modelPath, meshIndex, parts[0].Index)));
+            gameObject.AddComponent(Renderer(parts[0].Data, parts[0].Index));
             return;
         }
 
@@ -424,8 +448,31 @@ public sealed class SceneEditor
         {
             GameObject part = Scene.CreateObject(ObjectNames.Fit($"{mesh.Name} {index + 1}", $"Parte {index + 1}"));
             part.SetParent(gameObject, keepWorldTransform: false);
-            part.AddComponent(new MeshRenderer(data, new ModelMeshReference(modelPath, meshIndex, index)));
+            part.AddComponent(Renderer(data, index));
         }
+    }
+
+    /// <summary>
+    /// El material del motor para una parte de un modelo: el del modelo, con sus texturas como referencias al archivo del
+    /// modelo. Una parte sin material usa el de siempre (blanco y un poco brillante).
+    /// </summary>
+    public static MaterialState MaterialFromModel(ModelData model, int? materialIndex, string modelPath)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (materialIndex is not int index)
+        {
+            return new Material().Capture();
+        }
+
+        ModelMaterial source = model.Materials[index];
+        return new MaterialState(
+            source.Color,
+            source.Glossiness,
+            ModelTexture: source.Texture is int texture ? new ModelTextureReference(modelPath, texture) : null,
+            Emission: source.Emission,
+            EmissionTexture: source.EmissionTexture is int emission ? new ModelTextureReference(modelPath, emission) : null,
+            DoubleSided: source.DoubleSided,
+            AlphaCutoff: source.AlphaCutoff);
     }
 
     private void RecordCreation(GameObject created, GameObject? previousSelection, string description = "crear")

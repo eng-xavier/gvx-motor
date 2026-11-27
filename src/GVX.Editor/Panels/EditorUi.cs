@@ -4,6 +4,7 @@ using GVX.Editor.ImGuiBackend;
 using GVX.Engine;
 using GVX.Engine.Core;
 using GVX.Engine.Geometry;
+using GVX.Engine.Models;
 using GVX.Engine.Scene;
 using GVX.Rendering;
 using GVX.Rendering.OpenGL;
@@ -47,6 +48,9 @@ internal sealed class EditorUi
     private const string MessageWindowId = "###GvxMessage";
 
     // Ancho de los textos largos de los mensajes, en letras: así se parten en líneas en lugar de ocupar toda la ventana.
+    // El recorte con el que empieza un material al marcar la casilla: la mitad de opacidad, como en glTF.
+    private const float DefaultAlphaCutoff = 0.5f;
+
     private const float MessageWrapLetters = 45f;
 
     // Límite de los campos numéricos. Un número mayor no sirve para nada y acabaría en infinito al multiplicarlo.
@@ -1096,12 +1100,28 @@ internal sealed class EditorUi
             changed = true;
         }
 
+        // Luz propia: se suma al color iluminado (un neón, una pantalla). En negro, no hay.
+        Vector3 emission = material.Emission;
+        if (ImGui.ColorEdit3("Emisión", ref emission))
+        {
+            material.Emission = Vector3.Clamp(emission, Vector3.Zero, Vector3.One);
+            changed = true;
+        }
+
+        if (material.AlphaCutoff is float cutoff &&
+            ImGui.SliderFloat("Recorte", ref cutoff, 0f, 1f, "%.2f", ImGuiSliderFlags.AlwaysClamp))
+        {
+            material.AlphaCutoff = Math.Clamp(cutoff, 0f, 1f);
+            changed = true;
+        }
+
         if (changed)
         {
             BeginPropertyEdit(editor, PropertyKind.Material, selected);
             _materialBefore ??= before;
         }
 
+        BuildMaterialSwitches(editor, selected, material);
         BuildTextureField(editor, selected, material, textures);
         ImGui.TextUnformatted($"Malla: {meshRenderer.Mesh.VertexCount} vértices, {meshRenderer.Mesh.TriangleCount} triángulos");
     }
@@ -1114,12 +1134,17 @@ internal sealed class EditorUi
     private void BuildTextureField(SceneEditor editor, GameObject selected, Material material, TextureCache textures)
     {
         string? path = material.TexturePath;
-        ImGui.TextUnformatted(path is null ? "Textura: ninguna" : $"Textura: {Path.GetFileName(path)}");
-        if (path is not null && ImGui.IsItemHovered())
+        ModelTextureReference? modelTexture = material.ModelTexture;
+        string? fullPath = path ?? modelTexture?.ModelPath;
+        ImGui.TextUnformatted(
+            path is not null ? $"Textura: {Path.GetFileName(path)}"
+            : modelTexture is not null ? $"Textura: la {modelTexture.Texture} del modelo {Path.GetFileName(modelTexture.ModelPath)}"
+            : "Textura: ninguna");
+        if (fullPath is not null && ImGui.IsItemHovered())
         {
             // Un tooltip con TextUnformatted, no SetTooltip: un "%" en la ruta no debe tomarse como formato.
             ImGui.BeginTooltip();
-            ImGui.TextUnformatted(path);
+            ImGui.TextUnformatted(fullPath);
             ImGui.EndTooltip();
         }
 
@@ -1128,7 +1153,7 @@ internal sealed class EditorUi
             _textureRequest = selected;
         }
 
-        if (path is null)
+        if (fullPath is null)
         {
             return;
         }
@@ -1147,20 +1172,71 @@ internal sealed class EditorUi
             return;
         }
 
-        Texture2D texture = textures.Get(path);
+        Texture2D texture = modelTexture is not null ? textures.Get(modelTexture) : textures.Get(path);
         float side = ImGui.GetFontSize() * TexturePreviewLetters;
         float scale = side / Math.Max(texture.Width, texture.Height);
         ImGui.Image(texture.Handle, new Vector2(texture.Width * scale, texture.Height * scale));
 
-        if (textures.GetProblem(path) is string problem)
+        if ((modelTexture is not null ? textures.GetProblem(modelTexture) : textures.GetProblem(path!)) is string problem)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, WarningTextColor);
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (ImGui.GetFontSize() * InspectorWrapLetters));
             // La ruta entera está en el nombre (al pasar el ratón): aquí basta el nombre del archivo.
-            string shortProblem = problem.Replace(path, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase);
+            string shortProblem = problem.Replace(fullPath, Path.GetFileName(fullPath), StringComparison.OrdinalIgnoreCase);
             ImGui.TextUnformatted($"Se ve un tablero magenta en su lugar. {shortProblem}");
             ImGui.PopTextWrapPos();
             ImGui.PopStyleColor();
+        }
+    }
+
+    /// <summary>
+    /// Las casillas del material (doble cara y recorte) y la imagen de la emisión de un modelo, que se puede quitar. Cada
+    /// cambio se deshace por separado.
+    /// </summary>
+    private void BuildMaterialSwitches(SceneEditor editor, GameObject selected, Material material)
+    {
+        void Change(MaterialState state, string what)
+        {
+            // Si había una edición del material sin anotar, primero esa: cada una se deshace por separado.
+            if (_propertyEdit != PropertyKind.None)
+            {
+                FinishPropertyEdit(editor);
+            }
+
+            editor.SetMaterial(selected, state);
+            Log.Info($"Material de '{selected.Name}': {what}.");
+        }
+
+        bool doubleSided = material.DoubleSided;
+        if (ImGui.Checkbox("Doble cara", ref doubleSided))
+        {
+            Change(material.Capture() with { DoubleSided = doubleSided }, doubleSided ? "doble cara" : "una sola cara");
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Se ven las dos caras de cada triángulo (una hoja, un cartel).");
+        }
+
+        bool cut = material.AlphaCutoff is not null;
+        if (ImGui.Checkbox("Recortar lo transparente", ref cut))
+        {
+            Change(material.Capture() with { AlphaCutoff = cut ? DefaultAlphaCutoff : null }, cut ? "con recorte" : "sin recorte");
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Lo que en la imagen tenga menos opacidad que el recorte no se dibuja (el fondo de una hoja).");
+        }
+
+        if (material.EmissionTexture is ModelTextureReference emissionTexture)
+        {
+            ImGui.TextUnformatted($"Emisión con la imagen {emissionTexture.Texture} del modelo");
+            ImGui.SameLine();
+            if (ImGui.Button("Quitar##emision"))
+            {
+                Change(material.Capture() with { EmissionTexture = null }, "sin imagen de emisión");
+            }
         }
     }
 

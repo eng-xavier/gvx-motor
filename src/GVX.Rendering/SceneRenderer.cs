@@ -17,6 +17,9 @@ public sealed class SceneRenderer : IDisposable
     private readonly Dictionary<MeshData, GpuMesh> _meshes = [];
     private bool _disposed;
 
+    // El material del cubo de un modelo perdido: el de siempre (el tablero de aviso pone el color).
+    private static readonly Material Placeholder = new();
+
     /// <param name="renderer">El renderer.</param>
     /// <param name="shader">El shader con luz (<see cref="Renderer.LitShaderName"/>).</param>
     /// <param name="textures">De dónde sacar las texturas de los materiales. No se libera con este objeto: es de quien la creó.</param>
@@ -50,10 +53,20 @@ public sealed class SceneRenderer : IDisposable
         {
             if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer)
             {
-                // Un objeto cuyo modelo no se pudo leer se ve como un cubo con la textura de aviso, tenga la que tenga.
+                // Un objeto cuyo modelo no se pudo leer se ve como un cubo con la textura de aviso, tenga la que tenga, y sin
+                // la emisión ni el recorte de su material (sus imágenes también son del modelo).
                 Material material = meshRenderer.Material;
-                Texture2D texture = ModelPlaceholder.Is(meshRenderer.Mesh) ? _textures.Warning : _textures.Get(material.TexturePath);
-                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, material, texture);
+                if (ModelPlaceholder.Is(meshRenderer.Mesh))
+                {
+                    _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, Placeholder, _textures.Warning, _textures.White);
+                    continue;
+                }
+
+                Texture2D texture = material.ModelTexture is ModelTextureReference modelTexture
+                    ? _textures.Get(modelTexture)
+                    : _textures.Get(material.TexturePath);
+                Texture2D emission = _textures.Get(material.EmissionTexture);
+                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, material, texture, emission);
             }
         }
     }

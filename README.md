@@ -7,11 +7,12 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.10.0, Fase 10A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
-esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio), se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
+**Versión 0.10.1, Fase 10B completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio) con sus materiales e imágenes, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
 sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
-tiene su material, con color, brillo y una textura: una imagen PNG o JPEG, leída por lectores propios. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
+tiene su material, con color, brillo, luz propia (emisión), doble cara, recorte por opacidad y una textura: una imagen PNG o JPEG,
+leída por lectores propios, o la de un modelo. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
 de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -73,7 +74,8 @@ el editor explica qué falla y la escena actual no cambia. El formato está en [
 La escena guarda la ruta de cada textura, no la imagen, y relativa a su propia carpeta: guarda las imágenes junto a la escena (o en
 una subcarpeta) y podrás mover o copiar la carpeta entera. Si al abrir falta alguna imagen, la escena se abre igual y una ventana dice
 cuál ([D-085](docs/DECISIONS.md)). Con los modelos importados pasa lo mismo: la escena guarda su ruta, relativa, y si falta, sus objetos se
-ven como cubos con un tablero magenta ([D-093](docs/DECISIONS.md)).
+ven como cubos con un tablero magenta ([D-093](docs/DECISIONS.md)). Sus imágenes no se copian: la escena guarda qué textura del
+modelo usa cada parte, y al abrirla la vuelve a sacar del modelo ([D-102](docs/DECISIONS.md)).
 
 ### Controles de la cámara
 
@@ -98,9 +100,9 @@ aunque el cursor salga del panel, y uno que empieza fuera nunca la mueve.
 | Cambiar el nombre | Campo **Nombre** del Inspector; se aplica con Intro o al hacer clic en otro sitio, y Esc lo cancela |
 | Cambiar posición, rotación o escala | Arrastrar un asa en la **Escena** (ver abajo), arrastrar el número en el Inspector, o doble clic para escribirlo |
 | Eliminar | Tecla **Supr**, o **Editar → Eliminar**. Se lleva todo lo que cuelga del objeto |
-| Material | En el Inspector, **Color** (con su selector) y **Brillo**, de mate a pulido |
-| Importar un modelo | **Archivo → Importar modelo...** y elegir un `.gltf` o un `.glb`. Aparece junto a lo que se mira, con sus partes como hijos de un objeto que lleva el nombre del archivo. Se deshace de una vez. Animaciones, esqueletos y (de momento) materiales se ignoran, y una ventana lo dice |
-| Textura | En el Inspector, **Elegir...** abre una imagen PNG o JPEG y **Quitar** la quita. Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
+| Material | En el Inspector, **Color** (con su selector), **Brillo**, de mate a pulido, y **Emisión** (luz propia, que se ve igual a oscuras). Las casillas **Doble cara** (se ven las dos caras, como una hoja) y **Recortar lo transparente** (lo transparente de la imagen no se dibuja; con **Recorte**, desde qué opacidad) |
+| Importar un modelo | **Archivo → Importar modelo...** y elegir un `.gltf` o un `.glb`. Aparece junto a lo que se mira, con sus partes como hijos de un objeto que lleva el nombre del archivo, y cada parte con su material y sus imágenes. Se deshace de una vez. Animaciones, esqueletos, mapas de relieve y transparencias (que se ven opacas) se ignoran, y una ventana lo dice |
+| Textura | En el Inspector, **Elegir...** abre una imagen PNG o JPEG y **Quitar** la quita (también la de un modelo, que se ve como "la N del modelo"). Se ve una vista previa; si la imagen falta o está dañada, el objeto se ve con un tablero magenta y negro y el Inspector dice por qué |
 
 Con padre, la posición, la rotación y la escala son relativas a él: el Inspector dice de quién es hijo y dónde queda en el mundo.
 

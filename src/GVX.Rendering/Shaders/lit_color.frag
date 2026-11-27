@@ -11,6 +11,10 @@ in vec3 v_WorldPosition;
 in vec2 v_TexCoord;
 
 uniform sampler2D u_Texture;       // textura del material; sin textura, un pixel blanco (no cambia el color)
+uniform sampler2D u_EmissionTexture; // imagen de la luz propia; sin ella, un pixel blanco
+uniform vec3 u_Emission;           // luz propia del material: se suma al final, haya luz o no
+uniform float u_AlphaCutoff;       // recorte: lo que tenga menos opacidad no se dibuja; negativo, opaco
+uniform int u_DoubleSided;         // 1: se ven las dos caras, y la de atras se ilumina como tal
 uniform vec3 u_MaterialColor;      // color del material; se multiplica por el del vertice y el de la textura
 uniform float u_SpecularStrength;  // intensidad del reflejo
 uniform float u_SpecularExponent;  // tamano del reflejo: cuanto mayor, mas pequeno
@@ -25,12 +29,24 @@ out vec4 o_Color;
 
 void main()
 {
-    // El alfa de la textura se ignora: los objetos son opacos. (Dibujar transparencias exige ordenar los objetos de
-    // lejos a cerca; queda para mas adelante.)
-    vec3 baseColor = v_Color * u_MaterialColor * texture(u_Texture, v_TexCoord).rgb;
+    // El alfa de la textura solo sirve para recortar: los objetos son opacos. (Dibujar transparencias exige ordenar los
+    // objetos de lejos a cerca; queda para mas adelante.)
+    vec4 texel = texture(u_Texture, v_TexCoord);
+    if (u_AlphaCutoff >= 0.0 && texel.a < u_AlphaCutoff)
+    {
+        discard;
+    }
+
+    vec3 baseColor = v_Color * u_MaterialColor * texel.rgb;
 
     // La normal interpolada entre vertices ya no mide 1: hay que normalizarla en cada pixel.
     vec3 n = normalize(v_Normal);
+
+    // Por detras, la normal apunta hacia el otro lado: se le da la vuelta para que esa cara reciba la luz que le llega.
+    if (u_DoubleSided != 0 && !gl_FrontFacing)
+    {
+        n = -n;
+    }
     vec3 toCamera = normalize(u_CameraPosition - v_WorldPosition);
     vec3 color = u_Ambient * baseColor;
 
@@ -66,5 +82,6 @@ void main()
         color += u_LightRadiance[i] * attenuation * (baseColor * diffuse + vec3(specular));
     }
 
+    color += u_Emission * texture(u_EmissionTexture, v_TexCoord).rgb;
     o_Color = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

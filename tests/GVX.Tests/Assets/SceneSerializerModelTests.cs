@@ -44,7 +44,7 @@ public class SceneSerializerModelTests
 
         string text = SceneSerializer.Serialize(scene, SceneDirectory);
 
-        Assert.Contains("\"version\": 4", text, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 5", text, StringComparison.Ordinal);
         Assert.Contains("\"model\": \"modelos/robot.glb\", \"modelMesh\": 0, \"modelPrimitive\": 0", text, StringComparison.Ordinal);
         Assert.Contains("\"model\": \"modelos/robot.glb\", \"modelMesh\": 0, \"modelPrimitive\": 1", text, StringComparison.Ordinal);
         Assert.DoesNotContain("\"mesh\"", text, StringComparison.Ordinal);

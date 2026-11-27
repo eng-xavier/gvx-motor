@@ -70,7 +70,7 @@ public class SceneSerializerErrorTests
     [InlineData("{}", "le falta \"format\": \"gvx-scene\"")]
     [InlineData("{ \"format\": \"gvx-material\", \"version\": 1, \"objects\": [] }", "No es una escena de GVX Motor")]
     [InlineData("{ \"format\": 1, \"version\": 1, \"objects\": [] }", "No es una escena de GVX Motor")]
-    [InlineData("{ \"format\": \"gvx-scene\", \"version\": 5, \"objects\": [] }", "versión 5 del formato, más nueva")]
+    [InlineData("{ \"format\": \"gvx-scene\", \"version\": 6, \"objects\": [] }", "versión 6 del formato, más nueva")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": 0, \"objects\": [] }", "no es válida")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": \"1\", \"objects\": [] }", "la versión debe ser un número entero")]
     [InlineData("{ \"format\": \"gvx-scene\", \"version\": 1.5, \"objects\": [] }", "la versión debe ser un número entero")]

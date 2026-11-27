@@ -93,6 +93,7 @@ public static class Lighting
     /// <param name="material">Intensidad y exponente del reflejo.</param>
     /// <param name="ambient">Luz ambiente de la escena.</param>
     /// <param name="lights">Las luces de <see cref="Collect"/>.</param>
+    /// <param name="emission">La luz propia del punto (la emisión del material por su imagen): se suma al final.</param>
     /// <returns>El color, con cada componente limitada a 1: la imagen no puede guardar más.</returns>
     public static Vector3 Shade(
         Vector3 baseColor,
@@ -101,7 +102,8 @@ public static class Lighting
         Vector3 cameraPosition,
         Material material,
         Vector3 ambient,
-        IReadOnlyList<ActiveLight> lights)
+        IReadOnlyList<ActiveLight> lights,
+        Vector3 emission = default)
     {
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(lights);
@@ -140,6 +142,6 @@ public static class Lighting
             color += light.Radiance * attenuation * ((baseColor * diffuse) + new Vector3(specular));
         }
 
-        return Vector3.Clamp(color, Vector3.Zero, Vector3.One);
+        return Vector3.Clamp(color + emission, Vector3.Zero, Vector3.One);
     }
 }

@@ -1,3 +1,4 @@
+using GVX.Assets.Images;
 using GVX.Engine.Models;
 
 namespace GVX.Assets.Models;
@@ -41,6 +42,49 @@ public sealed class ModelLibrary
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// La imagen de una textura de un modelo, ya descomprimida, con la repetición y el filtro que pide el modelo, o por qué
+    /// no se pudo (el modelo no se leyó, la textura no existe o su imagen falta o está dañada). Encaja con
+    /// <see cref="ModelTextureLoader"/>.
+    /// </summary>
+    public ModelTextureLoadResult LoadTexture(ModelTextureReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+
+        ModelLoadResult result = Get(reference.ModelPath);
+        if (result.Model is not ModelData model)
+        {
+            return ModelTextureLoadResult.Failed(result.Problem!);
+        }
+
+        string where = $"la textura {reference.Texture} del modelo '{reference.ModelPath}'";
+        if (reference.Texture >= model.Textures.Count)
+        {
+            return ModelTextureLoadResult.Failed($"No se pudo leer {where}: el modelo ya no tiene esa textura.");
+        }
+
+        ModelTexture texture = model.Textures[reference.Texture];
+        if (texture.Image is not int index)
+        {
+            return ModelTextureLoadResult.Failed($"No se pudo leer {where}: el modelo no dice qué imagen usa.");
+        }
+
+        ModelImage image = model.Images[index];
+        if (image.Problem is string problem)
+        {
+            return ModelTextureLoadResult.Failed($"No se pudo leer la imagen '{image.Name}' de {where}. {problem}");
+        }
+
+        try
+        {
+            return ModelTextureLoadResult.Loaded(ImageFile.Decode(image.Bytes), texture.Sampling);
+        }
+        catch (ImageFileException ex)
+        {
+            return ModelTextureLoadResult.Failed($"No se pudo leer la imagen '{image.Name}' de {where}. {ex.Message}");
+        }
     }
 
     /// <summary>Olvida una ruta: la próxima vez se vuelve a leer el archivo (por ejemplo, porque cambió).</summary>

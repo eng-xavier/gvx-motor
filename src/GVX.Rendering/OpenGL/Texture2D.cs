@@ -81,22 +81,48 @@ public sealed class Texture2D : IDisposable
     /// </summary>
     public static Texture2D FromImage(ImageData image, TextureFilter filter = TextureFilter.Smooth)
     {
+        bool smooth = filter == TextureFilter.Smooth;
+        return Create(
+            image,
+            smooth ? TextureMinFilter.LinearMipmapLinear : TextureMinFilter.Nearest,
+            smooth ? TextureMagFilter.Linear : TextureMagFilter.Nearest,
+            TextureWrapMode.Repeat,
+            TextureWrapMode.Repeat,
+            mipmaps: smooth);
+    }
+
+    /// <summary>
+    /// Sube una imagen con la repetición y el filtro que pide un modelo. De lejos siempre se usan versiones reducidas
+    /// (mipmaps); de cerca, una imagen "pixelada" deja ver cada píxel como un cuadrado (pixel art), y las demás se suavizan.
+    /// </summary>
+    public static Texture2D FromImage(ImageData image, TextureSampling sampling) =>
+        Create(
+            image,
+            TextureMinFilter.LinearMipmapLinear,
+            sampling.Pixelated ? TextureMagFilter.Nearest : TextureMagFilter.Linear,
+            ToGL(sampling.WrapS),
+            ToGL(sampling.WrapT),
+            mipmaps: true);
+
+    private static TextureWrapMode ToGL(TextureWrap wrap) => wrap switch
+    {
+        TextureWrap.ClampToEdge => TextureWrapMode.ClampToEdge,
+        TextureWrap.MirroredRepeat => TextureWrapMode.MirroredRepeat,
+        _ => TextureWrapMode.Repeat,
+    };
+
+    private static Texture2D Create(
+        ImageData image, TextureMinFilter min, TextureMagFilter mag, TextureWrapMode wrapS, TextureWrapMode wrapT, bool mipmaps)
+    {
         ArgumentNullException.ThrowIfNull(image);
 
         int handle = GL.GenTexture();
         GL.BindTexture(TextureTarget.Texture2D, handle);
-
-        bool smooth = filter == TextureFilter.Smooth;
-        GL.TexParameter(
-            TextureTarget.Texture2D,
-            TextureParameterName.TextureMinFilter,
-            (int)(smooth ? TextureMinFilter.LinearMipmapLinear : TextureMinFilter.Nearest));
-        GL.TexParameter(
-            TextureTarget.Texture2D,
-            TextureParameterName.TextureMagFilter,
-            (int)(smooth ? TextureMagFilter.Linear : TextureMagFilter.Nearest));
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)min);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)mag);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)wrapS);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)wrapT);
+        bool smooth = mipmaps;
 
         // Cada fila ocupa ancho × 4 bytes, siempre múltiplo de 4: la alineación por defecto de OpenGL sirve.
         GL.TexImage2D(
