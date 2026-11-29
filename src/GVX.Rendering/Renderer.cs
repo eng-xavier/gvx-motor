@@ -42,18 +42,43 @@ public sealed class Renderer
     public const string EmissionUniform = "u_Emission";
     public const string AlphaCutoffUniform = "u_AlphaCutoff";
     public const string DoubleSidedUniform = "u_DoubleSided";
+    public const string ShadowMapUniform = "u_ShadowMap";
+    public const string LightViewProjectionUniform = "u_LightViewProjection";
+    public const string ShadowLightUniform = "u_ShadowLight";
+    public const string ShadowTexelUniform = "u_ShadowTexel";
+    public const string ShadowNormalOffsetUniform = "u_ShadowNormalOffset";
+    public const string ShadowBiasUniform = "u_ShadowBias";
 
-    /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz y el material.</summary>
+    /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz, el material y la sombra.</summary>
     public static IReadOnlyList<string> LitUniforms { get; } =
     [
         ModelUniform, ViewUniform, ProjectionUniform, NormalMatrixUniform, MaterialColorUniform, SpecularStrengthUniform,
         SpecularExponentUniform, AmbientUniform, CameraPositionUniform, LightCountUniform, LightVectorsUniform,
         LightRadianceUniform, LightRangesUniform, TextureUniform, EmissionTextureUniform, EmissionUniform, AlphaCutoffUniform, DoubleSidedUniform,
+        ShadowMapUniform, LightViewProjectionUniform, ShadowLightUniform, ShadowTexelUniform, ShadowNormalOffsetUniform, ShadowBiasUniform,
     ];
 
-    // La textura del material se lee de la primera unidad de texturas, y la de su emisión, de la segunda.
+    /// <summary>Shader del mapa de sombras (<c>shadow_depth.vert</c> y <c>shadow_depth.frag</c>).</summary>
+    public const string ShadowShaderName = "shadow_depth";
+
+    /// <summary>Uniforms que necesita el shader del mapa de sombras.</summary>
+    public static IReadOnlyList<string> ShadowUniforms { get; } = [ModelUniform, LightViewProjectionUniform, TextureUniform, AlphaCutoffUniform];
+
+    // La textura del material se lee de la primera unidad de texturas, la de su emisión, de la segunda, y el mapa de
+    // sombras, de la tercera.
     private const int TextureSlot = 0;
     private const int EmissionTextureSlot = 1;
+    private const int ShadowMapSlot = 2;
+
+    // Cuánto se adelanta un punto según su normal antes de mirar el mapa, en píxeles del mapa, y el margen de profundidad
+    // (de 0 a 1). Sin ellos, cada superficie iluminada se taparía a sí misma a rayas ("acné"); con demasiado, la sombra
+    // se separa del objeto que la da.
+    private const float ShadowNormalOffsetTexels = 1.5f;
+    private const float ShadowDepthBias = 0.0005f;
+
+    // Al dibujar el mapa, cada cara se retira un poco más cuanto más inclinada la ve la luz.
+    private const float ShadowPolygonOffsetFactor = 1.5f;
+    private const float ShadowPolygonOffsetUnits = 2f;
 
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
@@ -101,8 +126,10 @@ public sealed class Renderer
         GL.Enable(EnableCap.CullFace);
 
         // Las caras rellenas se retiran un poco en profundidad. Donde una línea y una cara coinciden (la base del
-        // cubo sobre la cuadrícula) gana siempre la línea; sin esto, se pelean y la línea se ve punteada.
+        // cubo sobre la cuadrícula) gana siempre la línea; sin esto, se pelean y la línea se ve punteada. (El mapa de
+        // sombras usa otros valores: aquí se vuelven a fijar.)
         GL.Enable(EnableCap.PolygonOffsetFill);
+        GL.PolygonOffset(1f, 1f);
 
         // La escena es opaca y ocupa toda la imagen. Con el recorte activo, glClear solo borraría una parte.
         GL.Disable(EnableCap.Blend);
@@ -122,6 +149,89 @@ public sealed class Renderer
         shader.SetMatrix4(ViewUniform, camera.ViewMatrix);
         shader.SetMatrix4(ProjectionUniform, camera.ProjectionMatrix);
         mesh.Draw();
+    }
+
+    /// <summary>
+    /// Empieza a dibujar el mapa de sombras: lo ocupa entero, borra su profundidad y prepara el estado (con profundidad, sin
+    /// color, y con las caras más retiradas cuanto más inclinadas). Después se dibuja cada objeto con <see cref="DrawShadowCaster"/>.
+    /// </summary>
+    public void BeginShadowPass(ShadowMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        map.Bind();
+        GL.Enable(EnableCap.DepthTest);
+        GL.Enable(EnableCap.CullFace);
+        GL.Disable(EnableCap.Blend);
+        GL.Disable(EnableCap.ScissorTest);
+        GL.Enable(EnableCap.PolygonOffsetFill);
+        GL.PolygonOffset(ShadowPolygonOffsetFactor, ShadowPolygonOffsetUnits);
+        GL.Clear(ClearBufferMask.DepthBufferBit);
+    }
+
+    /// <summary>Deja el sentido de las caras y su descarte como al empezar. El resto del estado lo vuelve a fijar <see cref="BeginPass"/>.</summary>
+    public void EndShadowPass()
+    {
+        GL.FrontFace(FrontFaceDirection.Ccw);
+        GL.Enable(EnableCap.CullFace);
+    }
+
+    /// <summary>
+    /// Dibuja un objeto en el mapa de sombras, visto desde la luz. Lo que la luz ve de espaldas no tapa (salvo en un
+    /// material de doble cara), y lo recortado tampoco.
+    /// </summary>
+    public void DrawShadowCaster(GpuMesh mesh, Shader shader, Matrix4x4 model, Matrix4x4 lightViewProjection, Material material, Texture2D texture)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(shader);
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(texture);
+
+        GL.FrontFace(Transform.IsMirrored(model) ? FrontFaceDirection.Cw : FrontFaceDirection.Ccw);
+        if (material.DoubleSided)
+        {
+            GL.Disable(EnableCap.CullFace);
+        }
+        else
+        {
+            GL.Enable(EnableCap.CullFace);
+        }
+
+        shader.Use();
+        shader.SetMatrix4(ModelUniform, model);
+        shader.SetMatrix4(LightViewProjectionUniform, lightViewProjection);
+        GL.ActiveTexture(TextureUnit.Texture0 + TextureSlot);
+        GL.BindTexture(TextureTarget.Texture2D, texture.Handle);
+        shader.SetInt(TextureUniform, TextureSlot);
+        shader.SetFloat(AlphaCutoffUniform, material.AlphaCutoff ?? -1f);
+        mesh.Draw();
+    }
+
+    /// <summary>
+    /// Envía al shader con luz el mapa de sombras y cómo leerlo. Sin vista (<paramref name="view"/> nula) o sin luz con
+    /// sombra, nada queda a la sombra.
+    /// </summary>
+    /// <param name="shader">El shader con luz.</param>
+    /// <param name="map">El mapa de sombras (se enlaza siempre, aunque no se use).</param>
+    /// <param name="view">La cámara de la luz con la que se dibujó el mapa, o <c>null</c>.</param>
+    /// <param name="shadowLight">El número de la luz con sombra en la lista de <see cref="SetLighting"/>, o <c>null</c>.</param>
+    public static void SetShadows(Shader shader, ShadowMap map, ShadowView? view, int? shadowLight)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        ArgumentNullException.ThrowIfNull(map);
+
+        shader.Use();
+        GL.ActiveTexture(TextureUnit.Texture0 + ShadowMapSlot);
+        GL.BindTexture(TextureTarget.Texture2D, map.TextureHandle);
+        shader.SetInt(ShadowMapUniform, ShadowMapSlot);
+        GL.ActiveTexture(TextureUnit.Texture0 + TextureSlot);
+
+        bool active = view is not null && shadowLight is not null;
+        shader.SetInt(ShadowLightUniform, active ? shadowLight!.Value : -1);
+        shader.SetMatrix4(LightViewProjectionUniform, view?.ViewProjection ?? Matrix4x4.Identity);
+        shader.SetFloat(ShadowTexelUniform, 1f / map.Size);
+        shader.SetFloat(ShadowNormalOffsetUniform, (view?.TexelSize ?? 0f) * ShadowNormalOffsetTexels);
+        shader.SetFloat(ShadowBiasUniform, ShadowDepthBias);
     }
 
     /// <summary>

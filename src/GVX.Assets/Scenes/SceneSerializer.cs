@@ -41,9 +41,9 @@ public static class SceneSerializer
     /// <summary>
     /// La versión del formato que se escribe y la más nueva que se sabe leer. La 2 añade materiales, luces y luz ambiente;
     /// la 3, la textura del material; la 4, las mallas de modelos importados; la 5, el aspecto de los modelos (su textura
-    /// y su emisión, la doble cara y el recorte).
+    /// y su emisión, la doble cara y el recorte); la 6, la sombra de las luces.
     /// </summary>
-    public const int FormatVersion = 5;
+    public const int FormatVersion = 6;
 
     /// <summary>Caracteres que puede tener el texto de una escena: 16 MB, de sobra para cien mil objetos.</summary>
     public const int MaxTextLength = 16 * 1024 * 1024;
@@ -94,6 +94,7 @@ public static class SceneSerializer
     private const string KindProperty = "kind";
     private const string IntensityProperty = "intensity";
     private const string RangeProperty = "range";
+    private const string ShadowsProperty = "shadows";
     private const string DirectionalKind = "directional";
     private const string PointKind = "point";
 
@@ -129,7 +130,7 @@ public static class SceneSerializer
 
     private static readonly FileSubject ModelSubject = new("el modelo", "del modelo", "modelo.glb");
 
-    private static readonly string[] LightProperties = [TypeProperty, KindProperty, ColorProperty, IntensityProperty, RangeProperty];
+    private static readonly string[] LightProperties = [TypeProperty, KindProperty, ColorProperty, IntensityProperty, RangeProperty, ShadowsProperty];
 
     private static readonly string[] AnyComponentProperties = [.. MeshRendererProperties.Union(LightProperties)];
 
@@ -354,7 +355,8 @@ public static class SceneSerializer
                     $"{{ \"{TypeProperty}\": \"{LightType}\", \"{KindProperty}\": \"{kind}\", " +
                     $"\"{ColorProperty}\": {FormatNumbers(light.Color, context, "el color de la luz")}, " +
                     $"\"{IntensityProperty}\": {FormatNumber(light.Intensity, context, "la intensidad")}, " +
-                    $"\"{RangeProperty}\": {FormatNumber(light.Range, context, "el alcance")} }}");
+                    $"\"{RangeProperty}\": {FormatNumber(light.Range, context, "el alcance")}" +
+                    $"{(light.CastsShadows ? $", \"{ShadowsProperty}\": true" : string.Empty)} }}");
             }
         }
 
@@ -977,7 +979,10 @@ public static class SceneSerializer
         float range = properties.TryGetValue(RangeProperty, out JsonElement rangeElement)
             ? ReadNumberInRange(rangeElement, float.Epsilon, Light.MaxRange, context, "el alcance")
             : Light.DefaultRange;
-        return new LightState(kind, color, intensity, range);
+
+        // Sin la propiedad (y en las versiones 1 a 5), la luz no da sombra: una escena antigua se ve como antes.
+        bool shadows = properties.TryGetValue(ShadowsProperty, out JsonElement shadowsElement) && ReadBoolean(shadowsElement, context, "la sombra de la luz");
+        return new LightState(kind, color, intensity, range, shadows);
     }
 
     private static Vector3 ReadColor(JsonElement element, string context, string what)

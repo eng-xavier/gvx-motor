@@ -7,10 +7,10 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.10.1, Fase 10B completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+**Versión 0.11.0, Fase 11A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
 esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio) con sus materiales e imágenes, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
-sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y cada uno
+sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y dan sombra, y cada uno
 tiene su material, con color, brillo, luz propia (emisión), doble cara, recorte por opacidad y una textura: una imagen PNG o JPEG,
 leída por lectores propios, o la de un modelo. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
 de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
@@ -127,9 +127,10 @@ Se deshacen crear, eliminar, cambiar nombres, valores y padres, hasta 200 pasos.
 | Elegir | Clic en su icono de la **Escena** (un círculo de su color; las direccionales, con una flecha) o en su fila de la **Jerarquía** |
 | Orientar o mover | Con los manipuladores: una direccional ilumina hacia donde apunta su flecha (gírala con **E**); una puntual, desde donde esté |
 | Ajustar | En el Inspector: **Tipo**, **Color**, **Intensidad** y, en las puntuales, **Alcance** |
+| Sombras | Casilla **Sombras** de una luz direccional (las nuevas la traen marcada). Da sombra la primera que la tenga; las puntuales todavía no dan sombra |
 | Luz ambiente | En el Inspector, sin nada seleccionado |
 
-Se usan hasta 4 luces, las primeras de la jerarquía. Una escena sin luces usa una luz por defecto, para que nada se vea negro. Los cambios de
+Se usan hasta 4 luces, las primeras de la jerarquía. Una escena sin luces usa una luz por defecto, para que nada se vea negro, que también da sombra. Los cambios de
 material, de luz y de luz ambiente se deshacen con **Ctrl+Z**, una edición entera de una vez.
 
 ### Paneles

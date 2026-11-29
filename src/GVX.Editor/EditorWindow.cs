@@ -60,6 +60,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     // Sin luz, para la cuadrícula y el resaltado; con luz, para los objetos.
     private Shader? _shader;
     private Shader? _litShader;
+    private Shader? _shadowShader;
     private TextureCache? _textures;
     private SceneRenderer? _sceneRenderer;
     private GpuMesh? _grid;
@@ -135,6 +136,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _shader.RequireUniforms([.. Renderer.RequiredUniforms]);
             _litShader = Shader.FromLibrary(Renderer.LitShaderName);
             _litShader.RequireUniforms([.. Renderer.LitUniforms]);
+            _shadowShader = Shader.FromLibrary(Renderer.ShadowShaderName);
+            _shadowShader.RequireUniforms([.. Renderer.ShadowUniforms]);
 
             // Tamaño provisional: en cuanto se sabe el del panel, el framebuffer se adapta a él.
             _sceneFramebuffer = new Framebuffer(1, 1);
@@ -152,6 +155,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _shader = null;
             _litShader?.Dispose();
             _litShader = null;
+            _shadowShader?.Dispose();
+            _shadowShader = null;
             return false;
         }
         catch (FramebufferException ex)
@@ -170,7 +175,17 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         // La prueba de humo no lee imágenes del disco: las suyas se crean en memoria.
         _textures = new TextureCache(_smokeTest ? EditorSmokeTest.LoadImage : ImageFile.TryLoad, _models.LoadTexture);
-        _sceneRenderer = new SceneRenderer(_renderer, _litShader!, _textures);
+        try
+        {
+            _sceneRenderer = new SceneRenderer(_renderer, _litShader!, _shadowShader!, _textures);
+        }
+        catch (FramebufferException ex)
+        {
+            // El mapa de sombras es un framebuffer más: si el driver no lo acepta, es un fallo de arranque, como el de la escena.
+            Log.Error(ex.Message);
+            return false;
+        }
+
         MeshData grid = Primitives.CreateGrid();
         _grid = new GpuMesh(grid);
         _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
@@ -730,6 +745,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         _sceneRenderer?.Dispose();
         _textures?.Dispose();
         _litShader?.Dispose();
+        _shadowShader?.Dispose();
         _shader?.Dispose();
         base.OnUnload();
     }
@@ -763,6 +779,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _orbitCamera.Camera.SetViewportSize(viewport.PixelWidth, viewport.PixelHeight);
         }
 
+        // Primero el mapa de sombras, con su propio destino; después, la escena en el suyo.
+        sceneRenderer.RenderShadows(_sceneEditor.Scene);
         framebuffer.Bind();
         renderer.BeginPass();
 

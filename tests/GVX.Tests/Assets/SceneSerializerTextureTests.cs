@@ -33,7 +33,7 @@ public class SceneSerializerTextureTests
         string text = SceneSerializer.Serialize(SceneWithTexture(null), SceneDirectory);
 
         Assert.DoesNotContain("texture", text, StringComparison.Ordinal);
-        Assert.Contains("\"version\": 5", text, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 6", text, StringComparison.Ordinal);
     }
 
     [Theory]

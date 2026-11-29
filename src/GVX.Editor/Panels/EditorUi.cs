@@ -1289,7 +1289,55 @@ internal sealed class EditorUi
             BeginPropertyEdit(editor, PropertyKind.Light, selected);
             _lightBefore ??= before;
         }
+
+        BuildShadowSwitch(editor, selected, light);
     }
+
+    /// <summary>
+    /// La casilla Sombras: un cambio de una vez, que se deshace por separado. Las puntuales todavía no dan sombra, y solo da
+    /// sombra la primera direccional que la tenga: el Inspector lo dice.
+    /// </summary>
+    private void BuildShadowSwitch(SceneEditor editor, GameObject selected, Light light)
+    {
+        if (light.Kind == LightKind.Point)
+        {
+            ImGui.TextUnformatted("Las luces puntuales todavía no dan sombra.");
+            return;
+        }
+
+        bool shadows = light.CastsShadows;
+        if (ImGui.Checkbox("Sombras", ref shadows))
+        {
+            // Si había una edición de la luz sin anotar, primero esa: cada una se deshace por separado.
+            if (_propertyEdit != PropertyKind.None)
+            {
+                FinishPropertyEdit(editor);
+            }
+
+            LightState before = light.Capture();
+            light.CastsShadows = shadows;
+            editor.RecordLightChange(selected, before);
+            Log.Info($"Luz '{selected.Name}': {(shadows ? "con sombras" : "sin sombras")}.");
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Los objetos tapan esta luz y dan sombra. Solo da sombra la primera luz direccional que la tenga.");
+        }
+
+        if (shadows && Shadows.CasterIndex(Lighting.Collect(editor.Scene, out _)) is int index &&
+            !ReferenceEquals(ShadowCaster(editor.Scene, index), light))
+        {
+            ImGui.TextUnformatted("Ya da sombra otra luz direccional: esta, no.");
+        }
+    }
+
+    // La luz de la escena que ocupa el puesto "index" en la lista de Lighting.Collect (el mismo orden: la jerarquía).
+    private static Light? ShadowCaster(GameScene scene, int index) =>
+        scene.Roots.SelectMany(root => root.Descendants.Prepend(root))
+            .Select(gameObject => gameObject.GetComponent<Light>())
+            .OfType<Light>()
+            .ElementAtOrDefault(index);
 
     /// <summary>Sin nada seleccionado, el Inspector muestra lo que es de toda la escena: la luz ambiente y cuántas luces hay.</summary>
     private void BuildSceneSection(SceneEditor editor)

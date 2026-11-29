@@ -27,7 +27,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
 | 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo, formato de escena versión 5 | ✅ Completada |
-| 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
+| 11 | Sombras (11A) y herramientas de depuración (11B) | ⏳ En curso: 11A hecha |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
 
@@ -659,3 +659,37 @@ Segunda parte de la 10B, aprobada con la misma propuesta (D-097). Versión 0.10.
   objeto. La primera vez que se dibuja un modelo con imágenes grandes, el editor se para mientras las descomprime (hasta unos 2 s), y
   las texturas no se comprimen en la GPU. Una escena guardada en la 10A sigue viendo blanco su modelo: hay que importarlo otra vez.
 - Pendiente de una persona: 10B.14 (comodidad), en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Fase 11A: sombras. Resultado verificado (2026-11-29)
+
+Aprobada con "Apruebo, ejecuta" sobre la propuesta de dividir la Fase 11 en 11A y 11B, con las opciones recomendadas (D-104). Versión
+0.11.0. Sin dependencias nuevas y sin descargas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1591 de 1591 pruebas correctas (35 nuevas): qué luz da sombra (la
+  primera direccional con sombra, nunca una puntual ni una más allá de las cuatro que se usan, y la luz por defecto), la caja de la
+  escena con objetos movidos y girados, la cámara de la luz (toda la caja dentro del mapa, la profundidad aprovechada entera, lo
+  cercano con menos profundidad, el tamaño de un píxel, una caja plana y direcciones que no valen), el rayo con su distancia, la
+  sombra en C# (un cubo sobre un suelo con luz vertical e inclinada, el propio punto, un plano de una y de dos caras), la sombra en
+  `Lighting.Shade` (nunca quita el ambiente ni la emisión), la luz con su deshacer, el formato 6 (escribir solo lo que hace falta, ida
+  y vuelta, escenas 2 y 5 sin sombra, valores que no valen) y el texto de los shaders.
+- `--smoke-test` en Debug y Release: el color de cada punto comprobado incluye su sombra, calculada en C# (1 punto a la sombra, 17 al
+  sol, ninguno junto a un borde); el cartel del modelo de prueba, movido para que su sombra caiga sobre el cubo inicial: su parte
+  opaca da sombra y su franja recortada deja pasar la luz. Recursos de GPU: 42 y 42. Código 0.
+- **Modelos reales del equipo** (D-107): las 16 escenas de prueba se abren con la luz por defecto, que ahora da sombra, y se cierran
+  con el código 0, sin avisos. Esa luz viene del lado de la cámara y sus sombras caen detrás de los objetos; con un suelo y una luz de
+  lado se ven sobre el suelo (figura 50 del informe). La misma ciudad grande (1 931 objetos, 1,1 millones de triángulos) va a 79 FPS
+  (12,7 ms) con una luz sin sombra y a 53 FPS (18,8 ms) con ella, en Release: el mapa cuesta unos 6 ms, porque dibuja otra vez todos
+  los objetos.
+- Fallos encontrados y corregidos durante la fase: la primera versión del cálculo en C# movía el punto de lado para buscar bordes y lo
+  metía en su propio objeto (casi todos los puntos salían "junto a un borde"): ahora el propio objeto no cuenta; y la sombra del cartel
+  caía detrás del cubo, donde no hay nada: se movió el cartel.
+- Errores provocados temporalmente y retirados después: 33. Se detectan 30 (29 al principio; para otro se añadió una prueba de que el
+  mapa aprovecha toda la profundidad). Uno tocaba una línea que ya no existe (ahora `BeginPass` fija el retroceso de las caras). Los
+  otros dos no cambian nada visible: el color del borde del mapa y el signo del margen de profundidad.
+- Errores míos en los guiones, no en el motor: dos veces se lanzó el editor sin el SDK privado, y en un guion la coma de PowerShell,
+  que se aplica antes que la división, partió una lista.
+- **Sin comprobar:** 11A.1-11A.10 con el ratón (pendiente de permiso) y 11A.11, que solo puede juzgar una persona.
+- Limitaciones conocidas: solo da sombra una luz, y solo direccional (las puntuales y las cascadas quedan para después); en escenas muy
+  grandes la sombra pierde detalle; el mapa dibuja otra vez todos los objetos; la sombra en C# de la prueba de humo no mira las
+  imágenes y supone objetos convexos.

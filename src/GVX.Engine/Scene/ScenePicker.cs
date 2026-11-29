@@ -14,7 +14,16 @@ public static class ScenePicker
     private const float ParallelTolerance = 1e-9f;
 
     /// <summary>El objeto más cercano que toca el rayo, o <c>null</c> si no toca ninguno.</summary>
-    public static GameObject? Pick(GameScene scene, Ray ray)
+    public static GameObject? Pick(GameScene scene, Ray ray) => Raycast(scene, ray)?.Object;
+
+    /// <summary>
+    /// El objeto más cercano que toca el rayo y a qué distancia del origen (en unidades del mundo si la dirección mide 1), o
+    /// <c>null</c> si no toca ninguno. Con las mismas reglas que <see cref="Pick"/>.
+    /// </summary>
+    /// <param name="scene">La escena.</param>
+    /// <param name="ray">El rayo.</param>
+    /// <param name="ignore">Un objeto que no cuenta (por ejemplo, el que recibe una sombra), o <c>null</c>.</param>
+    public static (GameObject Object, float Distance)? Raycast(GameScene scene, Ray ray, GameObject? ignore = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
 
@@ -23,7 +32,8 @@ public static class ScenePicker
 
         foreach (GameObject gameObject in scene.Objects)
         {
-            if (gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer &&
+            if (!ReferenceEquals(gameObject, ignore) &&
+                gameObject.GetComponent<MeshRenderer>() is MeshRenderer meshRenderer &&
                 IntersectMesh(meshRenderer.Mesh, gameObject.WorldMatrix, ray, meshRenderer.Material.DoubleSided) is float distance &&
                 distance < nearestDistance)
             {
@@ -32,7 +42,7 @@ public static class ScenePicker
             }
         }
 
-        return nearest;
+        return nearest is null ? null : (nearest, nearestDistance);
     }
 
     /// <summary>Distancia hasta el triángulo más cercano de una malla, o <c>null</c> si el rayo no toca ninguno.</summary>

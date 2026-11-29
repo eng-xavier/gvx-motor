@@ -1,3 +1,4 @@
+using System.Numerics;
 using GVX.Engine.Geometry;
 using GVX.Engine.Models;
 using GVX.Engine.Scene;
@@ -8,12 +9,15 @@ namespace GVX.Rendering;
 /// <summary>
 /// Dibuja los objetos de una escena. Cada malla se sube a la GPU la primera vez que hace falta y después se
 /// reutiliza: cien cubos ocupan lo mismo en la GPU que uno. Las texturas, igual, mediante una <see cref="TextureCache"/>.
+/// Antes de cada fotograma, <see cref="RenderShadows"/> dibuja el mapa de sombras de la luz que da sombra.
 /// </summary>
 public sealed class SceneRenderer : IDisposable
 {
     private readonly Renderer _renderer;
     private readonly Shader _shader;
+    private readonly Shader _shadowShader;
     private readonly TextureCache _textures;
+    private readonly ShadowMap _shadowMap;
     private readonly Dictionary<MeshData, GpuMesh> _meshes = [];
     private bool _disposed;
 
@@ -22,24 +26,69 @@ public sealed class SceneRenderer : IDisposable
 
     /// <param name="renderer">El renderer.</param>
     /// <param name="shader">El shader con luz (<see cref="Renderer.LitShaderName"/>).</param>
+    /// <param name="shadowShader">El shader del mapa de sombras (<see cref="Renderer.ShadowShaderName"/>).</param>
     /// <param name="textures">De dónde sacar las texturas de los materiales. No se libera con este objeto: es de quien la creó.</param>
-    public SceneRenderer(Renderer renderer, Shader shader, TextureCache textures)
+    /// <exception cref="FramebufferException">Si el driver no acepta el mapa de sombras.</exception>
+    public SceneRenderer(Renderer renderer, Shader shader, Shader shadowShader, TextureCache textures)
     {
         ArgumentNullException.ThrowIfNull(renderer);
         ArgumentNullException.ThrowIfNull(shader);
+        ArgumentNullException.ThrowIfNull(shadowShader);
         ArgumentNullException.ThrowIfNull(textures);
 
         _renderer = renderer;
         _shader = shader;
+        _shadowShader = shadowShader;
         _textures = textures;
+        _shadowMap = new ShadowMap(Shadows.MapSize);
     }
 
     /// <summary>Número de mallas distintas que hay en la GPU.</summary>
     public int MeshCount => _meshes.Count;
 
+    /// <summary>La cámara de la luz con la que se dibujó el último mapa de sombras, o <c>null</c> si nada da sombra.</summary>
+    public ShadowView? LastShadowView { get; private set; }
+
+    /// <summary>
+    /// Dibuja el mapa de sombras de la luz que da sombra (ver <see cref="Shadows"/>), abarcando todos los objetos. Deja
+    /// activo el mapa: después hay que activar el destino de la escena. Si ninguna luz da sombra o no hay objetos, no dibuja.
+    /// </summary>
+    public void RenderShadows(GameScene scene)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(scene);
+
+        LastShadowView = null;
+        IReadOnlyList<ActiveLight> lights = Lighting.Collect(scene, out _);
+        if (Shadows.CasterIndex(lights) is not int index || Shadows.SceneBounds(scene) is not (Vector3 min, Vector3 max))
+        {
+            return;
+        }
+
+        ShadowView view = Shadows.Fit(lights[index].Direction, min, max);
+        _renderer.BeginShadowPass(_shadowMap);
+        foreach (GameObject gameObject in scene.Objects)
+        {
+            if (gameObject.GetComponent<MeshRenderer>() is not MeshRenderer meshRenderer)
+            {
+                continue;
+            }
+
+            // Solo hace falta la imagen si recorta: así dibujar el mapa no descomprime imágenes que no se necesitan.
+            bool placeholder = ModelPlaceholder.Is(meshRenderer.Mesh);
+            Material material = placeholder ? Placeholder : meshRenderer.Material;
+            Texture2D texture = material.AlphaCutoff is null ? _textures.White : TextureOf(material);
+            _renderer.DrawShadowCaster(GetMesh(meshRenderer.Mesh), _shadowShader, gameObject.WorldMatrix, view.ViewProjection, material, texture);
+        }
+
+        _renderer.EndShadowPass();
+        LastShadowView = view;
+    }
+
     /// <summary>
     /// Dibuja en el destino activo cada objeto que tenga un <see cref="MeshRenderer"/>, iluminado por las luces de la escena (o
-    /// por la luz por defecto si no tiene ninguna) y con su material y su textura.
+    /// por la luz por defecto si no tiene ninguna), con su material y su textura, y con la sombra del último
+    /// <see cref="RenderShadows"/>.
     /// </summary>
     public void Draw(GameScene scene, Camera camera)
     {
@@ -48,6 +97,7 @@ public sealed class SceneRenderer : IDisposable
 
         IReadOnlyList<ActiveLight> lights = Lighting.Collect(scene, out _);
         Renderer.SetLighting(_shader, camera, scene.AmbientColor, lights);
+        Renderer.SetShadows(_shader, _shadowMap, LastShadowView, Shadows.CasterIndex(lights));
 
         foreach (GameObject gameObject in scene.Objects)
         {
@@ -62,11 +112,8 @@ public sealed class SceneRenderer : IDisposable
                     continue;
                 }
 
-                Texture2D texture = material.ModelTexture is ModelTextureReference modelTexture
-                    ? _textures.Get(modelTexture)
-                    : _textures.Get(material.TexturePath);
                 Texture2D emission = _textures.Get(material.EmissionTexture);
-                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, material, texture, emission);
+                _renderer.DrawLit(GetMesh(meshRenderer.Mesh), _shader, gameObject.WorldMatrix, camera, material, TextureOf(material), emission);
             }
         }
     }
@@ -95,8 +142,13 @@ public sealed class SceneRenderer : IDisposable
         }
 
         ForgetMeshes();
+        _shadowMap.Dispose();
         _disposed = true;
     }
+
+    private Texture2D TextureOf(Material material) => material.ModelTexture is ModelTextureReference modelTexture
+        ? _textures.Get(modelTexture)
+        : _textures.Get(material.TexturePath);
 
     private GpuMesh GetMesh(MeshData mesh)
     {

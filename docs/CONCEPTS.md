@@ -874,3 +874,34 @@ En la GPU, una imagen sin comprimir ocupa ancho × alto × 4 bytes, y sus mipmap
 MB más 21: **85 MB**. Una de 2048 × 2048, la cuarta parte: 21 MB. Por eso los motores limitan el lado de las texturas (Unity, a 2048 por
 omisión) o las guardan **comprimidas en formatos de GPU** (BC, ASTC, KTX2), que ocupan de 4 a 8 veces menos. El motor reduce las
 grandes a 2048 y todavía no comprime.
+
+## 74. Mapa de sombras (Fase 11A)
+
+Un punto está a la sombra si algo se interpone entre él y la luz. Comprobarlo con rayos para cada píxel sería demasiado lento, así que
+se hace en dos pasadas. Primero se dibuja la escena **desde la luz**, sin color: solo se guarda, en cada píxel, la distancia a la luz de
+lo más cercano. Esa imagen es el **mapa de sombras**. Después, al dibujar la escena normal, cada punto calcula dónde caería en el mapa y
+a qué distancia está de la luz: si el mapa guarda una distancia menor, algo lo tapa.
+
+Para el sol, la "cámara" de la luz es **ortográfica**: sin perspectiva, porque sus rayos llegan paralelos. Su caja tiene que abarcar todo
+lo que puede dar o recibir sombra; cuanto más grande, más mundo cubre cada píxel del mapa y más borrosa la sombra.
+
+## 75. Acné de sombra y sombras despegadas (Fase 11A)
+
+El mapa tiene una resolución limitada: un píxel guarda una sola distancia para un trozo de superficie. Una superficie inclinada respecto
+a la luz queda, en parte, "detrás" de su propio valor en el mapa, y se tapa a sí misma a rayas: es el **acné de sombra**. Se corrige
+alejando un poco lo que se compara: se retiran las caras al dibujar el mapa (más cuanto más inclinadas) y se adelanta el punto según su
+normal al leerlo. Con demasiado margen, la sombra se separa del objeto que la da y parece flotar (en inglés, *peter panning*): hay que
+quedarse en lo justo.
+
+## 76. Bordes suaves: PCF (Fase 11A)
+
+Con una sola comparación por punto, el borde de una sombra sale en escalera, con los píxeles del mapa a la vista. **PCF** (filtrado por
+porcentaje de cercanía) compara varios puntos vecinos del mapa y hace la media: el borde pasa de la luz a la sombra en unos pocos
+píxeles. La GPU ayuda: con `sampler2DShadow` y filtro lineal, cada lectura ya compara cuatro píxeles y los mezcla. El motor hace 3 × 3
+lecturas.
+
+## 77. Lo que la sombra no quita (Fase 11A)
+
+La sombra solo quita la luz que viene **directamente** de la luz tapada: su parte difusa y su reflejo. La luz ambiente (que llega a todo,
+de todas partes) y la emisión (luz propia) se quedan. Por eso una sombra no es negra, sino del color del objeto con la luz ambiente: en
+el mundo real, la luz que rebota en todo ilumina también lo que está a la sombra.

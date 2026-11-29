@@ -1141,3 +1141,58 @@ igual que en la versión 4, salvo el número. Las versiones 1 a 4 se siguen leye
 5. **Con el ratón real**, con permiso del usuario ("Sí, usa mi mouse"): 10B.1 a 10B.13 de `MANUAL_TESTS.md`, 14 comprobaciones en Debug
    y 14 en Release, todas correctas, leyendo el registro y el archivo de escena en cada paso. Para mirar el cartel por detrás se escribió
    para la sesión un glTF como el de la prueba de humo, en una carpeta temporal.
+
+## D-104 · Fase 11 en dos partes: sombras y herramientas de depuración (2026-11-29)
+
+La Fase 11 se divide como la 9 y la 10: **11A**, las sombras (versión 0.11.0), y **11B**, las herramientas de depuración (0.11.1). Lo
+aprobó el usuario con "Apruebo, ejecuta" sobre la propuesta, con las opciones recomendadas: una sola luz direccional con sombra, un mapa
+que abarca toda la escena (sin cascadas), la luz por defecto también da sombra, y en la 11B las cuatro herramientas (modos de vista,
+ver el mapa de sombras, más estadísticas y el panel Consola). Las sombras de las luces puntuales y las cascadas quedan para después.
+
+## D-105 · Sombras con un mapa de sombras (2026-11-29)
+
+- **Una sola luz da sombra:** la primera direccional, en el orden de la jerarquía, que tenga **Sombras** (`Light.CastsShadows`); si la
+  escena no tiene luces, la luz por defecto, que también da sombra. Las puntuales todavía no dan sombra: harían falta seis mapas por
+  luz (uno por cada cara de un cubo), y el Inspector lo dice.
+- **El mapa:** antes de dibujar la escena se dibuja desde esa luz, con una cámara ortográfica (sin perspectiva: los rayos del sol
+  llegan paralelos), en una imagen de 2048 × 2048 que solo guarda profundidad (16 MB). Al dibujar, cada punto mira si en el mapa hay
+  algo más cerca de la luz que él (concepto 74).
+- **Qué abarca:** la caja de todos los objetos con malla, con un 2 % de margen (`Shadows.Fit`). La sombra no tiembla al mover la
+  cámara, pero en una escena muy grande pierde detalle: en la ciudad de 1,1 millones de triángulos, cada píxel del mapa mide más de
+  un cuarto de unidad. Las sombras en cascada, que siguen a la cámara, quedan para después.
+- **Bordes suaves:** nueve lecturas del mapa alrededor del punto, y cada una ya mezcla cuatro píxeles (la comparación de la propia
+  GPU, con `sampler2DShadow`): concepto 76.
+- **Sin acné ni sombras despegadas** (concepto 75): al dibujar el mapa, cada cara se retira más cuanto más inclinada la ve la luz; al
+  leerlo, el punto se adelanta 1,5 píxeles del mapa según su normal, con un pequeño margen de profundidad.
+- **Coherente con la 10B:** lo recortado no tapa la luz (el mapa recorta igual que el dibujo), un material de doble cara da sombra por
+  las dos caras y la normal de una cara de atrás ya está girada al mirar el mapa. La sombra quita la luz difusa y el reflejo de su luz,
+  nunca el ambiente ni la emisión.
+- **El orden del fotograma:** primero el mapa de sombras, después la escena en su framebuffer, después la interfaz.
+- **El editor:** una luz direccional nueva nace con Sombras, como en Unity. La casilla está en el Inspector de la luz y se deshace por
+  separado; si otra direccional ya da sombra, lo dice.
+
+## D-106 · Formato de escena versión 6: la sombra de la luz (2026-11-29)
+
+La luz guarda `"shadows": true` si da sombra; si no, nada. Sin la propiedad (y en las versiones 1 a 5), la luz no da sombra: una escena
+antigua con luces se ve como antes. Una escena sin luces sí cambia, porque la luz por defecto ahora da sombra (D-105). Un valor que no
+es `true` ni `false` es un error.
+
+## D-107 · Cómo se comprueban las sombras (2026-11-29)
+
+1. **El cálculo en C#:** `Shadows.IsLit` lanza un rayo desde la luz hacia el punto, con las mismas reglas que el dibujo (lo que la luz ve
+   de espaldas no tapa, salvo la doble cara), y `Lighting.Shade` recibe cuánto llega de cada luz. No mira las imágenes: una parte
+   recortada tapa ahí como si no lo estuviera.
+2. **Pruebas automáticas:** qué luz da sombra, la caja de la escena, la cámara de la luz (toda la caja cabe en el mapa, lo cercano tiene
+   menos profundidad), el rayo con su distancia, la sombra en C# (un cubo sobre un suelo, una luz inclinada, un plano de una y de dos
+   caras), la luz con su deshacer, el formato 6 y el texto de los shaders.
+3. **La prueba de humo** calcula en C# la sombra de cada punto que comprueba, ignorando el propio objeto (todos son convexos y no se dan
+   sombra a sí mismos). Junto al borde de una sombra la GPU mezcla y el color no se puede calcular con exactitud: si un punto cae a
+   menos de 4 píxeles del mapa de un borde, la prueba lo dice y falla. Además, la sombra del cartel sobre el cubo: su parte opaca da
+   sombra y su franja recortada deja pasar la luz, comprobando aparte que lo único que hay en medio es el cartel.
+4. **Los modelos reales del equipo**, en escenas de prueba, y el costo: la misma ciudad grande con una luz con sombra y sin ella.
+5. **Errores provocados:** 33. Se detectan 30 (29 al principio, y uno más con una prueba de que la profundidad del mapa se aprovecha
+   entera). Uno tocaba una línea que ya no existe (ahora `Renderer.BeginPass` fija el retroceso de las caras en cada pasada, y el mapa
+   no tiene que devolverlo). Los otros dos no cambian nada visible: el color del borde del mapa (el mapa abarca todos los objetos, y
+   nada lee fuera) y el signo del margen de profundidad (las otras dos defensas contra el acné bastan en las escenas de prueba; se deja
+   por si una superficie muy inclinada lo necesita).
+6. **Con el ratón real**, con permiso del usuario: 11A.1 a 11A.10 de `MANUAL_TESTS.md`.

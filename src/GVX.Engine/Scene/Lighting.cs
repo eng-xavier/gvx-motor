@@ -8,7 +8,8 @@ namespace GVX.Engine.Scene;
 /// <param name="Position">Dónde está la luz (solo puntuales).</param>
 /// <param name="Radiance">Color por intensidad: lo que aporta la luz a una superficie de frente.</param>
 /// <param name="Range">Distancia a la que se apaga (solo puntuales).</param>
-public readonly record struct ActiveLight(LightKind Kind, Vector3 Direction, Vector3 Position, Vector3 Radiance, float Range);
+/// <param name="CastsShadows">Si da sombra (ver <see cref="Shadows"/>).</param>
+public readonly record struct ActiveLight(LightKind Kind, Vector3 Direction, Vector3 Position, Vector3 Radiance, float Range, bool CastsShadows = false);
 
 /// <summary>
 /// Iluminación de Blinn-Phong: qué luces se usan y de qué color se ve un punto. El shader <c>lit_color</c> hace el mismo
@@ -32,10 +33,11 @@ public static class Lighting
 
     /// <summary>
     /// La luz que se usa si la escena no tiene ninguna, para que nada se vea negro: blanca y direccional, desde arriba y
-    /// desde el lado de la vista inicial, de modo que cada cara visible del cubo inicial recibe una luz distinta.
+    /// desde el lado de la vista inicial, de modo que cada cara visible del cubo inicial recibe una luz distinta. Da sombra,
+    /// como el sol de una escena nueva de Unity.
     /// </summary>
     public static ActiveLight DefaultLight { get; } =
-        new(LightKind.Directional, -Vector3.Normalize(new Vector3(0.5f, 1f, 0.8f)), Vector3.Zero, Vector3.One, 0f);
+        new(LightKind.Directional, -Vector3.Normalize(new Vector3(0.5f, 1f, 0.8f)), Vector3.Zero, Vector3.One, 0f, CastsShadows: true);
 
     /// <summary>
     /// Las luces que se usan para dibujar la escena: las de los objetos, en el orden de la jerarquía y como mucho
@@ -61,7 +63,8 @@ public static class Lighting
                 sceneLightCount++;
                 if (lights.Count < MaxLights)
                 {
-                    lights.Add(new ActiveLight(light.Kind, light.WorldDirection, light.WorldPosition, light.Color * light.Intensity, light.Range));
+                    lights.Add(new ActiveLight(
+                        light.Kind, light.WorldDirection, light.WorldPosition, light.Color * light.Intensity, light.Range, light.CastsShadows));
                 }
             }
         }
@@ -94,6 +97,10 @@ public static class Lighting
     /// <param name="ambient">Luz ambiente de la escena.</param>
     /// <param name="lights">Las luces de <see cref="Collect"/>.</param>
     /// <param name="emission">La luz propia del punto (la emisión del material por su imagen): se suma al final.</param>
+    /// <param name="visibility">
+    /// Cuánto llega de cada luz al punto, de 0 (a la sombra) a 1 (sin nada en medio), en el orden de <paramref name="lights"/>;
+    /// sin lista, todas llegan enteras. La sombra quita la luz difusa y el reflejo de esa luz, nunca el ambiente.
+    /// </param>
     /// <returns>El color, con cada componente limitada a 1: la imagen no puede guardar más.</returns>
     public static Vector3 Shade(
         Vector3 baseColor,
@@ -103,7 +110,8 @@ public static class Lighting
         Material material,
         Vector3 ambient,
         IReadOnlyList<ActiveLight> lights,
-        Vector3 emission = default)
+        Vector3 emission = default,
+        IReadOnlyList<float>? visibility = null)
     {
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(lights);
@@ -139,7 +147,8 @@ public static class Lighting
                 specular = material.SpecularStrength * MathF.Pow(MathF.Max(Vector3.Dot(n, halfway), 0f), material.SpecularExponent);
             }
 
-            color += light.Radiance * attenuation * ((baseColor * diffuse) + new Vector3(specular));
+            float reaches = visibility is not null && i < visibility.Count ? Math.Clamp(visibility[i], 0f, 1f) : 1f;
+            color += light.Radiance * attenuation * reaches * ((baseColor * diffuse) + new Vector3(specular));
         }
 
         return Vector3.Clamp(color + emission, Vector3.Zero, Vector3.One);

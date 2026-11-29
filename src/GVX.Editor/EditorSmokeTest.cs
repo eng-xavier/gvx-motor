@@ -114,7 +114,9 @@ internal sealed class EditorSmokeTest
     // El cartel del modelo: un cuadrado vertical por encima del cubo inicial, que mira hacia -Z (de espaldas a la cámara).
     // Su material es de doble cara, recorta lo transparente, emite un poco de luz y su imagen de 2 × 2 no se suaviza. Sus
     // coordenadas de textura van de 0 a CartelUvRange: a lo ancho la imagen se repite, y a lo alto se queda en el borde.
-    private static readonly Vector3 CartelOffset = new(-1.5f, 2.4f, -1.5f);
+    // Está delante y a la derecha del cubo, en el mundo en (0,95, 2,4, 1,37): así su sombra, con la luz direccional de la
+    // prueba, cae sobre la cara de arriba del cubo, y la cámara ve esa cara por debajo del cartel.
+    private static readonly Vector3 CartelOffset = new(-0.55f, 2.4f, -0.13f);
     private const float CartelUvRange = 1.5f;
     private static readonly Vector3 CartelEmission = new(0.15f, 0.1f, 0.05f);
     private static readonly Rgba32 CartelOpaqueColor = new(220, 60, 40);
@@ -127,6 +129,13 @@ internal sealed class EditorSmokeTest
 
     // Un color iluminado se calcula aquí en C# y en la GPU con otros redondeos: se admite algo más que en un color fijo.
     private const float LitColorTolerance = 3f / 255f;
+
+    // Sombras, en píxeles del mapa de sombras: lo que algo puede estar delante de un punto sin taparlo (la GPU adelanta el
+    // punto y retira las caras para que una superficie no se tape a sí misma), y lo lejos que tiene que quedar un borde de
+    // sombra (la GPU mezcla 3 x 3 lecturas separadas un píxel, de 4 píxeles vecinos cada una, y adelanta el punto 1,5
+    // píxeles según su normal: en total, unos 3 píxeles a cada lado).
+    private const float ShadowToleranceTexels = 4f;
+    private const float ShadowEdgeTexels = 4f;
 
     // Diferencia mínima que debe causar la luz puntual en el plano: si fuera menor, la prueba no notaría que falta.
     private const float MinPointLightEffect = 0.05f;
@@ -159,6 +168,9 @@ internal sealed class EditorSmokeTest
     private GameObject? _modelRamp;
     private GameObject? _lostModel;
     private GameObject? _cartel;
+    private int _pointsOnShadowEdges;
+    private int _shadowedPoints;
+    private int _litPoints;
     private bool _sceneIsCorrect;
     private bool _reloadIsCorrect;
 
@@ -648,10 +660,14 @@ internal sealed class EditorSmokeTest
         bool createdAreCorrect = CheckCreatedObjects(width, height);
         bool highlightIsCorrect = CheckHighlight(width, height);
         bool pickingIsCorrect = CheckPicking(width, height);
-        bool cartelIsCorrect = CheckCartel(width, height);
+        bool cartelIsCorrect = CheckCartel(width, height) & CheckCartelShadow(width, height);
+
+        bool shadowsAreCheckable = _pointsOnShadowEdges == 0 && _sceneRenderer.LastShadowView is not null;
+        Log.Info($"Prueba de humo, sombras: mapa {(_sceneRenderer.LastShadowView is null ? "NO dibujado" : "dibujado")}; " +
+                 $"colores calculados con {_shadowedPoints} punto(s) a la sombra y {_litPoints} al sol; {_pointsOnShadowEdges} junto a un borde.");
 
         _sceneIsCorrect = centerIsCorrect && cornerIsBackground && cellIsBackground && axisX && axisZ && !hiddenAxisVisible &&
-            aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect && cartelIsCorrect;
+            aspectIsCorrect && createdAreCorrect && highlightIsCorrect && pickingIsCorrect && cartelIsCorrect && shadowsAreCheckable;
 
         Log.Info($"Prueba de humo, escena de {width}x{height}: " +
                  $"esquina {Describe(corner)} -> {(cornerIsBackground ? "fondo" : "NO es el fondo")}; " +
@@ -1111,6 +1127,61 @@ internal sealed class EditorSmokeTest
         }
     }
 
+    /// <summary>
+    /// La sombra del cartel sobre la cara de arriba del cubo inicial: su parte opaca la da, y su franja recortada (la columna
+    /// transparente de su imagen, en el centro) deja pasar la luz, como se ve. <see cref="Shadows.IsLit"/> no mira las
+    /// imágenes, así que aquí se comprueba aparte que lo único que hay entre el punto y la luz es el cartel, y se decide con
+    /// eso si debe estar a la sombra.
+    /// </summary>
+    private bool CheckCartelShadow(int width, int height)
+    {
+        IReadOnlyList<ActiveLight> lights = Lighting.Collect(_editor.Scene, out _);
+        if (_cartel is null || Shadows.CasterIndex(lights) is not int index || _sceneRenderer.LastShadowView is null)
+        {
+            Log.Info("Prueba de humo, sombra del cartel: NO hay cartel o luz con sombra.");
+            return false;
+        }
+
+        GameObject cube = _editor.Scene.Objects[0];
+        Material material = cube.GetComponent<MeshRenderer>()!.Material;
+        Vector3 direction = lights[index].Direction;
+        float top = cube.WorldPosition.Y + 0.5f;
+        bool allCorrect = true;
+
+        // En el espacio del cartel: x de -0,5 a 0,5. La columna transparente de su imagen cae en el tercio del centro.
+        foreach ((string name, Vector3 local, bool opaque) in new[]
+        {
+            ("parte opaca", new Vector3(-0.33f, -0.1f, 0f), true),
+            ("franja recortada", new Vector3(0f, -0.1f, 0f), false),
+        })
+        {
+            Vector3 onCartel = Vector3.Transform(local, _cartel.WorldMatrix);
+            Vector3 point = onCartel + (direction * ((top - onCartel.Y) / direction.Y));
+            Vector3 fromCube = point - cube.WorldPosition;
+            (GameObject Object, float Distance)? hit = ScenePicker.Raycast(_editor.Scene, new Ray(point - (direction * 50f), direction), cube);
+            if (MathF.Abs(fromCube.X) > 0.4f || MathF.Abs(fromCube.Z) > 0.4f || hit is not { } blocker || !ReferenceEquals(blocker.Object, _cartel))
+            {
+                Log.Info(
+                    $"Prueba de humo, sombra del cartel ({name}): NO cae en la cara de arriba del cubo, o hay algo más entre ella y la luz " +
+                    FormattableString.Invariant($"(luz hacia ({direction.X:0.###}, {direction.Y:0.###}, {direction.Z:0.###}); ") +
+                    FormattableString.Invariant($"cae en ({point.X:0.###}, {point.Y:0.###}, {point.Z:0.###}); ") +
+                    $"lo primero que encuentra la luz: {(hit is { } any ? $"'{any.Object.Name}'" : "nada")}).");
+                allCorrect = false;
+                continue;
+            }
+
+            float[] visibility = [.. Enumerable.Repeat(1f, lights.Count)];
+            visibility[index] = opaque ? 0f : 1f;
+            Vector3 expected = Lighting.Shade(
+                Primitives.ShapeColor * material.Color, Vector3.UnitY, point, _camera.Position, material, _editor.Scene.AmbientColor, lights, material.Emission, visibility);
+            Vector2 pixel = _camera.WorldToPixel(point, width, height);
+            allCorrect &= CompareLit(
+                $"sombra del cartel en el cubo, {name} ({(opaque ? "a la sombra" : "la luz pasa")})", (int)pixel.X, (int)pixel.Y, expected, LitColorTolerance);
+        }
+
+        return allCorrect;
+    }
+
     private static string DescribeUv(Vector2 uv) => FormattableString.Invariant($"({uv.X:0.000}, {uv.Y:0.000})");
 
     /// <summary>
@@ -1148,7 +1219,56 @@ internal sealed class EditorSmokeTest
     private Vector3 ExpectedColor(GameObject gameObject, Vector3 baseColor, Vector3 normal, Vector3 point, IReadOnlyList<ActiveLight> lights)
     {
         Material material = gameObject.GetComponent<MeshRenderer>()!.Material;
-        return Lighting.Shade(baseColor * material.Color, normal, point, _camera.Position, material, _editor.Scene.AmbientColor, lights, material.Emission);
+        return Lighting.Shade(
+            baseColor * material.Color, normal, point, _camera.Position, material, _editor.Scene.AmbientColor, lights, material.Emission,
+            Visibility(gameObject, point, lights));
+    }
+
+    /// <summary>
+    /// Cuánto llega de cada luz a un punto de un objeto, calculado aquí en C# (<see cref="Shadows.IsLit"/>), aparte del mapa
+    /// de sombras: 1 o 0 para la luz con sombra, 1 para las demás. El propio objeto no cuenta: todos los que se comprueban
+    /// son convexos y no se dan sombra a sí mismos. Junto al borde de una sombra la GPU mezcla, y el color no se puede
+    /// calcular con exactitud: si el punto lo está, se dice y la prueba falla (hay que comprobar otro punto).
+    /// </summary>
+    private float[] Visibility(GameObject receiver, Vector3 point, IReadOnlyList<ActiveLight> lights)
+    {
+        var visibility = Enumerable.Repeat(1f, lights.Count).ToArray();
+        if (Shadows.CasterIndex(lights) is not int index || _sceneRenderer.LastShadowView is not ShadowView view)
+        {
+            return visibility;
+        }
+
+        Vector3 direction = lights[index].Direction;
+        float tolerance = view.TexelSize * ShadowToleranceTexels;
+        bool lit = Shadows.IsLit(_editor.Scene, point, direction, tolerance, receiver);
+        visibility[index] = lit ? 1f : 0f;
+        if (lit)
+        {
+            _litPoints++;
+        }
+        else
+        {
+            _shadowedPoints++;
+        }
+
+        // Alrededor del punto, en el plano que ve la luz: si cambia, el punto está junto al borde de una sombra.
+        Vector3 side = Vector3.Normalize(Vector3.Cross(direction, MathF.Abs(direction.Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY));
+        Vector3 other = Vector3.Cross(direction, side);
+        float reach = view.TexelSize * ShadowEdgeTexels;
+        for (int step = 0; step < 8; step++)
+        {
+            float angle = step * MathF.PI / 4f;
+            Vector3 offset = (side * MathF.Cos(angle)) + (other * MathF.Sin(angle));
+            if (Shadows.IsLit(_editor.Scene, point + (offset * reach), direction, tolerance, receiver) != lit)
+            {
+                _pointsOnShadowEdges++;
+                Log.Info(FormattableString.Invariant(
+                    $"Prueba de humo, el punto ({point.X:0.###}, {point.Y:0.###}, {point.Z:0.###}) está junto al borde de una sombra: NO se puede comprobar su color."));
+                break;
+            }
+        }
+
+        return visibility;
     }
 
     private bool CompareLit(string name, int x, int y, Vector3 expected, float tolerance, bool addToPanel = true)

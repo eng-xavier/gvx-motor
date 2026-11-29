@@ -96,6 +96,39 @@ public class ShaderLibraryTests
     }
 
     [Fact]
+    public void TheShadowShader_DeclaresEveryUniformTheRendererSends_AndCutsLikeTheLitOne()
+    {
+        string vertex = ShaderLibrary.Load($"{Renderer.ShadowShaderName}.vert");
+        string fragment = ShaderLibrary.Load($"{Renderer.ShadowShaderName}.frag");
+
+        foreach (string uniform in Renderer.ShadowUniforms)
+        {
+            Assert.Matches($@"uniform \w+ {uniform};", vertex + fragment);
+        }
+
+        Assert.Contains("layout(location = 0) in vec3 a_Position;", vertex);
+        Assert.Contains("layout(location = 3) in vec2 a_TexCoord;", vertex);
+        Assert.Contains($"gl_Position = {Renderer.LightViewProjectionUniform} * {Renderer.ModelUniform} * vec4(a_Position, 1.0);", vertex);
+        Assert.Contains($"if ({Renderer.AlphaCutoffUniform} >= 0.0 && texture({Renderer.TextureUniform}, v_TexCoord).a < {Renderer.AlphaCutoffUniform})", fragment);
+    }
+
+    [Fact]
+    public void TheLitShader_ShadowsOnlyTheDiffuseAndTheHighlightOfItsLight()
+    {
+        // Lo mismo que Lighting.Shade: la sombra multiplica la luz difusa y el reflejo de una sola luz, nunca el ambiente.
+        string fragment = ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
+
+        Assert.Contains($"uniform sampler2DShadow {Renderer.ShadowMapUniform};", fragment);
+        Assert.Contains($"float shadow = {Renderer.ShadowLightUniform} >= 0 ? ShadowVisibility(n) : 1.0;", fragment);
+        Assert.Contains($"float reaches = i == {Renderer.ShadowLightUniform} ? shadow : 1.0;", fragment);
+        Assert.Contains("color += u_LightRadiance[i] * attenuation * reaches * (baseColor * diffuse + vec3(specular));", fragment);
+        Assert.Contains("vec3 color = u_Ambient * baseColor;", fragment);
+        Assert.True(
+            fragment.IndexOf("n = -n;", StringComparison.Ordinal) < fragment.IndexOf("ShadowVisibility(n) : 1.0", StringComparison.Ordinal),
+            "La sombra debe usar la normal ya girada de una cara de atrás.");
+    }
+
+    [Fact]
     public void TheLitShader_UsesAsManyLightsAsTheEngine()
     {
         Assert.Contains($"const int MAX_LIGHTS = {GVX.Engine.Scene.Lighting.MaxLights};", ShaderLibrary.Load($"{Renderer.LitShaderName}.frag"));

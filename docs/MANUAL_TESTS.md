@@ -480,3 +480,28 @@ Dos fallos de la primera vuelta en Debug fueron del guion, no del editor: buscab
 (encontraba "cartel", el objeto de arriba, en vez de "Cartel", la parte), y mandaba Intro y F mientras el editor descomprimía la imagen
 del semáforo, así que las dos teclas llegaban juntas con la ventana de avisos todavía abierta. Las capturas mostraban que el editor había
 hecho lo correcto. Se corrigió el guion y se repitió todo. Sigue pendiente 10B.14, que solo puede juzgar una persona.
+
+## Fase 11A: sombras
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`.
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 11A.1 | En una escena nueva (sin luces), crear un plano, escalarlo a 8 × 1 × 8 y crear un cubo encima | El cubo da sombra sobre el plano, con el borde un poco suave, sin rayas en las caras iluminadas | ⬜ Pendiente |
+| 11A.2 | **Crear → Luz direccional** y girarla con E | La casilla **Sombras** viene marcada; al girar la luz, la sombra se mueve con ella | ⬜ Pendiente |
+| 11A.3 | Desmarcar **Sombras**; después, Ctrl+Z | La sombra desaparece; Ctrl+Z la devuelve, de una vez | ⬜ Pendiente |
+| 11A.4 | Crear una segunda luz direccional y mirar su Inspector | Dice que ya da sombra otra luz direccional | ⬜ Pendiente |
+| 11A.5 | Crear una luz puntual y mirar su Inspector | Dice que las luces puntuales todavía no dan sombra | ⬜ Pendiente |
+| 11A.6 | Importar un modelo con recorte (por ejemplo, Teto) sobre el plano | Su sombra también sale recortada | ⬜ Pendiente |
+| 11A.7 | Mover el cubo con el asa | La sombra lo sigue sin retraso | ⬜ Pendiente |
+| 11A.8 | Guardar la escena y abrirla otra vez | La luz conserva Sombras; el archivo dice `"version": 6` y lleva `"shadows": true` | ⬜ Pendiente |
+| 11A.9 | Abrir una escena guardada en la 10B que tenga luces | Se ve como antes: sus luces no dan sombra hasta marcar la casilla | ⬜ Pendiente |
+| 11A.10 | Importar la ciudad grande (1,1 millones de triángulos) | Se ve con sombras y el editor sigue respondiendo (FPS en Estadísticas) | ⬜ Pendiente |
+| 11A.11 | Usar un rato las sombras | Se ven bien y resulta cómodo | ⬜ Pendiente de una persona |
+
+### Comprobaciones automáticas ya verificadas
+
+- La prueba de humo calcula en C# la sombra de cada punto que comprueba (ninguno cae junto a un borde) y la sombra del cartel sobre el
+  cubo: su parte opaca da sombra y su franja recortada deja pasar la luz. Código 0.
+- Los 16 modelos del equipo se abren con sombras (la luz por defecto) con el código 0. La ciudad grande con una luz con sombra va a
+  53 FPS (18,8 ms) y sin sombra a 79 FPS (12,7 ms), en Release.

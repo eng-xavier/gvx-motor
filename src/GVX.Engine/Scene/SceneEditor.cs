@@ -158,7 +158,7 @@ public sealed class SceneEditor
 
     /// <summary>
     /// Crea un objeto con una luz por encima de <paramref name="near"/> y lo selecciona. Una direccional nace inclinada,
-    /// para que ilumine lo que se ve desde la vista inicial.
+    /// para que ilumine lo que se ve desde la vista inicial, y con sombras, como en Unity.
     /// </summary>
     public GameObject CreateLight(LightKind kind, Vector3 near)
     {
@@ -179,7 +179,7 @@ public sealed class SceneEditor
             gameObject.Transform.RotationDegrees = DirectionalLightDegrees;
         }
 
-        gameObject.AddComponent(new Light(kind));
+        gameObject.AddComponent(new Light(kind) { CastsShadows = kind == LightKind.Directional });
         RecordCreation(gameObject, previousSelection);
         return gameObject;
     }

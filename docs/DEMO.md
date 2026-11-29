@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 17 minutos. Corresponde a la versión 0.10.1 (Fase 10B).
+Guía para enseñar el editor en unos 18 minutos. Corresponde a la versión 0.11.0 (Fase 11A).
 
 ## Antes de empezar
 
@@ -85,7 +85,7 @@ actualiza en directo.
 > Idea que contar: guardar nunca deja el archivo a medias. Se escribe uno nuevo al lado y, solo cuando está completo, sustituye al
 > anterior. Y un archivo roto no se abre a medias: el editor explica qué falla y la escena actual no cambia.
 
-### 6. Luz y materiales (2 minutos)
+### 6. Luz, sombras y materiales (3 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -94,12 +94,15 @@ actualiza en directo.
 | Sube su **Brillo** | Aparece un reflejo, que se mueve si giras la cámara: depende de desde dónde se mira |
 | **Crear → Luz direccional** | Aparece un círculo con una flecha encima de la escena. La luz por defecto deja de usarse |
 | Pulsa **E** y gira esa luz | Las caras iluminadas cambian según hacia dónde apunte la flecha |
+| Crea un plano, escálalo a 8 × 1 × 8 y pon el cubo encima | El cubo da sombra sobre el plano, y la sombra gira con la luz |
+| Desmarca **Sombras** en el Inspector de la luz; después, **Ctrl+Z** | La sombra desaparece y vuelve |
 | **Crear → Luz puntual**, muévela cerca de un objeto y baja su **Alcance** | Ilumina solo lo que tiene cerca, y se apaga con la distancia |
 | Haz clic donde no hay nada y cambia la **Luz ambiente** | Cambia lo que no recibe ninguna luz |
 | **Ctrl+Z** | Cada cambio de color o de luz se deshace de una vez, aunque arrastraras mucho rato |
 
 > Idea que contar: la GPU calcula la luz de cada píxel con el modelo de Blinn-Phong. La prueba de humo calcula ese mismo color en C# y lo compara
-> con la imagen: en este equipo coinciden byte a byte.
+> con la imagen: en este equipo coinciden byte a byte. Para la sombra, antes de cada fotograma la escena se dibuja desde la luz y se guarda la
+> profundidad: un punto está a la sombra si algo estaba más cerca de la luz que él. La prueba de humo también la calcula aparte, con rayos.
 
 ### 7. Texturas (2 minutos)
 

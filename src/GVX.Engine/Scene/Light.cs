@@ -13,7 +13,12 @@ public enum LightKind
 }
 
 /// <summary>Los valores de una luz en un momento dado, para poder volver a ellos.</summary>
-public readonly record struct LightState(LightKind Kind, Vector3 Color, float Intensity, float Range);
+/// <param name="Kind">Direccional o puntual.</param>
+/// <param name="Color">Color, de 0 a 1 por componente.</param>
+/// <param name="Intensity">Intensidad.</param>
+/// <param name="Range">Alcance de una puntual.</param>
+/// <param name="CastsShadows">Si da sombra (de momento, solo las direccionales).</param>
+public readonly record struct LightState(LightKind Kind, Vector3 Color, float Intensity, float Range, bool CastsShadows = false);
 
 /// <summary>
 /// Hace que un objeto ilumine la escena. Una luz direccional apunta hacia donde la gire su objeto; una puntual está donde
@@ -114,10 +119,17 @@ public sealed class Light : Component
         }
     }
 
+    /// <summary>
+    /// Si los objetos tapan esta luz y dan sombra. De momento solo cuenta en las direccionales, y solo en una: la primera de
+    /// la escena que la tenga (ver <see cref="Shadows"/>). Una luz nueva no da sombra; el editor la activa en las
+    /// direccionales que crea.
+    /// </summary>
+    public bool CastsShadows { get; set; }
+
     /// <summary>Dónde está la luz, en el mundo. Es lo que importa en una puntual.</summary>
     public Vector3 WorldPosition => Owner?.WorldPosition ?? Vector3.Zero;
 
-    public LightState Capture() => new(_kind, _color, _intensity, _range);
+    public LightState Capture() => new(_kind, _color, _intensity, _range, CastsShadows);
 
     /// <exception cref="ArgumentOutOfRangeException">Si algún valor no es válido.</exception>
     public void Restore(LightState state)
@@ -126,5 +138,6 @@ public sealed class Light : Component
         Color = state.Color;
         Intensity = state.Intensity;
         Range = state.Range;
+        CastsShadows = state.CastsShadows;
     }
 }
