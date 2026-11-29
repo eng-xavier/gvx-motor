@@ -689,7 +689,17 @@ Aprobada con "Apruebo, ejecuta" sobre la propuesta de dividir la Fase 11 en 11A 
   otros dos no cambian nada visible: el color del borde del mapa y el signo del margen de profundidad.
 - Errores míos en los guiones, no en el motor: dos veces se lanzó el editor sin el SDK privado, y en un guion la coma de PowerShell,
   que se aplica antes que la división, partió una lista.
-- **Sin comprobar:** 11A.1-11A.10 con el ratón (pendiente de permiso) y 11A.11, que solo puede juzgar una persona.
+- **Con el ratón y el teclado reales** (2026-11-29), con permiso expreso del usuario ("usa mi mouse bb"): 10 comprobaciones en Debug y
+  10 en Release, todas correctas, midiendo las capturas además del registro y el archivo. El plano bajo el cubo recibe la sombra de la
+  luz por defecto, sin rayas (al quitar la sombra no cambia ningún píxel iluminado); la direccional nueva trae Sombras y su sombra se
+  mueve al girarla; desmarcar la casilla quita la sombra y un Ctrl+Z la devuelve idéntica; el Inspector explica la segunda direccional
+  y la puntual; el cartel recortado da sombra solo con su mitad opaca, y Teto con su silueta; la sombra sigue al cubo a mitad del
+  arrastre; la escena guardada (versión 6) se abre igual, píxel a píxel; una escena guardada por el editor de la 10B, compilado aparte
+  en una carpeta temporal, se ve idéntica a como la dibujaba ese editor y solo da sombra al marcar la casilla. La ciudad grande se
+  importa y el editor sigue respondiendo (44 a 53 FPS en Release), pero sus sombras salen borrosas: el mapa abarca 686 unidades, unas
+  0,33 por píxel, y las sombras pequeñas (el cubo, el cartel, Teto) se convierten en manchas o desaparecen. Detalle en
+  [MANUAL_TESTS.md](MANUAL_TESTS.md).
+- **Sin comprobar:** 11A.11, que solo puede juzgar una persona.
 - Limitaciones conocidas: solo da sombra una luz, y solo direccional (las puntuales y las cascadas quedan para después); en escenas muy
-  grandes la sombra pierde detalle; el mapa dibuja otra vez todos los objetos; la sombra en C# de la prueba de humo no mira las
-  imágenes y supone objetos convexos.
+  grandes la sombra pierde detalle, hasta perder las sombras de los objetos pequeños (comprobado con la ciudad); el mapa dibuja otra
+  vez todos los objetos; la sombra en C# de la prueba de humo no mira las imágenes y supone objetos convexos.

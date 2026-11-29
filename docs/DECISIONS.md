@@ -1195,4 +1195,14 @@ es `true` ni `false` es un error.
    no tiene que devolverlo). Los otros dos no cambian nada visible: el color del borde del mapa (el mapa abarca todos los objetos, y
    nada lee fuera) y el signo del margen de profundidad (las otras dos defensas contra el acné bastan en las escenas de prueba; se deja
    por si una superficie muy inclinada lo necesita).
-6. **Con el ratón real**, con permiso del usuario: 11A.1 a 11A.10 de `MANUAL_TESTS.md`.
+6. **Con el ratón real**, con permiso del usuario ("usa mi mouse bb"): 11A.1 a 11A.10 de `MANUAL_TESTS.md`, en Debug y en Release, 10 de
+   10 en cada una. Además del registro y el archivo, se miden las capturas. Lo que debe cambiar se compara píxel a píxel entre dos
+   capturas: al quitar la sombra solo cambian píxeles de la sombra, y tras Ctrl+Z o al abrir otra vez la escena no cambia ninguno. Lo
+   demás se cuenta: grises de sombra sobre el suelo, texto bajo la casilla y marca de la casilla. Antes de cada captura el cursor se
+   aparta, para que no salgan ayudas flotantes ni anillos resaltados. Para la 11A.9 hacía falta una escena con luces guardada antes de
+   la 11A, y no había ninguna: se compiló el editor de la 10B (commit `84b1d78`) en una carpeta temporal, con `git archive` y los
+   paquetes de la caché local, sin descargar nada, y se guardó con él.
+7. **Lo que mostró la ciudad grande:** la limitación de un solo mapa (D-105) se nota mucho en una escena de 686 unidades, con unas 0,33
+   unidades por píxel del mapa. Las sombras de los objetos pequeños se vuelven manchas o desaparecen; los finos, como el cartel, las
+   pierden también porque el punto se adelanta 1,5 píxeles del mapa, que ahí son media unidad. Arreglarlo pide sombras en cascada o un
+   mapa que siga a la cámara: queda para cuando el usuario lo decida.

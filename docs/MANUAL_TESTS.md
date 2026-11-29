@@ -487,16 +487,16 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`.
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 11A.1 | En una escena nueva (sin luces), crear un plano, escalarlo a 8 × 1 × 8 y crear un cubo encima | El cubo da sombra sobre el plano, con el borde un poco suave, sin rayas en las caras iluminadas | ⬜ Pendiente |
-| 11A.2 | **Crear → Luz direccional** y girarla con E | La casilla **Sombras** viene marcada; al girar la luz, la sombra se mueve con ella | ⬜ Pendiente |
-| 11A.3 | Desmarcar **Sombras**; después, Ctrl+Z | La sombra desaparece; Ctrl+Z la devuelve, de una vez | ⬜ Pendiente |
-| 11A.4 | Crear una segunda luz direccional y mirar su Inspector | Dice que ya da sombra otra luz direccional | ⬜ Pendiente |
-| 11A.5 | Crear una luz puntual y mirar su Inspector | Dice que las luces puntuales todavía no dan sombra | ⬜ Pendiente |
-| 11A.6 | Importar un modelo con recorte (por ejemplo, Teto) sobre el plano | Su sombra también sale recortada | ⬜ Pendiente |
-| 11A.7 | Mover el cubo con el asa | La sombra lo sigue sin retraso | ⬜ Pendiente |
-| 11A.8 | Guardar la escena y abrirla otra vez | La luz conserva Sombras; el archivo dice `"version": 6` y lleva `"shadows": true` | ⬜ Pendiente |
-| 11A.9 | Abrir una escena guardada en la 10B que tenga luces | Se ve como antes: sus luces no dan sombra hasta marcar la casilla | ⬜ Pendiente |
-| 11A.10 | Importar la ciudad grande (1,1 millones de triángulos) | Se ve con sombras y el editor sigue respondiendo (FPS en Estadísticas) | ⬜ Pendiente |
+| 11A.1 | En una escena nueva (sin luces), crear un plano, escalarlo a 8 × 1 × 8 y crear un cubo encima | El cubo da sombra sobre el plano, con el borde un poco suave, sin rayas en las caras iluminadas | 🖱️ Con ratón real |
+| 11A.2 | **Crear → Luz direccional** y girarla con E | La casilla **Sombras** viene marcada; al girar la luz, la sombra se mueve con ella | 🖱️ Con ratón real |
+| 11A.3 | Desmarcar **Sombras**; después, Ctrl+Z | La sombra desaparece; Ctrl+Z la devuelve, de una vez | 🖱️ Con ratón real |
+| 11A.4 | Crear una segunda luz direccional y mirar su Inspector | Dice que ya da sombra otra luz direccional | 🖱️ Con ratón real |
+| 11A.5 | Crear una luz puntual y mirar su Inspector | Dice que las luces puntuales todavía no dan sombra | 🖱️ Con ratón real |
+| 11A.6 | Importar un modelo con recorte (por ejemplo, Teto) sobre el plano | Su sombra también sale recortada | 🖱️ Con ratón real |
+| 11A.7 | Mover el cubo con el asa | La sombra lo sigue sin retraso | 🖱️ Con ratón real |
+| 11A.8 | Guardar la escena y abrirla otra vez | La luz conserva Sombras; el archivo dice `"version": 6` y lleva `"shadows": true` | 🖱️ Con ratón real |
+| 11A.9 | Abrir una escena guardada en la 10B que tenga luces | Se ve como antes: sus luces no dan sombra hasta marcar la casilla | 🖱️ Con ratón real |
+| 11A.10 | Importar la ciudad grande (1,1 millones de triángulos) | Se ve con sombras y el editor sigue respondiendo (FPS en Estadísticas) | 🖱️ Con ratón real |
 | 11A.11 | Usar un rato las sombras | Se ven bien y resulta cómodo | ⬜ Pendiente de una persona |
 
 ### Comprobaciones automáticas ya verificadas
@@ -505,3 +505,43 @@ Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`.
   cubo: su parte opaca da sombra y su franja recortada deja pasar la luz. Código 0.
 - Los 16 modelos del equipo se abren con sombras (la luz por defecto) con el código 0. La ciudad grande con una luz con sombra va a
   53 FPS (18,8 ms) y sin sombra a 79 FPS (12,7 ms), en Release.
+
+### Con el ratón y el teclado reales (2026-11-29)
+
+Con permiso expreso del usuario ("usa mi mouse bb"). Primero se exploró paso a paso, con capturas, dónde quedaba cada control nuevo;
+después un guion movió el ratón real y pulsó las teclas, en Debug y en Release. Usó copias en una carpeta temporal de Teto y de la
+ciudad grande del equipo, y el cartel glTF de la 10B. Cada comprobación lee el registro del editor y el archivo de escena guardado, y
+mide las capturas: compara píxeles entre dos capturas, cuenta los grises de sombra sobre el suelo, el texto bajo una casilla y la marca
+de una casilla. Antes de cada captura el cursor se aparta a un hueco del Inspector, para que no haya ayudas flotantes ni anillos
+resaltados. 10 de 10 en Debug y 10 de 10 en Release, con los mismos números:
+
+- **11A.1:** el plano queda en (0, 0, 0) con escala (8, 1, 8), bajo el cubo de la escena de partida. Con la luz por defecto, la sombra
+  se ve al girar la cámara 100°, porque esa luz viene casi desde la vista inicial. Un punto de la sombra tiene 112 de brillo y uno al
+  sol, 255. Sin rayas: al quitar la sombra (11A.3) no cambia ningún píxel lejos de ella ni en la cara iluminada del cubo.
+- **11A.2:** la luz direccional nueva trae la casilla **Sombras** marcada y el archivo guarda `"shadows": true`. Al girarla con el anillo
+  rojo (E), la sombra se acorta: de 21 417 a 16 142 píxeles de gris sobre el suelo.
+- **11A.3:** desmarcar Sombras cambia 1691 píxeles, todos en la sombra, entre (596, 396) y (707, 458). Un solo Ctrl+Z la devuelve: la
+  captura queda idéntica a la de antes, sin deshacer el giro.
+- **11A.4 y 11A.5:** la segunda direccional dice "Ya da sombra otra luz direccional: esta, no." y la puntual dice "Las luces puntuales
+  todavía no dan sombra.", en lugar de la casilla.
+- **11A.6:** con el recorte, el cartel solo da sombra con su mitad opaca: 34 789 píxeles de gris sobre el suelo, frente a 53 387 sin el
+  recorte. Ctrl+Z vuelve a dejar la captura idéntica. Teto (43 partes con recorte) da sombra con su silueta, coletas incluidas.
+- **11A.7:** a mitad del arrastre del asa, sin soltar, la sombra ya está pegada al cubo. El cubo termina en x = −1,38.
+- **11A.8:** la escena guardada es la versión 6, y la luz lleva `"shadows": true`. Abierta otra vez con Archivo → Abrir, la casilla sigue
+  marcada, y guardarla de nuevo da el mismo archivo. En un editor nuevo con `--scene`, la escena se ve igual, píxel a píxel, y sin
+  avisos.
+- **11A.9:** el editor de la 10B (commit `84b1d78`, compilado en una carpeta temporal sin descargar nada) guardó una escena con una luz
+  direccional y otra puntual: versión 5, sin `"shadows"`. El editor actual la abre sin avisos y la dibuja idéntica, píxel a píxel, a la
+  captura del editor 10B. Su luz no da sombra hasta marcar la casilla, que cambia 6111 píxeles del suelo. Guardada otra vez, pasa a la
+  versión 6, con `"shadows": true` solo en la direccional.
+- **11A.10:** la ciudad grande se importa en 1,1 s en Debug y 0,66 s en Release; la ventana deja de responder 1,35 s y 0,41 s, y
+  después atiende la tecla F al momento. Va a 44 a 53 FPS en Release y a unos 50 en Debug, porque el límite lo pone la GPU. Hay un
+  aviso de la ciudad, que ya salía en la 10B: una parte trae normales que no son números válidos. **Se ve con sombras, pero
+  borrosas:** el mapa abarca toda la escena, 566 × 41 × 686 unidades, y cada píxel del mapa mide unas 0,33 unidades. La misma vista
+  antes y después de importar la ciudad lo muestra: las sombras nítidas del cubo, el cartel y Teto pasan a ser manchas o desaparecen.
+  Es la limitación de un solo mapa sin cascadas, ya prevista en D-105.
+- **Al cerrar:** siempre código 0 y todos los recursos de GPU liberados (301 de 301, 5953 de 5953 y 27 de 27; el editor de la 10B,
+  24 de 24).
+
+Una observación que no es de la 11A: con tres luces, el cubo blanco y el plano blanco se saturan y casi se confunden, porque el
+motor no controla la exposición. Sigue pendiente 11A.11, que solo puede juzgar una persona.
