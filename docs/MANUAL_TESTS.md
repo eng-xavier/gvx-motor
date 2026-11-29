@@ -419,19 +419,19 @@ carpeta temporal).
 
 | # | Prueba | Resultado esperado | Estado |
 |---|---|---|---|
-| 10B.1 | Con el cubo seleccionado, **Elegir...** una foto `.jpg` como textura | El diálogo muestra los `.jpg`; la foto se ve en el cubo, derecha y con los colores del visor de Windows | ⬜ Pendiente |
-| 10B.2 | Elegir un JPEG progresivo (por ejemplo, uno guardado "para web") | Se ve igual que uno normal | ⬜ Pendiente |
-| 10B.3 | Elegir un JPEG renombrado a `.png` | Se lee: lo que cuenta es el contenido, no el nombre | ⬜ Pendiente |
-| 10B.4 | Elegir un GIF o un JPEG en CMYK | Una ventana dice qué es y que no se lee; el material no cambia | ⬜ Pendiente |
-| 10B.5 | **Archivo → Importar modelo...** y elegir un modelo con imágenes (por ejemplo, la llanta, un `.gltf` con su imagen al lado) | Se ve con su imagen, no en blanco; la ventana de avisos dice qué mapas se ignoran | ⬜ Pendiente |
-| 10B.6 | Seleccionar una parte de ese modelo y mirar el Inspector | "Textura: la N del modelo ...", con la vista previa; al pasar el ratón, la ruta del modelo | ⬜ Pendiente |
-| 10B.7 | Importar un modelo de estilo *pixel art* con recorte (por ejemplo, Teto o Steve, del equipo) | Los píxeles se ven nítidos, sin suavizar, y lo transparente de su imagen no se dibuja | ⬜ Pendiente |
-| 10B.8 | Mirar por detrás una parte de doble cara (una hoja, un cartel, la ropa de un personaje) y hacer clic en ella | Se ve iluminada y se elige | ⬜ Pendiente |
-| 10B.9 | Quitar **Doble cara** en el Inspector; después, Ctrl+Z | Por detrás deja de verse y de poder elegirse; Ctrl+Z la devuelve | ⬜ Pendiente |
-| 10B.10 | Poner un color claro en **Emisión**, con la escena sin luces; después, Ctrl+Z | El objeto se ve claro por todos lados, también donde no le llega luz; Ctrl+Z lo deja como estaba, de una vez | ⬜ Pendiente |
-| 10B.11 | **Elegir...** una imagen de archivo en una parte con la textura del modelo; después **Quitar**, y Ctrl+Z dos veces | La de archivo sustituye a la del modelo; Quitar deja la parte sin imagen; deshacer vuelve a la de archivo y después a la del modelo | ⬜ Pendiente |
-| 10B.12 | Guardar la escena y abrirla otra vez | Se ve igual; el archivo dice `"version": 5` y lleva `"modelTexture"` | ⬜ Pendiente |
-| 10B.13 | Importar un modelo con imágenes de 4096 × 4096 (por ejemplo, el semáforo) | Se ve con sus imágenes; la primera vez tarda un momento en verse (hasta 1 o 2 s) | ⬜ Pendiente |
+| 10B.1 | Con el cubo seleccionado, **Elegir...** una foto `.jpg` como textura | El diálogo muestra los `.jpg`; la foto se ve en el cubo, derecha y con los colores del visor de Windows | 🖱️ Con ratón real |
+| 10B.2 | Elegir un JPEG progresivo (por ejemplo, uno guardado "para web") | Se ve igual que uno normal | 🖱️ Con ratón real |
+| 10B.3 | Elegir un JPEG renombrado a `.png` | Se lee: lo que cuenta es el contenido, no el nombre | 🖱️ Con ratón real |
+| 10B.4 | Elegir un GIF o un JPEG en CMYK | Una ventana dice qué es y que no se lee; el material no cambia | 🖱️ Con ratón real |
+| 10B.5 | **Archivo → Importar modelo...** y elegir un modelo con imágenes (por ejemplo, la llanta, un `.gltf` con su imagen al lado) | Se ve con su imagen, no en blanco; la ventana de avisos dice qué mapas se ignoran | 🖱️ Con ratón real |
+| 10B.6 | Seleccionar una parte de ese modelo y mirar el Inspector | "Textura: la N del modelo ...", con la vista previa; al pasar el ratón, la ruta del modelo | 🖱️ Con ratón real |
+| 10B.7 | Importar un modelo de estilo *pixel art* con recorte (por ejemplo, Teto o Steve, del equipo) | Los píxeles se ven nítidos, sin suavizar, y lo transparente de su imagen no se dibuja | 🖱️ Con ratón real |
+| 10B.8 | Mirar por detrás una parte de doble cara (una hoja, un cartel, la ropa de un personaje) y hacer clic en ella | Se ve iluminada y se elige | 🖱️ Con ratón real |
+| 10B.9 | Quitar **Doble cara** en el Inspector; después, Ctrl+Z | Por detrás deja de verse y de poder elegirse; Ctrl+Z la devuelve | 🖱️ Con ratón real |
+| 10B.10 | Poner un color claro en **Emisión**, con la escena sin luces; después, Ctrl+Z | El objeto se ve claro por todos lados, también donde no le llega luz; Ctrl+Z lo deja como estaba, de una vez | 🖱️ Con ratón real |
+| 10B.11 | **Elegir...** una imagen de archivo en una parte con la textura del modelo; después **Quitar**, y Ctrl+Z dos veces | La de archivo sustituye a la del modelo; Quitar deja la parte sin imagen; deshacer vuelve a la de archivo y después a la del modelo | 🖱️ Con ratón real |
+| 10B.12 | Guardar la escena y abrirla otra vez | Se ve igual; el archivo dice `"version": 5` y lleva `"modelTexture"` | 🖱️ Con ratón real |
+| 10B.13 | Importar un modelo con imágenes de 4096 × 4096 (por ejemplo, el semáforo) | Se ve con sus imágenes; la primera vez tarda un momento en verse (hasta 1 o 2 s) | 🖱️ Con ratón real |
 | 10B.14 | Usar un rato los modelos con sus materiales | Resulta cómodo y se entiende qué hace cada control | ⬜ Pendiente de una persona |
 
 ### Comprobaciones automáticas ya verificadas
@@ -448,3 +448,35 @@ carpeta temporal).
 - Los 16 modelos glTF del equipo que se leen: sus 133 texturas usadas se descomprimen sin fallos (9 se reducen a 2048), y el editor
   abrió una escena de cada uno con `--scene`, sin tocar el ratón ni el teclado: todos se ven con sus imágenes y colores, y se cerró con
   el código 0.
+
+### Con el ratón y el teclado reales (2026-11-29)
+
+Con permiso expreso del usuario ("Sí, usa mi mouse"). Un guion movió el ratón real y pulsó las teclas, en Debug y en Release, con
+copias de las imágenes y los modelos en una carpeta temporal: un fondo de pantalla de Windows, un JPEG progresivo y uno en CMYK de las
+carpetas de programas, la llanta, Teto y el semáforo del equipo, y un cartel glTF escrito para la sesión (un cuadrado de doble cara,
+con recorte y una imagen pixelada de 2 × 2, como el de la prueba de humo). Cada comprobación lee el registro del editor y el archivo de
+escena guardado; las capturas muestran lo demás. 14 de 14 en Debug y 14 de 14 en Release:
+
+- **10B.1 a 10B.3:** la foto `.jpg` (1920 × 1200), el JPEG progresivo (1599 × 1071) y el JPEG renombrado a `.png` se ven en el cubo.
+- **10B.4:** el JPEG en CMYK abre una ventana que lo explica, y la escena guardada antes y después es idéntica.
+- **10B.8:** el cartel, visto por detrás desde la cámara inicial, se ve (rojo y azul, nítidos, con su mitad transparente recortada) y un
+  clic lo elige.
+- **10B.9:** sin **Doble cara**, por detrás deja de verse y un clic ya no lo elige; Ctrl+Z la devuelve y vuelve a elegirse.
+- **10B.10:** subir la **Emisión** (R: 200) aclara el cartel; el archivo guarda `"emission": [0.784, 0, 0]`, y un Ctrl+Z deja el archivo
+  idéntico al de antes.
+- **10B.5 y 10B.6:** la llanta (un `.gltf` con su imagen aparte) se ve con su imagen y una ventana dice qué mapas se ignoran; el Inspector
+  de su parte dice "Textura: la 1 del modelo old_tyre_4k.gltf", con la ruta entera al pasar el ratón, y el archivo guarda
+  `"modelTexture": 1`.
+- **10B.11:** elegir una imagen de archivo sustituye a la del modelo, Quitar deja la parte sin imagen, y dos Ctrl+Z vuelven a la de
+  archivo y después a la del modelo (comprobado en el archivo en cada paso).
+- **10B.7:** Teto se ve nítido, con lo transparente de su imagen recortado (44 partes con recorte en el archivo).
+- **10B.13:** el semáforo (imagen de 4096 × 4096) se ve con sus luces; la ventana deja de responder mientras la descomprime: 0,61 s en
+  Release y 3,96 s en Debug (con Teto, sin imágenes grandes, nada).
+- **10B.12:** la escena guardada (versión 5, 111 objetos, 45 `"modelTexture"`) se abre sin avisos, se ve igual, y guardarla otra vez da
+  el mismo archivo.
+- **Al cerrar:** código 0 y todos los recursos de GPU liberados (185 de 185, y 182 de 182 al abrir la escena guardada).
+
+Dos fallos de la primera vuelta en Debug fueron del guion, no del editor: buscaba los objetos por nombre sin distinguir mayúsculas
+(encontraba "cartel", el objeto de arriba, en vez de "Cartel", la parte), y mandaba Intro y F mientras el editor descomprimía la imagen
+del semáforo, así que las dos teclas llegaban juntas con la ventana de avisos todavía abierta. Las capturas mostraban que el editor había
+hecho lo correcto. Se corrigió el guion y se repitió todo. Sigue pendiente 10B.14, que solo puede juzgar una persona.

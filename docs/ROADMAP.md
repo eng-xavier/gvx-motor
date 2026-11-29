@@ -26,7 +26,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 9A | Luz y materiales de color: normales, Blinn-Phong por píxel, luces direccionales y puntuales, material por objeto | ✅ Completada |
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
-| 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo, formato de escena versión 5 | ✅ Completada (falta la sesión con el ratón real, con permiso) |
+| 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo, formato de escena versión 5 | ✅ Completada |
 | 11 | Sombras y herramientas de depuración | ⏳ Pendiente |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
@@ -597,7 +597,7 @@ La versión sigue siendo la 0.10.0 hasta terminar la fase. Sin dependencias nuev
 - Errores provocados temporalmente y retirados después: 46. Se detectan 44 (37 al principio; para los otros 7 se añadieron pruebas). Los
   2 que no se detectan no cambian nada visible: el redondeo de la ampliación suave 2 × 2 (un nivel en algunos píxeles) y el muestreo de
   una imagen gris, que con un solo componente no cuenta.
-- **Sin comprobar:** 10B.1-10B.4 con el ratón (se harán al final de la fase, con permiso).
+- **Sin comprobar entonces:** 10B.1-10B.4 con el ratón. Se hicieron al final de la fase, con permiso (ver la segunda parte).
 - Limitaciones conocidas: no lee CMYK, 12 bits, aritmético, sin pérdida ni jerárquico; no aplica perfiles de color ni la orientación EXIF.
 
 ## Fase 10B, segunda parte: materiales y texturas de los modelos. Resultado verificado (2026-11-27)
@@ -640,7 +640,19 @@ Segunda parte de la 10B, aprobada con la misma propuesta (D-097). Versión 0.10.
   en la GPU. El que queda es equivalente: `Restore` vacía la ruta de la textura justo antes de volver a ponerla.
 - Errores míos en los guiones, no en el motor: una herramienta temporal se lanzó sin el SDK privado y no arrancó; y una prueba nueva
   pedía una imagen de 5000 píxeles, más que el máximo.
-- **Sin comprobar:** 10B.1-10B.13 con el ratón (pendiente de permiso) y la comodidad (10B.14), que solo puede juzgar una persona.
+- **Con el ratón y el teclado reales** (2026-11-29), con permiso expreso del usuario ("Sí, usa mi mouse"): 14 comprobaciones en Debug y 14
+  en Release, todas correctas, con copias de las imágenes y los modelos en una carpeta temporal y un cartel glTF escrito para la sesión.
+  Elegir como textura una foto JPEG, una progresiva y una renombrada a `.png`; una en CMYK se explica y no cambia nada; el cartel de
+  doble cara se ve y se elige por detrás, deja de verse y de elegirse sin Doble cara y Ctrl+Z la devuelve; la emisión lo aclara y un
+  Ctrl+Z deja el archivo como estaba; la llanta se ve con su imagen, el Inspector dice "la 1 del modelo" (con la ruta al pasar el ratón)
+  y elegir, quitar y deshacer su textura funciona paso a paso; Teto se ve nítido y recortado; el semáforo, con su imagen de 4096, deja
+  la ventana sin responder 0,61 s en Release (3,96 s en Debug); y la escena guardada (versión 5) se abre sin avisos y se guarda igual.
+  Código 0 y todos los recursos de GPU liberados. Detalle en [MANUAL_TESTS.md](MANUAL_TESTS.md).
+- Errores míos en el guion de esa sesión, no en el editor: buscaba los objetos por nombre sin distinguir mayúsculas, y mandaba dos
+  teclas mientras el editor descomprimía una imagen grande. Se corrigió y se repitió todo.
+- Otro error mío, en el informe de Word: el del commit `e64dd1d` se empaquetó con rutas con barra invertida (`word\document.xml`).
+  Word lo abría, pero no es lo que pide el formato ZIP. La versión con la sesión del ratón ya lleva las rutas correctas.
+- **Sin comprobar:** la comodidad (10B.14), que solo puede juzgar una persona.
 - Limitaciones conocidas: los materiales semitransparentes (`BLEND`) se dibujan opacos; no se usan los mapas de normales, de metal y
   rugosidad ni de oclusión, lo metálico, las segundas coordenadas de textura, `KHR_texture_transform`, `KHR_materials_unlit` ni las
   imágenes WebP, KTX2, DDS o GIF; para el recorte solo cuenta el alfa de la imagen; un clic en la parte recortada también elige el

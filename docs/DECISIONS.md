@@ -1138,4 +1138,6 @@ igual que en la versión 4, salvo el número. Las versiones 1 a 4 se siguen leye
 4. **Errores provocados:** 56, de los que se detectan 55 (51 al principio; para los otros 4 se añadieron pruebas y puntos del cartel).
    El que queda es equivalente: `Restore` vacía la ruta de la textura justo antes de volver a ponerla. Uno de ellos hacía que la prueba
    de humo se cerrara con un error en vez de explicar qué fallaba: ahora lo explica.
-5. **Con el ratón real**, con permiso del usuario: 10B.1 a 10B.13 de `MANUAL_TESTS.md`.
+5. **Con el ratón real**, con permiso del usuario ("Sí, usa mi mouse"): 10B.1 a 10B.13 de `MANUAL_TESTS.md`, 14 comprobaciones en Debug
+   y 14 en Release, todas correctas, leyendo el registro y el archivo de escena en cada paso. Para mirar el cartel por detrás se escribió
+   para la sesión un glTF como el de la prueba de humo, en una carpeta temporal.
