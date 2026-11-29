@@ -905,3 +905,33 @@ lecturas.
 La sombra solo quita la luz que viene **directamente** de la luz tapada: su parte difusa y su reflejo. La luz ambiente (que llega a todo,
 de todas partes) y la emisión (luz propia) se quedan. Por eso una sombra no es negra, sino del color del objeto con la luz ambiente: en
 el mundo real, la luz que rebota en todo ilumina también lo que está a la sombra.
+
+## 78. Modo de polígonos: el alambre (Fase 11B)
+
+La GPU puede dibujar cada triángulo de tres maneras: relleno, solo sus aristas o solo sus vértices (`glPolygonMode`). La malla es la
+misma; cambia lo que se pinta. Con las aristas se ve **de qué está hecho** un objeto: cuántos triángulos tiene, dónde se acumulan y si
+hay caras largas y delgadas. Cada cuadrado de un cubo son dos triángulos: por eso en el alambre se ve también su diagonal. En OpenGL
+Core las líneas miden siempre un píxel de ancho.
+
+## 79. Normales como colores (Fase 11B)
+
+La normal de un punto es una dirección con tres componentes de −1 a 1; un color, tres canales de 0 a 1. Sumando 1 y dividiendo por 2,
+cada normal es un color: la que mira hacia +X se ve rojiza (1; 0,5; 0,5), hacia +Y verdosa y hacia +Z azulada, y la contraria de cada
+una, más oscura en ese canal. Sirve para ver si una malla tiene las normales bien: una cara con un color que no toca, o un cambio brusco
+donde la superficie es suave, delata un error. Es la misma idea de los mapas de normales, que guardan normales como imágenes.
+
+## 80. La GPU va por detrás: medir su tiempo (Fase 11B)
+
+Las órdenes de dibujo no se ejecutan cuando la CPU las da: van a una cola, y la GPU las procesa más tarde, a veces uno o dos fotogramas
+después. Medir con un reloj de la CPU solo mide lo que tarda en **encargar** el trabajo. Para medir la GPU, se le pide que anote la
+hora al empezar y al terminar una pasada (una **consulta de tiempo**), y la respuesta llega cuando ese trabajo termina de verdad. Si
+la CPU la pidiera enseguida, tendría que esperar a la GPU y el programa iría más lento; por eso se reparten las consultas entre varios
+fotogramas y se recoge cada una cuando ya está lista.
+
+## 81. Llamadas de dibujo (Fase 11B)
+
+Cada vez que el motor pide dibujar una malla es una **llamada de dibujo**: antes, la CPU y el driver preparan el shader, las matrices,
+las texturas y el estado. Ese trabajo cuesta casi lo mismo para 12 triángulos que para 12 000. Por eso mil objetos pequeños pueden ir
+más lentos que uno grande con los mismos triángulos, y por eso los motores **juntan** objetos que comparten material (agrupado
+estático) o dibujan muchos iguales de una vez (instancias). El panel Estadísticas cuenta las llamadas de cada pasada: la ciudad grande
+hace 1931 en la escena y otras 1930 en el mapa de sombras.

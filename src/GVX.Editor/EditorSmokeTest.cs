@@ -17,9 +17,16 @@ using ImGuiNET;
 namespace GVX.Editor;
 
 /// <summary>
+/// Lo que la prueba de humo necesita de las herramientas de depuración (Fase 11B): las estadísticas, la vista del mapa de
+/// sombras, lo que ocupa la imagen de las letras y las mallas de la cuadrícula y del resaltado (para calcular aparte la
+/// memoria).
+/// </summary>
+internal sealed record SmokeTestTools(RenderStatistics Render, ShadowMapView ShadowMapView, long FontTextureBytes, MeshData Grid, MeshData SelectionBox);
+
+/// <summary>
 /// La prueba de humo: prepara una escena con objetos creados por el mismo camino que el menú y comprueba la imagen
 /// en dos pasos. Primero la escena, leyendo directamente de su framebuffer; después, la ventana ya compuesta, con la
-/// interfaz y el panel que muestra esa escena.
+/// interfaz y el panel que muestra esa escena. En el último fotograma, antes, dibuja la escena en cada modo de vista.
 /// </summary>
 internal sealed class EditorSmokeTest
 {
@@ -152,6 +159,38 @@ internal sealed class EditorSmokeTest
     // El color y la normal de la esfera se interpolan entre vértices, así que solo se parecen a los exactos de ese punto.
     private const float SphereColorTolerance = 0.03f;
 
+    // Modos de vista: un punto de la cara +Z del cubo inicial, lejos de sus aristas y de la diagonal de cada triángulo (a
+    // 0,3 y 0,1 de su centro), y la arista de arriba de esa cara. Alrededor del punto, en el alambre, no debe haber aristas.
+    private static readonly Vector3 ViewModeFaceOffset = new(0.3f, 0.1f, 0.5f);
+    private const int WireFreeRadius = 3;
+
+    // La vista del mapa de sombras: se mira una rejilla de 16 x 16 de sus píxeles (la escena de la prueba no tiene suelo, y
+    // la mayor parte del mapa está vacía). Cada uno se compara con la profundidad calculada en C# con un rayo desde la luz,
+    // si los rayos a 3 píxeles del mapa a cada lado tocan el mismo objeto (en el borde de un objeto, la profundidad salta).
+    // El gris llega en bytes: se tolera algo más que su redondeo.
+    private const int ShadowViewProbes = 16;
+    private const float ShadowViewEdgeTexels = 3f;
+    private const float ShadowViewTolerance = 3f / 255f;
+    private const int MinShadowViewHits = 10;
+
+    // Fotogramas en los que la prueba abre los paneles de depuración, filtra la consola, mira lo que muestran y los cierra:
+    // en el último ya no se ven, para no tapar la escena.
+    private const int DebugPanelsOpenFrame = 5;
+    private const int DebugPanelsCheckFrame = 10;
+    private const int ConsoleFilterFrame = 14;
+    private const int ConsoleFilterCheckFrame = 15;
+    private const int DebugPanelsCloseFrame = 20;
+    private const int DebugPanelsClosedCheckFrame = 21;
+
+    // Fotograma en el que la interfaz pide el modo Normales (como Ver → Modo): ese fotograma, el centro del panel Escena debe
+    // verse del color de la normal +Z. En el siguiente vuelve a Sombreado.
+    private const int ViewModeFrame = 22;
+
+    // Tiempos de GPU que debe tener cada pasada al final (llegan con unos fotogramas de retraso), y un tope: la escena de la
+    // prueba es pequeña, y una pasada nunca tarda 100 ms (un tiempo así sería un error de unidades).
+    private const int MinGpuSamples = 10;
+    private const double MaxGpuMilliseconds = 100.0;
+
     private readonly Renderer _renderer;
     private readonly Camera _camera;
     private readonly EditorUi _ui;
@@ -159,6 +198,7 @@ internal sealed class EditorSmokeTest
     private readonly SceneRenderer _sceneRenderer;
     private readonly TextureCache _textures;
     private readonly ModelLoader _models;
+    private readonly SmokeTestTools _tools;
 
     // Píxeles de la escena que después deben verse iguales en el panel.
     private readonly List<(int X, int Y, Vector3 Color)> _sceneSamples = [];
@@ -173,6 +213,11 @@ internal sealed class EditorSmokeTest
     private int _litPoints;
     private bool _sceneIsCorrect;
     private bool _reloadIsCorrect;
+    private bool _viewModesAreCorrect;
+    private bool _debugPanelsWereShown;
+    private bool _consoleFilterWorked;
+    private bool _debugPanelsClosed;
+    private bool _uiViewModeIsDrawn;
 
     public EditorSmokeTest(
         Renderer renderer,
@@ -181,7 +226,8 @@ internal sealed class EditorSmokeTest
         SceneEditor editor,
         SceneRenderer sceneRenderer,
         TextureCache textures,
-        ModelLoader models)
+        ModelLoader models,
+        SmokeTestTools tools)
     {
         _renderer = renderer;
         _camera = camera;
@@ -190,6 +236,196 @@ internal sealed class EditorSmokeTest
         _sceneRenderer = sceneRenderer;
         _textures = textures;
         _models = models;
+        _tools = tools;
+    }
+
+    /// <summary>Antes de declarar la interfaz de un fotograma: abre, filtra y cierra los paneles de depuración.</summary>
+    public void BeforeInterface(int frame)
+    {
+        switch (frame)
+        {
+            case DebugPanelsOpenFrame:
+                _ui.ShowDebugPanels(console: true, shadowMap: true);
+                break;
+            case ConsoleFilterFrame:
+                _ui.SetConsoleFilter(new ConsoleFilter(Info: false, Warnings: true, Errors: true));
+                break;
+            case DebugPanelsCloseFrame:
+                _ui.ShowDebugPanels(console: false, shadowMap: false);
+                _ui.SetConsoleFilter(ConsoleFilter.All);
+                break;
+            case ViewModeFrame:
+                _ui.SetViewMode(SceneViewMode.Normals);
+                break;
+            case ViewModeFrame + 1:
+                _ui.SetViewMode(SceneViewMode.Shaded);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Con la ventana ya compuesta, antes de presentarla: en el fotograma en que la interfaz pidió Normales, el centro del
+    /// panel Escena (la cara +Z del cubo inicial) debe verse del color de esa normal. Así se comprueba que el modo elegido en
+    /// el menú llega al dibujo.
+    /// </summary>
+    public void AfterFrame(int frame, int framebufferHeight)
+    {
+        if (frame != ViewModeFrame)
+        {
+            return;
+        }
+
+        SceneViewport viewport = _ui.SceneViewport;
+        Vector3 color = ReadWindowPixel(viewport.PixelToWindow(viewport.PixelWidth / 2, viewport.PixelHeight / 2), framebufferHeight);
+        Vector3 expected = Renderer.NormalToColor(Vector3.UnitZ);
+        _uiViewModeIsDrawn = _ui.ViewMode == SceneViewMode.Normals && Renderer.ColorsMatch(color, expected);
+        Log.Info($"Prueba de humo, modo elegido en la interfaz (Normales): el centro del panel Escena es {Describe(color)}, " +
+                 $"debería ser {Describe(expected)} -> {(_uiViewModeIsDrawn ? "correcto" : "NO llega al dibujo")}.");
+    }
+
+    /// <summary>
+    /// Después de declarar la interfaz de un fotograma: la consola muestra todas las líneas del registro (o solo los errores,
+    /// con ese filtro), el panel del mapa muestra su imagen, y cerrados ya no se ven.
+    /// </summary>
+    public void AfterInterface(int frame)
+    {
+        IReadOnlyList<LogEntry> history = Log.History.Snapshot();
+        switch (frame)
+        {
+            case DebugPanelsCheckFrame:
+                // Con el panel abierto, cada fotograma se copia el mapa a su imagen gris: debe haber blanco (nada) y gris
+                // (objetos). Sin copiar, la imagen estaría sin dibujar.
+                (int white, int gray) = ShadowMapViewTones();
+                _debugPanelsWereShown = _ui.ConsolePanel is not null && _ui.ConsoleLines.Total == history.Count && _ui.ConsoleLines.Shown == history.Count &&
+                    history.Count > 0 && _ui.ShadowMapPanelVisible && _ui.ShadowMapImageShown && white > 0 && gray > 0;
+                Log.Info($"Prueba de humo, paneles de depuración abiertos: consola con {_ui.ConsoleLines.Shown} de {_ui.ConsoleLines.Total} líneas " +
+                         $"(el registro tiene {history.Count}); mapa de sombras {(_ui.ShadowMapImageShown ? "con su imagen" : "SIN imagen")}, " +
+                         $"que tiene {white} píxeles blancos y {gray} grises de {ShadowViewProbes * ShadowViewProbes} -> " +
+                         $"{(_debugPanelsWereShown ? "correcto" : "NO es lo esperado")}.");
+                break;
+            case ConsoleFilterCheckFrame:
+                // La prueba siempre avisa de la textura que no existe: al menos una línea pasa el filtro, y las de información no.
+                int notices = history.Count(entry => entry.Level != LogLevel.Info);
+                _consoleFilterWorked = _ui.ConsoleLines.Total == history.Count && _ui.ConsoleLines.Shown == notices && notices > 0 && notices < history.Count;
+                Log.Info($"Prueba de humo, consola filtrada a avisos y errores: muestra {_ui.ConsoleLines.Shown} de {_ui.ConsoleLines.Total} líneas; " +
+                         $"el registro tiene {notices} aviso(s) y error(es) -> {(_consoleFilterWorked ? "correcto" : "NO coincide")}.");
+                break;
+            case DebugPanelsClosedCheckFrame:
+                _debugPanelsClosed = _ui.ConsolePanel is null && !_ui.ShadowMapPanelVisible;
+                Log.Info($"Prueba de humo, paneles de depuración cerrados: {(_debugPanelsClosed ? "ya no se ven" : "SIGUEN viéndose")}.");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// En el último fotograma, antes de la escena normal: la dibuja en cada modo de vista y mira un punto de la cara +Z del
+    /// cubo inicial y su arista de arriba. Con luz y con alambre encima, el color calculado en C#; sin luz, el del material
+    /// (blanco); en Normales, el de la normal +Z; en Alambre, la cara vacía y la arista del color claro; y la arista negra
+    /// solo con alambre encima. Después se dibuja la escena normal, que <see cref="CheckScene"/> comprueba como siempre.
+    /// </summary>
+    public void CheckViewModes(Func<SceneViewMode, bool> draw)
+    {
+        GameObject cube = _editor.Scene.Objects[0];
+        Vector3 point = cube.WorldPosition + ViewModeFaceOffset;
+        Vector3 edge = cube.WorldPosition + new Vector3(0.3f, 0.5f, 0.5f);
+        var details = new List<string>();
+        bool allCorrect = true;
+
+        foreach (SceneViewMode mode in Enum.GetValues<SceneViewMode>())
+        {
+            if (!draw(mode))
+            {
+                details.Add($"{mode}: NO se dibujó");
+                allCorrect = false;
+                continue;
+            }
+
+            int width = _ui.SceneViewport.PixelWidth;
+            int height = _ui.SceneViewport.PixelHeight;
+            Vector2 pixel = _camera.WorldToPixel(point, width, height);
+            Vector3 color = _renderer.ReadPixel((int)pixel.X, (int)pixel.Y);
+            bool cubeIsThere = PickAt(new Vector2((int)pixel.X + 0.5f, (int)pixel.Y + 0.5f), width, height) == cube;
+            bool whiteEdge = ColorNear(edge, Renderer.WireframeColor, width, height);
+            bool blackEdge = ColorNear(edge, Renderer.WireOverlayColor, width, height);
+
+            bool faceIsCorrect;
+            bool edgeIsCorrect;
+            switch (mode)
+            {
+                case SceneViewMode.Shaded:
+                    faceIsCorrect = CheckLitFace("modo Sombreado, cara +Z del cubo inicial", cube, Vector3.UnitZ, 0.5f, PlusZFaceUv, pixel, width, height, addToPanel: false);
+                    edgeIsCorrect = !whiteEdge && !blackEdge;
+                    break;
+                case SceneViewMode.ShadedWireframe:
+                    faceIsCorrect = CheckLitFace("modo Sombreado con alambre, cara +Z del cubo inicial", cube, Vector3.UnitZ, 0.5f, PlusZFaceUv, pixel, width, height, addToPanel: false);
+                    edgeIsCorrect = blackEdge && !whiteEdge;
+                    break;
+                case SceneViewMode.Unlit:
+                    faceIsCorrect = Renderer.ColorsMatch(color, Primitives.ShapeColor * cube.GetComponent<MeshRenderer>()!.Material.Color);
+                    edgeIsCorrect = !whiteEdge && !blackEdge;
+                    break;
+                case SceneViewMode.Normals:
+                    faceIsCorrect = Renderer.ColorsMatch(color, Renderer.NormalToColor(Vector3.UnitZ));
+                    edgeIsCorrect = !whiteEdge && !blackEdge;
+                    break;
+                default:
+                    // Alambre: la cara no se rellena (ni blanca, ni del color claro cerca del punto) y la arista sí se ve.
+                    faceIsCorrect = !Renderer.ColorsMatch(color, Primitives.ShapeColor) && !ColorNear(point, Renderer.WireframeColor, width, height, WireFreeRadius);
+                    edgeIsCorrect = whiteEdge && !blackEdge;
+                    break;
+            }
+
+            bool isCorrect = cubeIsThere && faceIsCorrect && edgeIsCorrect;
+            allCorrect &= isCorrect;
+            details.Add($"{mode}: cara {Describe(color)} {(faceIsCorrect ? "bien" : "MAL")}, arista {(edgeIsCorrect ? "bien" : "MAL")}" +
+                        $"{(cubeIsThere ? string.Empty : ", el punto NO cae en el cubo")}");
+        }
+
+        _viewModesAreCorrect = allCorrect;
+        Log.Info($"Prueba de humo, modos de vista: {string.Join("; ", details)} -> {(allCorrect ? "correcto" : "NO es lo esperado")}.");
+    }
+
+    /// <summary>Cuántos píxeles de la rejilla de la vista del mapa son blancos (nada) y cuántos grises (algún objeto).</summary>
+    private (int White, int Gray) ShadowMapViewTones()
+    {
+        int white = 0;
+        int gray = 0;
+        int step = ShadowMapView.Size / ShadowViewProbes;
+        for (int y = step / 2; y < ShadowMapView.Size; y += step)
+        {
+            for (int x = step / 2; x < ShadowMapView.Size; x += step)
+            {
+                float value = _tools.ShadowMapView.ReadGray(x, y);
+                if (value >= 1f - ShadowViewTolerance)
+                {
+                    white++;
+                }
+                else if (value > ShadowViewTolerance)
+                {
+                    gray++;
+                }
+            }
+        }
+
+        return (white, gray);
+    }
+
+    /// <summary>Indica si cerca del píxel de un punto (sin añadirlo a los que se comparan con el panel) hay un color.</summary>
+    private bool ColorNear(Vector3 point, Vector3 color, int width, int height, int radius = LineSearchRadius)
+    {
+        Vector2 pixel = _camera.WorldToPixel(point, width, height);
+        for (int y = -radius; y <= radius; y++)
+        {
+            for (int x = -radius; x <= radius; x++)
+            {
+                if (Renderer.ColorsMatch(_renderer.ReadPixel((int)pixel.X + x, (int)pixel.Y + y), color))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -691,9 +927,164 @@ internal sealed class EditorSmokeTest
         bool panelShowsScene = CheckScenePanel(framebufferHeight);
         bool gizmoIsShown = CheckGizmo(framebufferHeight);
         bool texturesAreKept = CheckTextureCache();
+        bool statisticsAreCorrect = CheckStatistics();
+        bool debugPanelsAreCorrect = _debugPanelsWereShown && _consoleFilterWorked && _debugPanelsClosed && _uiViewModeIsDrawn;
+
+        // La última: dibuja en la imagen de la vista del mapa, y después la ventana vuelve a ser el destino.
+        bool shadowMapViewIsCorrect = CheckShadowMapView();
+        Vector2 scale = ImGui.GetIO().DisplayFramebufferScale;
+        Framebuffer.BindWindow((int)(ImGui.GetIO().DisplaySize.X * scale.X), framebufferHeight);
 
         return _reloadIsCorrect && _sceneIsCorrect && interfaceIsCorrect && panelsAreDocked && selectionIsShown && panelShowsScene &&
-            gizmoIsShown && texturesAreKept;
+            gizmoIsShown && texturesAreKept && _viewModesAreCorrect && statisticsAreCorrect && debugPanelsAreCorrect && shadowMapViewIsCorrect;
+    }
+
+    /// <summary>
+    /// Lo que cuentan las estadísticas, calculado aquí aparte: las llamadas de dibujo y los triángulos de cada pasada del
+    /// último fotograma (un objeto con malla, una llamada, en el mapa y en la escena; la escena, además, la cuadrícula y el
+    /// resaltado), que haya tiempos de GPU de las tres pasadas, y la memoria de la GPU de cada clase, objeto a objeto.
+    /// </summary>
+    private bool CheckStatistics()
+    {
+        RenderStatistics render = _tools.Render;
+        GameScene scene = _editor.Scene;
+        int meshObjects = scene.Objects.Count(gameObject => gameObject.GetComponent<MeshRenderer>() is not null);
+        long triangles = scene.CountTriangles();
+        int extraLines = 1 + (_editor.Selected?.GetComponent<MeshRenderer>() is not null ? 1 : 0);
+
+        PassCounts shadows = render.Counts(RenderPass.Shadows);
+        PassCounts scenePass = render.Counts(RenderPass.Scene);
+        PassCounts ui = render.Counts(RenderPass.Interface);
+        bool countsAreCorrect = shadows == new PassCounts(meshObjects, triangles) && scenePass == new PassCounts(meshObjects + extraLines, triangles) &&
+            ui.DrawCalls > 0 && ui.Triangles > 0;
+
+        bool timesAreThere = Enum.GetValues<RenderPass>().All(pass =>
+            render.GpuSamples(pass) >= MinGpuSamples && render.GpuMilliseconds(pass) > 0.0 && render.GpuMilliseconds(pass) < MaxGpuMilliseconds);
+
+        // Cada malla distinta se sube una vez (los cubos comparten la suya), más la cuadrícula y el resaltado.
+        long meshes = scene.Objects.Select(gameObject => gameObject.GetComponent<MeshRenderer>()?.Mesh).OfType<MeshData>().Distinct()
+            .Append(_tools.Grid).Append(_tools.SelectionBox).Sum(mesh => GpuMemory.MeshBytes(mesh.VertexCount, mesh.IndexCount));
+
+        // La blanca y la de aviso (sin mipmaps), las letras, y las tres que se leyeron: la de cuadrantes, la JPEG de la rampa
+        // y la del cartel (con mipmaps).
+        long textures = GpuMemory.TextureBytes(1, 1, mipmaps: false) + GpuMemory.TextureBytes(TextureCache.WarningSize, TextureCache.WarningSize, mipmaps: false) +
+            _tools.FontTextureBytes + GpuMemory.TextureBytes(QuadrantImageSize, QuadrantImageSize, mipmaps: true) +
+            GpuMemory.TextureBytes(8, 8, mipmaps: true) + GpuMemory.TextureBytes(2, 2, mipmaps: true);
+
+        // La imagen de la escena y su profundidad, el mapa de sombras y su vista en gris.
+        SceneViewport viewport = _ui.SceneViewport;
+        long targets = (2 * GpuMemory.TargetBytes(viewport.PixelWidth, viewport.PixelHeight)) + GpuMemory.TargetBytes(Shadows.MapSize, Shadows.MapSize) +
+            GpuMemory.TargetBytes(ShadowMapView.Size, ShadowMapView.Size);
+
+        bool memoryIsCorrect = GpuMemory.Meshes == meshes && GpuMemory.Textures == textures && GpuMemory.RenderTargets == targets;
+
+        Log.Info($"Prueba de humo, estadísticas: sombras {shadows.DrawCalls} llamadas y {shadows.Triangles} triángulos, escena {scenePass.DrawCalls} y " +
+                 $"{scenePass.Triangles}, interfaz {ui.DrawCalls} y {ui.Triangles} (calculado: {meshObjects} y {triangles}, {meshObjects + extraLines} y {triangles}) -> " +
+                 $"{(countsAreCorrect ? "correcto" : "NO coincide")}.");
+        Log.Info(FormattableString.Invariant(
+            $"Prueba de humo, tiempos de GPU: sombras {render.GpuMilliseconds(RenderPass.Shadows):0.000} ms ({render.GpuSamples(RenderPass.Shadows)} medidas), ") +
+            FormattableString.Invariant(
+            $"escena {render.GpuMilliseconds(RenderPass.Scene):0.000} ms ({render.GpuSamples(RenderPass.Scene)}), interfaz {render.GpuMilliseconds(RenderPass.Interface):0.000} ms ") +
+            $"({render.GpuSamples(RenderPass.Interface)}) -> {(timesAreThere ? "correcto" : "FALTAN medidas")}.");
+        Log.Info($"Prueba de humo, memoria de GPU: mallas {GpuMemory.Meshes} bytes (calculado {meshes}), texturas {GpuMemory.Textures} ({textures}), " +
+                 $"escena y sombras {GpuMemory.RenderTargets} ({targets}) -> {(memoryIsCorrect ? "correcto" : "NO coincide")}.");
+
+        return countsAreCorrect && timesAreThere && memoryIsCorrect;
+    }
+
+    /// <summary>
+    /// La vista en gris del mapa de sombras, comparada con la profundidad calculada aquí: por cada píxel de una rejilla se
+    /// lanza un rayo desde la luz (con la inversa de su cámara) y se busca el primer objeto que toca, con las mismas reglas
+    /// que el dibujo. La profundidad de ese punto vista por la luz debe ser el gris del píxel; si no toca nada, blanco. Los
+    /// píxeles junto al borde de un objeto (la profundidad salta) y los del cartel (su mitad recortada no tapa la luz, y el
+    /// rayo no mira las imágenes) no sirven y se saltan.
+    /// </summary>
+    private bool CheckShadowMapView()
+    {
+        if (_sceneRenderer.LastShadowView is not ShadowView view || !Matrix4x4.Invert(view.ViewProjection, out Matrix4x4 inverse))
+        {
+            Log.Info("Prueba de humo, vista del mapa de sombras: NO hay mapa.");
+            return false;
+        }
+
+        _sceneRenderer.RenderShadowMapView(_tools.ShadowMapView);
+        int compared = 0;
+        int hits = 0;
+        int misses = 0;
+        int skipped = 0;
+        int wrong = 0;
+        float texel = 1f / Shadows.MapSize;
+        int step = ShadowMapView.Size / ShadowViewProbes;
+
+        for (int py = step / 2; py < ShadowMapView.Size; py += step)
+        {
+            for (int px = step / 2; px < ShadowMapView.Size; px += step)
+            {
+                var uv = new Vector2((px + 0.5f) / ShadowMapView.Size, (py + 0.5f) / ShadowMapView.Size);
+                (GameObject? hit, float depth) = DepthSeenByTheLight(uv, view, inverse);
+                bool sameAround = true;
+                foreach (Vector2 offset in new[] { Vector2.UnitX, -Vector2.UnitX, Vector2.UnitY, -Vector2.UnitY })
+                {
+                    sameAround &= ReferenceEquals(DepthSeenByTheLight(uv + (offset * texel * ShadowViewEdgeTexels), view, inverse).Object, hit);
+                }
+
+                if (!sameAround || hit?.GetComponent<MeshRenderer>()?.Material.AlphaCutoff is not null)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                float gray = _tools.ShadowMapView.ReadGray(px, py);
+                float expected = hit is null ? 1f : depth;
+                compared++;
+                if (hit is null)
+                {
+                    misses++;
+                }
+                else
+                {
+                    hits++;
+                }
+
+                if (MathF.Abs(gray - expected) > ShadowViewTolerance)
+                {
+                    wrong++;
+                    Log.Info(FormattableString.Invariant(
+                        $"Prueba de humo, vista del mapa de sombras: el píxel ({px}, {py}) es {gray:0.000} y debería ser {expected:0.000} ") +
+                        $"({(hit is null ? "nada" : $"'{hit.Name}'")}).");
+                }
+            }
+        }
+
+        bool isCorrect = wrong == 0 && hits >= MinShadowViewHits && misses > 0;
+        Log.Info($"Prueba de humo, vista del mapa de sombras: {compared} píxeles comparados ({hits} con un objeto y {misses} vacíos), " +
+                 $"{skipped} junto a un borde o en el cartel, {wrong} distintos -> {(isCorrect ? "correcto" : "NO es lo esperado")}.");
+        return isCorrect;
+    }
+
+    /// <summary>
+    /// El primer objeto que ve la luz en un punto del mapa de sombras (de 0 a 1, con el origen abajo a la izquierda) y su
+    /// profundidad en el mapa; sin objeto, la profundidad es 1.
+    /// </summary>
+    private (GameObject? Object, float Depth) DepthSeenByTheLight(Vector2 uv, ShadowView view, Matrix4x4 inverse)
+    {
+        var ndc = new Vector2((uv.X * 2f) - 1f, (uv.Y * 2f) - 1f);
+        Vector3 near = Unproject(new Vector4(ndc, 0f, 1f), inverse);
+        Vector3 far = Unproject(new Vector4(ndc, 1f, 1f), inverse);
+        var ray = new Ray(near, Vector3.Normalize(far - near));
+        if (ScenePicker.Raycast(_editor.Scene, ray) is not (GameObject hit, float distance))
+        {
+            return (null, 1f);
+        }
+
+        Vector4 projected = Vector4.Transform(new Vector4(ray.Origin + (ray.Direction * distance), 1f), view.ViewProjection);
+        return (hit, projected.Z / projected.W);
+    }
+
+    private static Vector3 Unproject(Vector4 clip, Matrix4x4 inverse)
+    {
+        Vector4 world = Vector4.Transform(clip, inverse);
+        return new Vector3(world.X, world.Y, world.Z) / world.W;
     }
 
     /// <summary>

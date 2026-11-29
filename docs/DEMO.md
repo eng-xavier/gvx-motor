@@ -1,6 +1,6 @@
 # Demostración de GVX Motor
 
-Guía para enseñar el editor en unos 18 minutos. Corresponde a la versión 0.11.0 (Fase 11A).
+Guía para enseñar el editor en unos 20 minutos. Corresponde a la versión 0.11.1 (Fase 11B).
 
 ## Antes de empezar
 
@@ -137,7 +137,23 @@ actualiza en directo.
 > materiales vienen en PBR (metal y rugosidad) y el motor los traduce a los suyos; lo que no puede traducir (el relieve, las
 > transparencias) lo dice al importar. Muchas imágenes de los modelos son JPEG, y ese lector también es propio.
 
-### 9. La cámara (1 minuto)
+### 9. Herramientas de depuración (2 minutos)
+
+| Haz esto | Y fíjate en |
+|---|---|
+| **Ver → Modo → Alambre** | Cada objeto se ve con sus triángulos: el cubo, con la diagonal de cada cara; tu modelo, con todos los suyos |
+| **Ver → Modo → Normales** | Cada cara de un color según hacia dónde mira: arriba verde, hacia +X rojo, hacia +Z azul |
+| **Ver → Modo → Sombreado** | Todo vuelve a como estaba: el modo no cambia la escena |
+| **Ver → Mapa de sombras** con el plano y el cubo | Lo que ve la luz: el cubo oscuro (cerca de la luz) sobre el plano, y cuánto mide cada píxel del mapa |
+| Gira la luz con **E** | El mapa cambia con ella |
+| Mira **Estadísticas** antes y después de importar tu modelo | Suben la memoria de la GPU, las llamadas de dibujo y los triángulos de cada pasada, y su tiempo de GPU |
+| **Ver → Consola** | El mismo registro que el terminal, dentro del editor; desmarca **Información** y quedan solo los avisos |
+
+> Idea que contar: la GPU va por detrás del programa, uno o dos fotogramas. Para medir cuánto tarda cada pasada se le pide que anote la
+> hora al empezar y al terminar, y la respuesta se recoge unos fotogramas después, sin esperarla. La memoria se calcula con el tamaño de
+> cada objeto que crea el motor: la prueba de humo la suma aparte, objeto a objeto, y coincide byte a byte.
+
+### 10. La cámara (1 minuto)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -147,7 +163,7 @@ actualiza en directo.
 | Gira la **rueda** | Acerca y aleja; cada paso se percibe igual de cerca que de lejos |
 | Selecciona un objeto y pulsa **F** | Queda en el centro, sin cambiar el ángulo de la vista |
 
-### 10. Ratón compartido (30 segundos)
+### 11. Ratón compartido (30 segundos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -155,7 +171,7 @@ actualiza en directo.
 | Empieza a arrastrar con el botón derecho **sobre Estadísticas** y entra en la escena | La cámara no se mueve |
 | Empieza a arrastrar **en la escena** y cruza Estadísticas | La cámara sigue girando: cuenta dónde empezó la pulsación |
 
-### 11. Paneles acoplables (2 minutos)
+### 12. Paneles acoplables (2 minutos)
 
 | Haz esto | Y fíjate en |
 |---|---|
@@ -165,20 +181,20 @@ actualiza en directo.
 | Vuelve a la pestaña **Escena**, saca Estadísticas y suéltalo en una diana del borde | Se acopla ahí |
 | **Ver → Jerarquía** dos veces | El panel se oculta y reaparece en el mismo lugar |
 
-### 12. Cierre (30 segundos)
+### 13. Cierre (30 segundos)
 
 **Ayuda → Acerca de** muestra las versiones. Sal con **Archivo → Salir** (si hay cambios, elige **No guardar**) y enseña la consola:
 dice cómo quedó cada objeto, de qué archivo salió la escena y si tenía cambios sin guardar, y al final:
 
 ```
-Recursos de GPU: 30 creados, 30 liberados.
+Recursos de GPU: 41 creados, 41 liberados.
 GVX Motor se cerró correctamente.
 ```
 
 > Idea que contar: cada objeto que se crea en la tarjeta gráfica se cuenta y se libera. Si alguno quedara sin liberar,
-> el editor lo diría y saldría con un código de error. El número depende de lo usado: 21 con solo el cubo (dos son las texturas blanca y
-> de aviso), 3 más por cada forma distinta y 1 más cada vez que se lee una imagen. Los 30 de arriba son de una prueba
-> con el cubo, una esfera y un plano, y la misma imagen elegida tres veces.
+> el editor lo diría y saldría con un código de error. El número depende de lo usado: 41 con solo el cubo (entre ellos, las texturas blanca
+> y de aviso, el mapa de sombras y su vista, y las consultas de tiempo de GPU), 3 más por cada forma distinta y 1 más cada vez que se lee
+> una imagen. Justo antes, el registro dice cuánta memoria de GPU se usaba y qué dibujó cada pasada en el último fotograma.
 
 ## Si alguien pregunta
 

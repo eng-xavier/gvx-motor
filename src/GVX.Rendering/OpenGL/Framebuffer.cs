@@ -58,6 +58,9 @@ public sealed class Framebuffer : IDisposable
 
     public int Height { get; private set; }
 
+    /// <summary>Lo que ocupan en la GPU su imagen y su profundidad (ver <see cref="GpuMemory"/>); 0 antes de darle tamaño.</summary>
+    public long Bytes => Width > 0 ? 2 * GpuMemory.TargetBytes(Width, Height) : 0;
+
     /// <summary>Identificador de la textura donde queda la imagen dibujada.</summary>
     public int ColorTextureHandle { get; }
 
@@ -89,8 +92,11 @@ public sealed class Framebuffer : IDisposable
         GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.DepthComponent24, width, height);
         GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
 
+        // La imagen y su profundidad (24 bits, que el driver guarda en 4 bytes): las de antes se liberaron al cambiarlas.
+        GpuMemory.Remove(GpuMemoryKind.RenderTargets, Bytes);
         Width = width;
         Height = height;
+        GpuMemory.Add(GpuMemoryKind.RenderTargets, Bytes);
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, _framebuffer);
         FramebufferErrorCode status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
@@ -128,6 +134,7 @@ public sealed class Framebuffer : IDisposable
         GL.DeleteTexture(ColorTextureHandle);
         GL.DeleteRenderbuffer(_depthBuffer);
         GLResources.OnReleased(3);
+        GpuMemory.Remove(GpuMemoryKind.RenderTargets, Bytes);
         _disposed = true;
     }
 }

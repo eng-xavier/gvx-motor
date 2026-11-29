@@ -56,6 +56,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     private readonly OrbitCameraInput _cameraInput = new();
     private readonly EditorUi _editorUi = new();
     private readonly FrameStats _frameStats = new();
+    private readonly RenderStatistics _renderStats = new();
     private Renderer? _renderer;
     // Sin luz, para la cuadrícula y el resaltado; con luz, para los objetos.
     private Shader? _shader;
@@ -66,6 +67,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     private GpuMesh? _grid;
     private GpuMesh? _selectionBox;
     private Framebuffer? _sceneFramebuffer;
+    private ShadowMapView? _shadowMapView;
+    private GpuTimer? _gpuTimer;
     private ImGuiController? _imGui;
     private EditorSmokeTest? _smokeTestRun;
     private int _sceneLines;
@@ -142,6 +145,8 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             // Tamaño provisional: en cuanto se sabe el del panel, el framebuffer se adapta a él.
             _sceneFramebuffer = new Framebuffer(1, 1);
             _imGui = new ImGuiController();
+            _shadowMapView = new ShadowMapView();
+            _gpuTimer = new GpuTimer();
         }
         catch (ShaderCompilationException ex)
         {
@@ -187,8 +192,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         }
 
         MeshData grid = Primitives.CreateGrid();
+        MeshData selectionBox = Primitives.CreateWireCube(Primitives.SelectionColor);
         _grid = new GpuMesh(grid);
-        _selectionBox = new GpuMesh(Primitives.CreateWireCube(Primitives.SelectionColor));
+        _selectionBox = new GpuMesh(selectionBox);
         _sceneLines = grid.LineCount;
 
         // Una escena indicada al arrancar que no se puede abrir es un fallo de arranque: quien la pidió espera verla.
@@ -204,7 +210,9 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         if (_smokeTest)
         {
-            _smokeTestRun = new EditorSmokeTest(_renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer, _textures, _models.Get);
+            _smokeTestRun = new EditorSmokeTest(
+                _renderer, _orbitCamera.Camera, _editorUi, _sceneEditor, _sceneRenderer, _textures, _models.Get,
+                new SmokeTestTools(_renderStats, _shadowMapView!, _imGui!.FontTextureBytes, grid, selectionBox));
             _smokeTestRun.PrepareScene();
         }
 
@@ -366,7 +374,7 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         // Minimizada no hay nada que mostrar; esperar un poco evita gastar CPU en un bucle vacío.
         if (_renderer is null || _shader is null || _sceneRenderer is null || _textures is null || _grid is null || _selectionBox is null ||
-            _imGui is null || _sceneFramebuffer is null || WindowState == WindowState.Minimized)
+            _imGui is null || _sceneFramebuffer is null || _shadowMapView is null || _gpuTimer is null || WindowState == WindowState.Minimized)
         {
             Thread.Sleep(16);
             return;
@@ -374,6 +382,10 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
 
         _frameStats.AddFrame(args.Time);
 
+        // Los tiempos de GPU que ya llegaron (de fotogramas anteriores) van a las estadísticas.
+        _gpuTimer.BeginFrame(_renderStats.AddGpuTime);
+
+        _smokeTestRun?.BeforeInterface(_framesRendered);
         _imGui.BeginFrame(
             args.Time,
             new Vector2(ClientSize.X, ClientSize.Y),
@@ -387,23 +399,35 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _renderer.Info.Renderer,
             _renderer.Info.VersionText,
             GLResources.Alive,
-            _sceneLines));
+            _sceneLines,
+            _renderStats,
+            _shadowMapView.TextureHandle,
+            _sceneRenderer.LastShadowView));
+        _smokeTestRun?.AfterInterface(_framesRendered);
 
         bool isLastFrame = _exitAfterFrames is int limit && _framesRendered + 1 >= limit;
         EditorSmokeTest? smokeTest = isLastFrame ? _smokeTestRun : null;
 
+        // La prueba de humo dibuja antes la escena en cada modo de vista y mira algunos píxeles de cada uno.
+        smokeTest?.CheckViewModes(mode => TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _selectionBox, _sceneFramebuffer, mode));
+
         // Primero la escena, en su textura. La lectura de píxeles usa el destino activo, que aún es su framebuffer.
-        if (TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _selectionBox, _sceneFramebuffer))
+        DrawCounter.Take();
+        if (TryDrawScene(_renderer, _shader, _sceneRenderer, _grid, _selectionBox, _sceneFramebuffer, _editorUi.ViewMode))
         {
             smokeTest?.CheckScene(_sceneFramebuffer.Width, _sceneFramebuffer.Height);
         }
 
         // Después, la ventana: solo contiene la interfaz, y uno de sus paneles muestra esa textura.
         Framebuffer.BindWindow(FramebufferSize.X, FramebufferSize.Y);
+        _gpuTimer.Begin(RenderPass.Interface);
         _renderer.BeginPass();
         _imGui.Render();
+        _gpuTimer.End();
+        _renderStats.SetCounts(RenderPass.Interface, DrawCounter.Take());
 
         // Los píxeles se leen antes de SwapBuffers: después, la imagen oculta queda indefinida.
+        _smokeTestRun?.AfterFrame(_framesRendered, FramebufferSize.Y);
         if (smokeTest is not null)
         {
             SmokeTestPassed = smokeTest.CheckWindow(ClientSize.X, FramebufferSize.Y);
@@ -735,10 +759,13 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
         Log.Info($"Cámara al cerrar: {DescribeCamera()}");
         SceneViewport viewport = _editorUi.SceneViewport;
         Log.Info($"Imagen de la escena al cerrar: {viewport.PixelWidth}x{viewport.PixelHeight} píxeles.");
+        LogRenderStatistics();
         LogScene();
 
         // El contexto OpenGL sigue activo aquí: es el momento de liberar los objetos de GPU.
         _imGui?.Dispose();
+        _gpuTimer?.Dispose();
+        _shadowMapView?.Dispose();
         _sceneFramebuffer?.Dispose();
         _selectionBox?.Dispose();
         _grid?.Dispose();
@@ -751,14 +778,21 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
     }
 
     /// <summary>
-    /// Dibuja la escena en su framebuffer, adaptándolo antes al tamaño del panel. Si el panel no se ve, no dibuja.
+    /// Dibuja la escena en su framebuffer, en un modo de vista, adaptándolo antes al tamaño del panel. Si el panel no se ve,
+    /// no dibuja. Anota en las estadísticas lo que dibujó cada pasada y mide su tiempo de GPU.
     /// </summary>
     /// <returns><c>true</c> si la escena se dibujó y su framebuffer sigue activo.</returns>
-    private bool TryDrawScene(Renderer renderer, Shader shader, SceneRenderer sceneRenderer, GpuMesh grid, GpuMesh selectionBox, Framebuffer framebuffer)
+    private bool TryDrawScene(
+        Renderer renderer, Shader shader, SceneRenderer sceneRenderer, GpuMesh grid, GpuMesh selectionBox, Framebuffer framebuffer, SceneViewMode mode)
     {
         SceneViewport viewport = _editorUi.SceneViewport;
-        if (viewport.IsEmpty)
+        if (viewport.IsEmpty || _gpuTimer is null || _shadowMapView is null)
         {
+            // Sin dibujar, estas pasadas no cuestan nada: así la media no se queda con lo de antes.
+            _renderStats.SetCounts(RenderPass.Shadows, default);
+            _renderStats.SetCounts(RenderPass.Scene, default);
+            _renderStats.AddGpuTime(RenderPass.Shadows, 0);
+            _renderStats.AddGpuTime(RenderPass.Scene, 0);
             return false;
         }
 
@@ -779,14 +813,24 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             _orbitCamera.Camera.SetViewportSize(viewport.PixelWidth, viewport.PixelHeight);
         }
 
-        // Primero el mapa de sombras, con su propio destino; después, la escena en el suyo.
+        // Primero el mapa de sombras, con su propio destino (y su vista en gris, si el panel se ve); después, la escena en el suyo.
+        _gpuTimer.Begin(RenderPass.Shadows);
         sceneRenderer.RenderShadows(_sceneEditor.Scene);
+        if (_editorUi.ShadowMapPanelVisible)
+        {
+            sceneRenderer.RenderShadowMapView(_shadowMapView);
+        }
+
+        _gpuTimer.End();
+        _renderStats.SetCounts(RenderPass.Shadows, DrawCounter.Take());
+
+        _gpuTimer.Begin(RenderPass.Scene);
         framebuffer.Bind();
         renderer.BeginPass();
 
         // La cuadrícula va después de los objetos a propósito: si la profundidad fallara, sus líneas se verían encima
         // de ellos y la prueba de humo lo detectaría.
-        sceneRenderer.Draw(_sceneEditor.Scene, _orbitCamera.Camera);
+        sceneRenderer.Draw(_sceneEditor.Scene, _orbitCamera.Camera, mode);
         renderer.Draw(grid, shader, Matrix4x4.Identity, _orbitCamera.Camera);
 
         // El resaltado respeta la profundidad: lo que tape al objeto, también tapa su caja.
@@ -795,7 +839,30 @@ internal sealed class EditorWindow : GameWindow, ISceneDocumentHost
             renderer.Draw(selectionBox, shader, selected.BoundsMatrix, _orbitCamera.Camera);
         }
 
+        _gpuTimer.End();
+        _renderStats.SetCounts(RenderPass.Scene, DrawCounter.Take());
         return true;
+    }
+
+    /// <summary>Deja en el registro lo mismo que el panel Estadísticas: la memoria de la GPU y cada pasada del último fotograma.</summary>
+    private void LogRenderStatistics()
+    {
+        static string Megabytes(long bytes) => FormattableString.Invariant($"{bytes / (1024.0 * 1024.0):0.0} MB");
+
+        Log.Info($"Memoria de GPU al cerrar (estimada): {Megabytes(GpuMemory.Total)}: texturas {Megabytes(GpuMemory.Textures)}, " +
+                 $"mallas {Megabytes(GpuMemory.Meshes)}, escena y sombras {Megabytes(GpuMemory.RenderTargets)}.");
+        foreach ((RenderPass pass, string name) in new[] { (RenderPass.Shadows, "sombras"), (RenderPass.Scene, "escena"), (RenderPass.Interface, "interfaz") })
+        {
+            PassCounts counts = _renderStats.Counts(pass);
+            Log.Info(FormattableString.Invariant(
+                $"Pasada de {name} al cerrar: {counts.DrawCalls} llamadas, {counts.Triangles} triángulos; GPU {_renderStats.GpuMilliseconds(pass):0.00} ms ") +
+                $"(media de {_renderStats.GpuSamples(pass)} fotogramas).");
+        }
+
+        if (_gpuTimer is { Missed: > 0 } timer)
+        {
+            Log.Info($"Medidas de tiempo de GPU que llegaron tarde y se perdieron: {timer.Missed}.");
+        }
     }
 
     /// <summary>Deja en el registro cómo quedó la escena: lo que hay y con qué valores.</summary>

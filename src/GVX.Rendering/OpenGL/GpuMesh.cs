@@ -23,6 +23,9 @@ public sealed class GpuMesh : IDisposable
     private readonly int _vertexBuffer;
     private readonly int _elementBuffer;
     private readonly PrimitiveType _primitiveType;
+
+    // Lo que ocupa en la GPU, para descontarlo al liberarla (ver GpuMemory).
+    private readonly long _bytes;
     private bool _disposed;
 
     public GpuMesh(MeshData mesh)
@@ -68,6 +71,8 @@ public sealed class GpuMesh : IDisposable
 
         IndexCount = mesh.IndexCount;
         GLResources.OnCreated(3);
+        _bytes = GpuMemory.MeshBytes(mesh.VertexCount, mesh.IndexCount);
+        GpuMemory.Add(GpuMemoryKind.Meshes, _bytes);
     }
 
     public int IndexCount { get; }
@@ -86,6 +91,7 @@ public sealed class GpuMesh : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         GL.BindVertexArray(_vertexArray);
         GL.DrawElements(_primitiveType, IndexCount, DrawElementsType.UnsignedInt, 0);
+        DrawCounter.Count(_primitiveType == PrimitiveType.Triangles, IndexCount);
     }
 
     public void Dispose()
@@ -99,6 +105,7 @@ public sealed class GpuMesh : IDisposable
         GL.DeleteBuffer(_vertexBuffer);
         GL.DeleteBuffer(_elementBuffer);
         GLResources.OnReleased(3);
+        GpuMemory.Remove(GpuMemoryKind.Meshes, _bytes);
         _disposed = true;
     }
 }

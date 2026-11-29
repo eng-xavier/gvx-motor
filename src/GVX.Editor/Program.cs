@@ -61,6 +61,14 @@ internal static class Program
             openGLProblems = true;
         }
 
+        // Lo que se anotó de memoria al crear cada objeto se descuenta al liberarlo: al final, nada.
+        if (GpuMemory.Total != 0)
+        {
+            Log.Error($"La memoria de GPU anotada no volvió a cero: quedan {GpuMemory.Total} bytes (texturas {GpuMemory.Textures}, " +
+                      $"mallas {GpuMemory.Meshes}, escena y sombras {GpuMemory.RenderTargets}).");
+            openGLProblems = true;
+        }
+
         if (GLDebug.ErrorCount > 0)
         {
             Log.Error($"OpenGL informó {GLDebug.ErrorCount} error(es) durante la ejecución; revisa los mensajes anteriores.");

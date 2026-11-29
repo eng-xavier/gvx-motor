@@ -27,7 +27,7 @@ Cada fase empieza solo después de aprobarla explícitamente.
 | 9B | Texturas: lector de PNG propio, coordenadas de textura, imágenes en el material | ✅ Completada |
 | 10A | Modelos glTF, la forma: lector propio de `.gltf` y `.glb`, mallas y jerarquía como objetos, formato de escena versión 4 | ✅ Completada |
 | 10B | Modelos glTF, el aspecto: lector de JPEG propio, materiales y texturas del modelo, formato de escena versión 5 | ✅ Completada |
-| 11 | Sombras (11A) y herramientas de depuración (11B) | ⏳ En curso: 11A hecha |
+| 11 | Sombras (11A) y herramientas de depuración (11B) | ⏳ En curso: 11A y 11B hechas; falta probar la 11B con el ratón |
 | 12 | Modo Play, entrada, audio y física | ⏳ Pendiente |
 | 13+ | Scripting en C# y exportación de proyectos | ⏳ Pendiente |
 
@@ -703,3 +703,36 @@ Aprobada con "Apruebo, ejecuta" sobre la propuesta de dividir la Fase 11 en 11A 
 - Limitaciones conocidas: solo da sombra una luz, y solo direccional (las puntuales y las cascadas quedan para después); en escenas muy
   grandes la sombra pierde detalle, hasta perder las sombras de los objetos pequeños (comprobado con la ciudad); el mapa dibuja otra
   vez todos los objetos; la sombra en C# de la prueba de humo no mira las imágenes y supone objetos convexos.
+
+## Fase 11B: herramientas de depuración. Resultado verificado (2026-11-29)
+
+Segunda parte de la Fase 11, aprobada con la misma propuesta (D-104) y continuada con "Sigue con la 11B". Versión 0.11.1. Sin
+dependencias nuevas y sin descargas.
+
+- Compilación en Debug y Release: 0 advertencias, 0 errores.
+- `dotnet test --solution GVXMotor.slnx`, en Debug y en Release: 1642 de 1642 pruebas correctas (51 nuevas): el historial
+  del registro (orden, sitio lleno, vaciar, versión, 20 000 líneas desde muchos hilos) y el filtro de la consola; la memoria de texturas
+  (mipmaps hasta 1 × 1, también de lados distintos y sin desbordar) y de mallas; el contador de dibujo y las medias por pasada; el color de
+  las normales, que los colores de las aristas no se confundan con nada y los cinco modos; y el texto de los shaders.
+- `--smoke-test` en Debug y Release: la escena en los cinco modos de vista (un punto de la cara del cubo inicial, con su color calculado,
+  y su arista); 250 píxeles de la vista del mapa de sombras iguales a la profundidad calculada en C# con un rayo desde la luz; las
+  llamadas y los triángulos de cada pasada (7 y 1002 en el mapa, 9 y 1002 en la escena), tiempos de GPU de las tres, y la memoria de
+  cada clase igual byte a byte a la sumada objeto a objeto; la consola con todas las líneas del registro, y filtrada; el mapa en su
+  panel. Recursos de GPU: 59 y 59. Código 0.
+- **Modelos reales del equipo:** las 16 escenas se abren y se cierran con el código 0, y el registro anota la memoria y cada pasada. La
+  cocina ocupa 390,7 MB (368,3 de texturas, lo mismo que se calculó en la 10B); la ciudad grande, 134,5 MB (90,8 de mallas), con 1931
+  llamadas de dibujo en la escena y 1930 en el mapa. Su mapa de sombras tarda unos 6,6 a 7,2 ms de GPU y la escena unos 6 ms: encaja con
+  los 6 ms que se calcularon en la 11A por la diferencia de FPS. Una medida aislada dio 13,1 ms; al repetirla, 6,6.
+- Errores provocados temporalmente y retirados después: 38. Se detectan 33: 29 al principio y 4 después de reforzar la prueba de humo y el
+  cierre (la memoria anotada debe volver a cero al cerrar, los tiempos de GPU tienen un tope, la vista del mapa debe dibujarse con su
+  panel abierto y el modo elegido en la interfaz debe llegar a la imagen). De los 5 que quedan, dos se cubren el uno al otro, dos no
+  cambian nada en este equipo (una sola consulta de tiempo; leer el mapa sin el "sampler" que no compara, que según OpenGL no está
+  definido) y uno es solo texto de la interfaz, que se mira con el ratón.
+- Fallos encontrados y corregidos durante la fase: ninguno del motor. En la prueba de humo, un umbral demasiado alto para la vista del
+  mapa (la rejilla se hizo más fina, sin bajarlo) y una comprobación de la consola que no decía nada (filtrar errores con 0 errores).
+- Errores míos al escribir: una función obsoleta de OpenTK y dos archivos con BOM; corregidos antes de probar.
+- La pantalla estuvo apagada durante esta parte y las capturas salían en blanco (también con el editor de la 11A): las figuras saldrán
+  de la sesión con el ratón.
+- **Sin comprobar:** 11B.1-11B.9 con el ratón (pendiente de permiso) y 11B.10, que solo puede juzgar una persona.
+- Limitaciones conocidas: la memoria es una estimación (el driver puede usar más, y no cuenta la interfaz); el alambre no muestra las
+  caras de atrás y sus líneas miden un píxel; el tiempo de GPU es una media de 60 fotogramas.

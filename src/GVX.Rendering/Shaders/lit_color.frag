@@ -30,6 +30,8 @@ uniform int u_ShadowLight;                // que luz da sombra (su numero en las
 uniform float u_ShadowTexel;              // 1 / lado del mapa de sombras
 uniform float u_ShadowNormalOffset;       // cuanto se adelanta el punto segun su normal antes de mirar el mapa (en el mundo)
 uniform float u_ShadowBias;               // margen de profundidad: sin el, una superficie se taparia a si misma
+uniform int u_Shading;                    // modo de vista: 0 con luz, 1 sin luz, 2 normales, 3 un solo color (u_FlatColor)
+uniform vec3 u_FlatColor;                 // el color del modo 3: las aristas del alambre
 
 out vec4 o_Color;
 
@@ -67,7 +69,19 @@ void main()
         discard;
     }
 
+    // Los modos de vista que no iluminan: lo recortado tampoco se dibuja en ellos.
+    if (u_Shading == 3)
+    {
+        o_Color = vec4(u_FlatColor, 1.0);
+        return;
+    }
+
     vec3 baseColor = v_Color * u_MaterialColor * texel.rgb;
+    if (u_Shading == 1)
+    {
+        o_Color = vec4(clamp(baseColor, 0.0, 1.0), 1.0);
+        return;
+    }
 
     // La normal interpolada entre vertices ya no mide 1: hay que normalizarla en cada pixel.
     vec3 n = normalize(v_Normal);
@@ -77,6 +91,13 @@ void main()
     {
         n = -n;
     }
+
+    if (u_Shading == 2)
+    {
+        o_Color = vec4(n * 0.5 + 0.5, 1.0);
+        return;
+    }
+
     vec3 toCamera = normalize(u_CameraPosition - v_WorldPosition);
     vec3 color = u_Ambient * baseColor;
     float shadow = u_ShadowLight >= 0 ? ShadowVisibility(n) : 1.0;

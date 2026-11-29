@@ -23,6 +23,9 @@ public sealed class ShadowMap : IDisposable
         _framebuffer = GL.GenFramebuffer();
         GLResources.OnCreated(2);
 
+        // Profundidad de 32 bits: 4 bytes por píxel (16 MB con 2048 × 2048).
+        GpuMemory.Add(GpuMemoryKind.RenderTargets, GpuMemory.TargetBytes(size, size));
+
         GL.BindTexture(TextureTarget.Texture2D, TextureHandle);
         GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.DepthComponent32f, size, size, 0, PixelFormat.DepthComponent, PixelType.Float, IntPtr.Zero);
 
@@ -76,6 +79,7 @@ public sealed class ShadowMap : IDisposable
         GL.DeleteFramebuffer(_framebuffer);
         GL.DeleteTexture(TextureHandle);
         GLResources.OnReleased(2);
+        GpuMemory.Remove(GpuMemoryKind.RenderTargets, GpuMemory.TargetBytes(Size, Size));
         _disposed = true;
     }
 }

@@ -86,18 +86,67 @@ public sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>
-    /// Dibuja en el destino activo cada objeto que tenga un <see cref="MeshRenderer"/>, iluminado por las luces de la escena (o
-    /// por la luz por defecto si no tiene ninguna), con su material y su textura, y con la sombra del último
-    /// <see cref="RenderShadows"/>.
+    /// Copia el último mapa de sombras en la vista en gris (para el panel "Mapa de sombras"). Deja activa esa imagen.
     /// </summary>
-    public void Draw(GameScene scene, Camera camera)
+    public void RenderShadowMapView(ShadowMapView view)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(view);
+
+        view.Render(_shadowMap);
+    }
+
+    /// <summary>
+    /// Dibuja en el destino activo cada objeto que tenga un <see cref="MeshRenderer"/>. En el modo
+    /// <see cref="SceneViewMode.Shaded"/>, iluminado por las luces de la escena (o por la luz por defecto si no tiene
+    /// ninguna), con su material y su textura, y con la sombra del último <see cref="RenderShadows"/>; los demás modos los
+    /// describe <see cref="SceneViewMode"/>. Al terminar, los triángulos vuelven a dibujarse rellenos.
+    /// </summary>
+    public void Draw(GameScene scene, Camera camera, SceneViewMode mode = SceneViewMode.Shaded)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(scene);
 
+        try
+        {
+            switch (mode)
+            {
+                case SceneViewMode.Shaded:
+                    DrawObjects(scene, camera, Renderer.Shading.Lit, Vector3.Zero);
+                    break;
+                case SceneViewMode.Unlit:
+                    DrawObjects(scene, camera, Renderer.Shading.Unlit, Vector3.Zero);
+                    break;
+                case SceneViewMode.Normals:
+                    DrawObjects(scene, camera, Renderer.Shading.Normals, Vector3.Zero);
+                    break;
+                case SceneViewMode.Wireframe:
+                    Renderer.SetWireframe(true);
+                    DrawObjects(scene, camera, Renderer.Shading.Flat, Renderer.WireframeColor);
+                    break;
+                case SceneViewMode.ShadedWireframe:
+                    // Las aristas encima: las caras rellenas ya están retiradas en profundidad (ver Renderer.BeginPass) y
+                    // las líneas no, así que en el mismo sitio gana la línea.
+                    DrawObjects(scene, camera, Renderer.Shading.Lit, Vector3.Zero);
+                    Renderer.SetWireframe(true);
+                    DrawObjects(scene, camera, Renderer.Shading.Flat, Renderer.WireOverlayColor);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode), mode, "Modo de vista desconocido.");
+            }
+        }
+        finally
+        {
+            Renderer.SetWireframe(false);
+        }
+    }
+
+    private void DrawObjects(GameScene scene, Camera camera, Renderer.Shading shading, Vector3 flatColor)
+    {
         IReadOnlyList<ActiveLight> lights = Lighting.Collect(scene, out _);
         Renderer.SetLighting(_shader, camera, scene.AmbientColor, lights);
         Renderer.SetShadows(_shader, _shadowMap, LastShadowView, Shadows.CasterIndex(lights));
+        Renderer.SetShading(_shader, shading, flatColor);
 
         foreach (GameObject gameObject in scene.Objects)
         {

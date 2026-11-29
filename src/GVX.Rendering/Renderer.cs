@@ -48,15 +48,24 @@ public sealed class Renderer
     public const string ShadowTexelUniform = "u_ShadowTexel";
     public const string ShadowNormalOffsetUniform = "u_ShadowNormalOffset";
     public const string ShadowBiasUniform = "u_ShadowBias";
+    public const string ShadingUniform = "u_Shading";
+    public const string FlatColorUniform = "u_FlatColor";
 
-    /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz, el material y la sombra.</summary>
+    /// <summary>Uniforms que necesita el shader con luz: los de <see cref="RequiredUniforms"/> y los de la luz, el material, la sombra y el modo de vista.</summary>
     public static IReadOnlyList<string> LitUniforms { get; } =
     [
         ModelUniform, ViewUniform, ProjectionUniform, NormalMatrixUniform, MaterialColorUniform, SpecularStrengthUniform,
         SpecularExponentUniform, AmbientUniform, CameraPositionUniform, LightCountUniform, LightVectorsUniform,
         LightRadianceUniform, LightRangesUniform, TextureUniform, EmissionTextureUniform, EmissionUniform, AlphaCutoffUniform, DoubleSidedUniform,
         ShadowMapUniform, LightViewProjectionUniform, ShadowLightUniform, ShadowTexelUniform, ShadowNormalOffsetUniform, ShadowBiasUniform,
+        ShadingUniform, FlatColorUniform,
     ];
+
+    /// <summary>Color de las aristas en el modo Alambre: claro, sobre el fondo oscuro.</summary>
+    public static Vector3 WireframeColor { get; } = new(0.85f, 0.85f, 0.85f);
+
+    /// <summary>Color de las aristas en el modo Sombreado con alambre: negro, sobre los objetos ya iluminados.</summary>
+    public static Vector3 WireOverlayColor { get; } = Vector3.Zero;
 
     /// <summary>Shader del mapa de sombras (<c>shadow_depth.vert</c> y <c>shadow_depth.frag</c>).</summary>
     public const string ShadowShaderName = "shadow_depth";
@@ -82,6 +91,25 @@ public sealed class Renderer
 
     // Al leer un píxel, cada canal llega como un byte (0-255): se tolera el redondeo de esa conversión.
     private const float ColorTolerance = 2f / 255f;
+
+    /// <summary>
+    /// Cómo colorea el shader con luz cada punto (el uniform <see cref="ShadingUniform"/>). Los modos de vista se arman con
+    /// estos: el alambre es <see cref="Flat"/> dibujando solo las aristas.
+    /// </summary>
+    public enum Shading
+    {
+        /// <summary>Con la luz, las sombras y la emisión.</summary>
+        Lit = 0,
+
+        /// <summary>El color del material, del vértice y de la textura, sin luz.</summary>
+        Unlit = 1,
+
+        /// <summary>La normal como color (ver <see cref="NormalToColor"/>).</summary>
+        Normals = 2,
+
+        /// <summary>Un solo color para todo (<see cref="FlatColorUniform"/>).</summary>
+        Flat = 3,
+    }
 
     public Renderer(GLInfo info)
     {
@@ -111,6 +139,30 @@ public sealed class Renderer
     public static bool IsBackgroundColor(Vector3 color) =>
         ColorsMatch(color, new Vector3(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z));
 
+    /// <summary>El color con que el modo Normales pinta una normal: cada componente pasa de −1..1 a 0..1.</summary>
+    public static Vector3 NormalToColor(Vector3 normal) => (normal * 0.5f) + new Vector3(0.5f);
+
+    /// <summary>Elige cómo colorea el shader con luz cada punto, y el color de <see cref="Shading.Flat"/>.</summary>
+    public static void SetShading(Shader shader, Shading shading, Vector3 flatColor)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        if (!Enum.IsDefined(shading))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shading), shading, "Modo de color desconocido.");
+        }
+
+        shader.Use();
+        shader.SetInt(ShadingUniform, (int)shading);
+        shader.SetVector3(FlatColorUniform, flatColor);
+    }
+
+    /// <summary>
+    /// Con <c>true</c>, los triángulos se dibujan solo con sus aristas (las dos caras y todos los objetos); con <c>false</c>,
+    /// rellenos, como siempre.
+    /// </summary>
+    public static void SetWireframe(bool wireframe) =>
+        GL.PolygonMode(TriangleFace.FrontAndBack, wireframe ? PolygonMode.Line : PolygonMode.Fill);
+
     /// <summary>
     /// Empieza a dibujar en el destino activo (la ventana o un framebuffer), borrando su imagen y su profundidad.
     /// El estado de dibujo se fija aquí cada vez porque lo que se dibuja después, como la interfaz, necesita otro.
@@ -134,6 +186,9 @@ public sealed class Renderer
         // La escena es opaca y ocupa toda la imagen. Con el recorte activo, glClear solo borraría una parte.
         GL.Disable(EnableCap.Blend);
         GL.Disable(EnableCap.ScissorTest);
+
+        // Triángulos rellenos: el modo Alambre los cambia solo mientras dibuja los objetos.
+        SetWireframe(false);
 
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     }
@@ -166,6 +221,7 @@ public sealed class Renderer
         GL.Disable(EnableCap.ScissorTest);
         GL.Enable(EnableCap.PolygonOffsetFill);
         GL.PolygonOffset(ShadowPolygonOffsetFactor, ShadowPolygonOffsetUnits);
+        SetWireframe(false);
         GL.Clear(ClearBufferMask.DepthBufferBit);
     }
 

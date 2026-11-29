@@ -12,13 +12,17 @@ public enum LogLevel
 
 /// <summary>
 /// Registro de mensajes del motor. Escribe en la consola con hora y nivel,
-/// por ejemplo: <c>[14:05:09.123] [INFO] Ventana creada</c>.
+/// por ejemplo: <c>[14:05:09.123] [INFO] Ventana creada</c>, y guarda las últimas líneas en <see cref="History"/>
+/// para mostrarlas dentro del editor.
 /// </summary>
 public static class Log
 {
     // Los mensajes pueden llegar desde varios hilos (por ejemplo, el driver de OpenGL);
     // el candado evita que dos líneas se mezclen en la consola.
     private static readonly Lock WriteLock = new();
+
+    /// <summary>Las últimas líneas escritas, para el panel Consola del editor.</summary>
+    public static LogHistory History { get; } = new();
 
     public static void Info(string message) => Write(LogLevel.Info, message);
 
@@ -43,12 +47,14 @@ public static class Log
 
     private static void Write(LogLevel level, string message)
     {
-        string line = Format(DateTime.Now, level, message);
+        DateTime now = DateTime.Now;
+        string line = Format(now, level, message);
         TextWriter output = level == LogLevel.Error ? Console.Error : Console.Out;
 
         lock (WriteLock)
         {
             output.WriteLine(line);
+            History.Add(new LogEntry(now, level, message));
         }
     }
 }

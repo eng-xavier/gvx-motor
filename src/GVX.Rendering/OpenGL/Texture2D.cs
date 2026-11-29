@@ -20,6 +20,8 @@ public enum TextureFilter
 /// <summary>Una imagen en la GPU, con 8 bits por canal (rojo, verde, azul y alfa).</summary>
 public sealed class Texture2D : IDisposable
 {
+    // Lo que ocupa en la GPU, para descontarlo al liberarla (ver GpuMemory).
+    private readonly long _bytes;
     private bool _disposed;
 
     /// <summary>
@@ -55,14 +57,18 @@ public sealed class Texture2D : IDisposable
         GL.BindTexture(TextureTarget.Texture2D, 0);
 
         GLResources.OnCreated();
+        _bytes = GpuMemory.TextureBytes(width, height, mipmaps: false);
+        GpuMemory.Add(GpuMemoryKind.Textures, _bytes);
     }
 
-    private Texture2D(int handle, int width, int height)
+    private Texture2D(int handle, int width, int height, bool mipmaps)
     {
         Handle = handle;
         Width = width;
         Height = height;
         GLResources.OnCreated();
+        _bytes = GpuMemory.TextureBytes(width, height, mipmaps);
+        GpuMemory.Add(GpuMemoryKind.Textures, _bytes);
     }
 
     /// <summary>Identificador de la textura en OpenGL.</summary>
@@ -143,7 +149,7 @@ public sealed class Texture2D : IDisposable
         }
 
         GL.BindTexture(TextureTarget.Texture2D, 0);
-        return new Texture2D(handle, image.Width, image.Height);
+        return new Texture2D(handle, image.Width, image.Height, mipmaps);
     }
 
     public void Dispose()
@@ -155,6 +161,7 @@ public sealed class Texture2D : IDisposable
 
         GL.DeleteTexture(Handle);
         GLResources.OnReleased();
+        GpuMemory.Remove(GpuMemoryKind.Textures, _bytes);
         _disposed = true;
     }
 }

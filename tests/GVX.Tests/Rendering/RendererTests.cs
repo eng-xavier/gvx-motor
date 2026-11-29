@@ -76,6 +76,61 @@ public class RendererTests
     }
 
     [Fact]
+    public void LitUniforms_IncludeTheViewMode()
+    {
+        Assert.Contains(Renderer.ShadingUniform, Renderer.LitUniforms);
+        Assert.Contains(Renderer.FlatColorUniform, Renderer.LitUniforms);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f, 0f, 1f, 0.5f, 0.5f)]
+    [InlineData(-1f, 0f, 0f, 0f, 0.5f, 0.5f)]
+    [InlineData(0f, 1f, 0f, 0.5f, 1f, 0.5f)]
+    [InlineData(0f, 0f, -1f, 0.5f, 0.5f, 0f)]
+    public void NormalToColor_MapsMinusOneToZeroAndOneToOne(float x, float y, float z, float r, float g, float b)
+    {
+        Assert.Equal(new Vector3(r, g, b), Renderer.NormalToColor(new Vector3(x, y, z)));
+    }
+
+    [Fact]
+    public void TheWireColors_AreDistinguishableFromTheBackgroundTheGridTheShapesAndEachOther()
+    {
+        // La prueba de humo reconoce las aristas por su color: no pueden confundirse con nada de lo que hay alrededor.
+        Vector3[] others =
+        [
+            new(Renderer.BackgroundColor.X, Renderer.BackgroundColor.Y, Renderer.BackgroundColor.Z),
+            Primitives.ShapeColor, Primitives.GridLineColor, Primitives.GridAxisXColor, Primitives.AxisYColor, Primitives.GridAxisZColor,
+            Primitives.SelectionColor,
+        ];
+
+        foreach (Vector3 wire in new[] { Renderer.WireframeColor, Renderer.WireOverlayColor })
+        {
+            Assert.All(others, other => Assert.False(Renderer.ColorsMatch(wire, other)));
+        }
+
+        Assert.False(Renderer.ColorsMatch(Renderer.WireframeColor, Renderer.WireOverlayColor));
+    }
+
+    [Fact]
+    public void TheShadingNumbers_AreTheOnesTheShaderUses()
+    {
+        Assert.Equal(0, (int)Renderer.Shading.Lit);
+        Assert.Equal(1, (int)Renderer.Shading.Unlit);
+        Assert.Equal(2, (int)Renderer.Shading.Normals);
+        Assert.Equal(3, (int)Renderer.Shading.Flat);
+        Assert.Equal(4, Enum.GetValues<Renderer.Shading>().Length);
+    }
+
+    [Fact]
+    public void SceneViewMode_HasTheFiveModesOfTheViewMenu_WithShadedFirst()
+    {
+        Assert.Equal(
+            [SceneViewMode.Shaded, SceneViewMode.Wireframe, SceneViewMode.ShadedWireframe, SceneViewMode.Unlit, SceneViewMode.Normals],
+            Enum.GetValues<SceneViewMode>());
+        Assert.Equal(SceneViewMode.Shaded, default(SceneViewMode));
+    }
+
+    [Fact]
     public void RequiredUniforms_AreTheThreeMatrices()
     {
         Assert.Equal(new[] { "u_Model", "u_View", "u_Projection" }, Renderer.RequiredUniforms);

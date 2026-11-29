@@ -129,6 +129,50 @@ public class ShaderLibraryTests
     }
 
     [Fact]
+    public void TheLitShader_HasTheViewModes_AfterTheCutAndInTheirPlace()
+    {
+        // Sin luz: el color base; normales: la normal ya girada en una cara de atrás; un solo color: antes de todo, pero
+        // después del recorte (lo recortado tampoco tiene aristas).
+        string fragment = ShaderLibrary.Load($"{Renderer.LitShaderName}.frag");
+
+        Assert.Contains($"uniform int {Renderer.ShadingUniform};", fragment);
+        Assert.Contains($"uniform vec3 {Renderer.FlatColorUniform};", fragment);
+        Assert.Contains($"if ({Renderer.ShadingUniform} == {(int)Renderer.Shading.Flat})", fragment);
+        Assert.Contains($"o_Color = vec4({Renderer.FlatColorUniform}, 1.0);", fragment);
+        Assert.Contains($"if ({Renderer.ShadingUniform} == {(int)Renderer.Shading.Unlit})", fragment);
+        Assert.Contains("o_Color = vec4(clamp(baseColor, 0.0, 1.0), 1.0);", fragment);
+        Assert.Contains($"if ({Renderer.ShadingUniform} == {(int)Renderer.Shading.Normals})", fragment);
+        Assert.Contains("o_Color = vec4(n * 0.5 + 0.5, 1.0);", fragment);
+
+        int discard = fragment.IndexOf("discard;", StringComparison.Ordinal);
+        int flat = fragment.IndexOf($"{Renderer.ShadingUniform} == {(int)Renderer.Shading.Flat}", StringComparison.Ordinal);
+        int baseColor = fragment.IndexOf("vec3 baseColor", StringComparison.Ordinal);
+        int unlit = fragment.IndexOf($"{Renderer.ShadingUniform} == {(int)Renderer.Shading.Unlit}", StringComparison.Ordinal);
+        int turn = fragment.IndexOf("n = -n;", StringComparison.Ordinal);
+        int normals = fragment.IndexOf($"{Renderer.ShadingUniform} == {(int)Renderer.Shading.Normals}", StringComparison.Ordinal);
+        int lighting = fragment.IndexOf("vec3 color = u_Ambient * baseColor;", StringComparison.Ordinal);
+        Assert.True(discard < flat && flat < baseColor && baseColor < unlit && unlit < turn && turn < normals && normals < lighting,
+            "Los modos de vista no están en su sitio.");
+    }
+
+    [Fact]
+    public void TheShadowViewShader_ReadsTheMapAsAPlainTexture()
+    {
+        IReadOnlyList<string> shaders = ShaderLibrary.AvailableShaders();
+        Assert.Contains($"{GVX.Rendering.OpenGL.ShadowMapView.ShaderName}.vert", shaders);
+        Assert.Contains($"{GVX.Rendering.OpenGL.ShadowMapView.ShaderName}.frag", shaders);
+
+        string vertex = ShaderLibrary.Load($"{GVX.Rendering.OpenGL.ShadowMapView.ShaderName}.vert");
+        string fragment = ShaderLibrary.Load($"{GVX.Rendering.OpenGL.ShadowMapView.ShaderName}.frag");
+
+        // Sin malla: el triángulo sale del número del vértice. Y el mapa se lee como una textura normal, sin comparar.
+        Assert.Contains("gl_VertexID", vertex);
+        Assert.DoesNotContain(" in vec", vertex);
+        Assert.Contains($"uniform sampler2D {GVX.Rendering.OpenGL.ShadowMapView.ShadowMapUniform};", fragment);
+        Assert.Contains("o_Color = vec4(vec3(depth), 1.0);", fragment);
+    }
+
+    [Fact]
     public void TheLitShader_UsesAsManyLightsAsTheEngine()
     {
         Assert.Contains($"const int MAX_LIGHTS = {GVX.Engine.Scene.Lighting.MaxLights};", ShaderLibrary.Load($"{Renderer.LitShaderName}.frag"));

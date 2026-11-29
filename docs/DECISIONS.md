@@ -1206,3 +1206,84 @@ es `true` ni `false` es un error.
    unidades por píxel del mapa. Las sombras de los objetos pequeños se vuelven manchas o desaparecen; los finos, como el cartel, las
    pierden también porque el punto se adelanta 1,5 píxeles del mapa, que ahí son media unidad. Arreglarlo pide sombras en cascada o un
    mapa que siga a la cámara: queda para cuando el usuario lo decida.
+
+## D-108 · Modos de vista (2026-11-29)
+
+**Ver → Modo** elige cómo se dibujan los objetos: **Sombreado** (como siempre), **Alambre**, **Sombreado con alambre**, **Sin luz** y
+**Normales**. Es una herramienta para mirar: no cambia la escena, no se guarda con ella y no se deshace. La cuadrícula, el resaltado y el
+mapa de sombras se dibujan igual en todos.
+
+- **Un solo shader:** `lit_color.frag` recibe un número (`u_Shading`) que elige cómo colorear cada punto: con luz, el color base (material
+  por vértice por textura), la normal como color (concepto 79) o un color fijo. El recorte va antes que todo, así que lo recortado tampoco
+  tiene aristas, y las normales ya están giradas en las caras de atrás de un material de doble cara. Un shader por modo repetiría el
+  recorte, la doble cara y las matrices.
+- **El alambre** dibuja solo las aristas de los triángulos (`glPolygonMode`, concepto 78) de un gris claro, con la profundidad activa: lo
+  de atrás se ve a través. En **Sombreado con alambre**, primero se dibuja todo con luz y después las aristas en negro; las caras rellenas
+  ya se retiran un poco en profundidad (D-034) y las líneas no, así que en el mismo sitio gana la línea. Al terminar, los triángulos
+  vuelven a rellenarse (y cada pasada lo fija también al empezar).
+- Fuera del modo Sombreado, la escena lo dice junto a la herramienta ("Mover (W) · Modo: Alambre"): si no, alguien podría creer que la
+  escena perdió sus luces.
+
+## D-109 · Ver el mapa de sombras (2026-11-29)
+
+**Ver → Mapa de sombras** abre un panel con lo que ve la luz que da sombra: qué luz es, cuánto abarca el mapa y cuánto mide cada uno de
+sus píxeles en la escena, y el mapa en gris (oscuro, cerca de la luz; blanco, lejos o nada). Así se entiende por qué una sombra sale
+borrosa en una escena grande (lo que mostró la ciudad en la 11A).
+
+- El mapa guarda profundidades y la GPU lo lee comparando (D-105). Para mostrarlo se copia, con un triángulo que cubre toda la imagen,
+  a una imagen gris de 512 × 512, leyéndolo **sin comparar**: con un "sampler" propio, que manda sobre la forma de leer la textura solo
+  mientras está puesto, y se quita después. El mapa no cambia.
+- Solo se copia cuando el panel se ve.
+
+## D-110 · Más estadísticas (2026-11-29)
+
+El panel Estadísticas añade la memoria de la GPU y una tabla con cada pasada del último fotograma: el mapa de sombras, la escena y la
+interfaz.
+
+- **Llamadas de dibujo y triángulos:** se cuentan donde se dibuja (`GpuMesh.Draw` y `UiRenderer.Draw`) y se recogen al terminar cada
+  pasada. Las líneas (cuadrícula y resaltado) son llamadas, pero no triángulos. Lo de la interfaz es del fotograma anterior: se declara
+  antes de dibujarla.
+- **Tiempo de GPU:** con consultas de tiempo de OpenGL (`GL_TIME_ELAPSED`), una por pasada y por cada uno de los últimos 4 fotogramas.
+  La GPU va por detrás de la CPU (concepto 80): cada fotograma recoge las respuestas que ya llegaron, sin esperar; una que no llegó se
+  pierde (se cuenta). Se muestra la media de los últimos 60. Una pasada que no se dibuja (el panel Escena oculto) cuenta como 0.
+- **Memoria de la GPU, estimada:** OpenGL no dice cuánto ocupa cada objeto, así que el motor la calcula con el tamaño de cada uno al
+  crearlo y la descuenta al liberarlo: texturas (con sus mipmaps, concepto 73), mallas (44 bytes por vértice y 4 por índice) y las
+  imágenes de dibujo (la escena y su profundidad, el mapa de sombras y su vista). El driver puede usar algo más, y no cuenta los búferes
+  de la interfaz, que cambian en cada fotograma: el panel lo dice.
+- Al cerrar, el registro anota lo mismo, para poder medir sin mirar la pantalla.
+
+## D-111 · Panel Consola (2026-11-29)
+
+**Ver → Consola** muestra el registro dentro del editor, que antes solo salía en el terminal.
+
+- `Log.History` guarda las últimas **1000 líneas** (hora, gravedad y texto) en un búfer circular, protegido para varios hilos (el driver
+  escribe desde el suyo). Las anteriores siguen en el terminal, y el panel lo dice si se perdió alguna.
+- Casillas por gravedad (información, avisos y errores, con cuántas hay de cada una), **Copiar** (lo que se ve, con el formato del
+  registro) y **Limpiar**. Los avisos se ven en naranja y los errores en rojo. Si se estaba viendo el final, sigue al final.
+- Las líneas solo se copian del registro cuando cambian (`Version`).
+- **Consola** y **Mapa de sombras** empiezan ocultos y se abren flotando la primera vez: la disposición inicial y el tamaño de la escena
+  no cambian, y se pueden acoplar donde se quiera.
+
+## D-112 · Cómo se comprueba la Fase 11B (2026-11-29)
+
+1. **Pruebas automáticas:** el historial del registro (orden, sitio lleno, vaciar, versión, muchos hilos a la vez) y el filtro; la
+   memoria de texturas (mipmaps hasta 1 × 1, también de lados distintos) y de mallas; el contador de dibujo y las medias por pasada;
+   el color de las normales y que los colores de las aristas no se confundan con nada; y el texto de los shaders (los modos, en su
+   orden, y la vista del mapa leída sin comparar).
+2. **La prueba de humo**, en su último fotograma, dibuja la escena en los cinco modos y mira un punto de la cara del cubo inicial y su
+   arista de arriba (colores calculados en C# con luz). Compara 250 píxeles de la vista del mapa con la profundidad calculada en C#
+   con un rayo desde la luz (con la inversa de su cámara), saltando los bordes de los objetos y el cartel recortado. Comprueba las
+   llamadas y los triángulos de cada pasada, que haya tiempos de GPU de las tres, y la memoria de cada clase, sumada aparte objeto a
+   objeto. En los fotogramas 5 a 21 abre la consola y el mapa (su imagen debe tener blanco y gris), filtra la consola y los cierra; en el 22,
+   la interfaz pide el modo Normales y el centro del panel Escena debe verse del color de la normal +Z. Al cerrar, la memoria anotada
+   debe volver a cero, como los recursos de GPU (si no, código 2).
+3. **Los modelos reales del equipo**, con `--scene`: la memoria y lo que dibuja cada pasada, anotados al cerrar.
+4. **Errores provocados:** 38. Se detectan 33: 29 al principio y 4 después de reforzar la prueba de humo y el cierre (la memoria debe
+   volver a cero, los tiempos de GPU tienen un tope, la vista del mapa debe dibujarse con el panel abierto y el modo elegido en la
+   interfaz debe llegar a la imagen). De los 5 que quedan, dos se cubren el uno al otro (los triángulos vuelven a rellenarse al empezar
+   cada pasada y al terminar los objetos), dos no cambian nada en este equipo (todas las medidas de tiempo en una sola consulta, porque
+   la respuesta llega siempre al fotograma siguiente; y leer el mapa sin el "sampler" que no compara, porque el driver de AMD devuelve
+   igual la profundidad, aunque según OpenGL no está definido) y uno es solo texto de la interfaz (la tabla de pasadas), que se mira con
+   el ratón.
+5. **Con el ratón real**, con permiso del usuario: 11B.1 a 11B.9 de `MANUAL_TESTS.md`, y las capturas (con la pantalla apagada salían
+   en blanco).

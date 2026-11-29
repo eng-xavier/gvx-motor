@@ -7,13 +7,13 @@ Es un proyecto personal y educativo que crece por fases pequeñas y verificadas.
 
 ## Estado
 
-**Versión 0.11.0, Fase 11A completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
+**Versión 0.11.1, Fase 11B completada.** Un editor con barra de menús y paneles acoplables (Dear ImGui). Se crean cubos, planos,
 esferas y luces, se importan modelos glTF (`.gltf` y `.glb`, con un lector propio) con sus materiales e imágenes, se eligen con un clic en la **Escena** o en la **Jerarquía** y se agrupan con padres e hijos. Se mueven, rotan y escalan
 arrastrando asas en la propia escena o con el **Inspector**, y todo se puede deshacer. Lo seleccionado se rodea con una caja naranja,
 sobre una cuadrícula y con una cámara orbital. Los objetos se iluminan (Blinn-Phong, con luces direccionales y puntuales) y dan sombra, y cada uno
 tiene su material, con color, brillo, luz propia (emisión), doble cara, recorte por opacidad y una textura: una imagen PNG o JPEG,
 leída por lectores propios, o la de un modelo. Las escenas se guardan y se abren como archivos `.gvxscene`, y el editor pregunta antes
-de perder cambios. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
+de perder cambios. Para entender lo que dibuja hay modos de vista (alambre, sin luz, normales), el mapa de sombras en un panel, la memoria y el tiempo de GPU de cada pasada, y una consola con el registro. La guía para enseñarlo está en [docs/DEMO.md](docs/DEMO.md). Consulta el plan completo en
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
@@ -133,6 +133,17 @@ Se deshacen crear, eliminar, cambiar nombres, valores y padres, hasta 200 pasos.
 Se usan hasta 4 luces, las primeras de la jerarquía. Una escena sin luces usa una luz por defecto, para que nada se vea negro, que también da sombra. Los cambios de
 material, de luz y de luz ambiente se deshacen con **Ctrl+Z**, una edición entera de una vez.
 
+### Herramientas de depuración
+
+| Acción | Control |
+|---|---|
+| Cambiar cómo se ve la escena | **Ver → Modo**: Sombreado (como siempre), Alambre (solo las aristas), Sombreado con alambre, Sin luz (solo el color y la textura) y Normales (cada dirección de un color). No cambia la escena ni se guarda |
+| Ver lo que ve la luz que da sombra | **Ver → Mapa de sombras**: el mapa en gris (oscuro, cerca de la luz), qué luz es y cuánto mide cada píxel del mapa en la escena |
+| Ver el registro | **Ver → Consola**: las últimas 1000 líneas, con casillas por gravedad, **Copiar** y **Limpiar** |
+| Medir | **Estadísticas**: además de los FPS, la memoria de la GPU (estimada) y, por pasada (sombras, escena e interfaz), las llamadas de dibujo, los triángulos y el tiempo de GPU |
+
+Consola y Mapa de sombras empiezan ocultos y se abren flotando; se acoplan como los demás.
+
 ### Paneles
 
 Arrastra una pestaña para sacar un panel, y suéltalo en una diana para acoplarlo. El divisor entre paneles cambia su
@@ -145,7 +156,7 @@ tamaño. La disposición no se guarda todavía: cada arranque empieza igual.
 | Archivo | Nuevo, Abrir, Importar modelo, Guardar, Guardar como, Salir |
 | Editar | Deshacer, Rehacer, Eliminar |
 | Crear | Cubo, Plano, Esfera, Objeto vacío, Luz direccional, Luz puntual |
-| Ver | Jerarquía, Inspector y Estadísticas (muestran u ocultan cada panel) |
+| Ver | Jerarquía, Inspector, Estadísticas, Consola y Mapa de sombras (muestran u ocultan cada panel); Modo (cómo se dibuja la escena) |
 | Herramientas | Mover, Rotar, Escalar |
 | Ayuda | Acerca de |
 
@@ -163,14 +174,14 @@ que queda debajo del cubo no debe verse, y una esquina y una celda vacía deben 
 la ventana: la barra de menús con sus letras, los paneles acoplados, la selección en la jerarquía y el inspector, las asas del
 manipulador con su color y el panel Escena mostrando esa misma imagen, sin moverla ni invertirla. Por el camino deshace y rehace cada
 cambio, mueve un objeto con el manipulador, añade luces, materiales, texturas y un modelo glTF (creados en memoria) y pasa la escena entera por el formato de archivo, en memoria: todo lo
-demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz, con el color que la textura tiene en ese punto. Si algo fallara, los píxeles no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
+demás se comprueba sobre la copia leída. Cada color iluminado se compara con el que calcula aparte, en C#, el mismo modelo de luz, con el color que la textura tiene en ese punto. También dibuja la escena en cada modo de vista, compara la vista del mapa de sombras con rayos calculados en C#, y comprueba las estadísticas, la memoria de GPU y los paneles Consola y Mapa de sombras. Si algo fallara, los píxeles o las cifras no coincidirían. `--exit-after-frames N` dibuja N fotogramas y se cierra sola. Las
 pruebas automáticas se cierran sin preguntar por los cambios. El código de salida indica el resultado:
 
 | Código | Significado |
 |---|---|
 | 0 | Todo correcto |
 | 1 | No se pudo crear la ventana, la GPU no ofrece OpenGL 4.5, un shader no compiló, no se pudo iniciar la interfaz o no se pudo abrir la escena de `--scene` |
-| 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug), recursos de GPU sin liberar o un framebuffer que dejó de ser válido |
+| 2 | Problemas de OpenGL: errores del driver (solo se detectan en Debug), recursos de GPU sin liberar, memoria de GPU anotada que no vuelve a cero o un framebuffer que dejó de ser válido |
 | 3 | Argumentos de la línea de comandos no válidos |
 | 4 | La prueba de humo no encontró la imagen esperada |
 

@@ -63,6 +63,9 @@ internal sealed class ImGuiController : IDisposable
     /// <summary>Indica si hay un campo de texto activo: el teclado es de quien escribe, no de los atajos del editor.</summary>
     public bool WantsTextInput => ImGui.GetIO().WantTextInput;
 
+    /// <summary>Lo que ocupa en la GPU la imagen de las letras (ver <see cref="GpuMemory"/>).</summary>
+    public long FontTextureBytes => GpuMemory.TextureBytes(_fontTexture.Width, _fontTexture.Height, mipmaps: false);
+
     public void KeyChanged(Keys key, bool isDown, bool control, bool shift, bool alt)
     {
         ImGuiIOPtr io = ImGui.GetIO();

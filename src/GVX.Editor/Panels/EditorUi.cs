@@ -22,12 +22,18 @@ internal sealed record EditorUiData(
     string GpuName,
     string OpenGLVersion,
     int GpuResources,
-    int SceneLines);
+    int SceneLines,
+    RenderStatistics Render,
+    int ShadowMapViewHandle,
+    ShadowView? ShadowView);
 
 /// <summary>Lugar de un panel en el último fotograma, en unidades de ventana, y si está acoplado.</summary>
 internal readonly record struct PanelState(Vector2 Position, Vector2 Size, bool Docked);
 
-/// <summary>Menú principal, paneles acoplables (jerarquía, escena, inspector y estadísticas) y ventana "Acerca de".</summary>
+/// <summary>
+/// Menú principal, paneles acoplables (jerarquía, escena, inspector y estadísticas), dos paneles de depuración que se abren
+/// desde Ver (Consola y Mapa de sombras) y ventana "Acerca de".
+/// </summary>
 internal sealed class EditorUi
 {
     private const string DockSpaceName = "GvxDockSpace";
@@ -35,6 +41,22 @@ internal sealed class EditorUi
     private const string SceneTitle = "Escena";
     private const string InspectorTitle = "Inspector";
     private const string StatsTitle = "Estadísticas";
+    private const string ConsoleTitle = "Consola";
+    private const string ShadowMapTitle = "Mapa de sombras";
+
+    // En el mismo orden que SceneViewMode.
+    private static readonly string[] ViewModeLabels = ["Sombreado", "Alambre", "Sombreado con alambre", "Sin luz", "Normales"];
+
+    // Tamaño y lugar de los paneles de depuración la primera vez que se abren: flotando sobre la escena, sin tapar los demás.
+    private static readonly Vector2 ConsoleFirstSize = new(640f, 220f);
+    private static readonly Vector2 ConsoleFirstPosition = new(250f, 470f);
+    private static readonly Vector2 ShadowMapFirstSize = new(300f, 380f);
+    private static readonly Vector2 ShadowMapFirstPosition = new(640f, 60f);
+
+    private static readonly Vector4 ErrorTextColor = new(1f, 0.4f, 0.4f, 1f);
+
+    // Los números grandes se separan de tres en tres con un espacio: la coma y el punto ya significan decimales.
+    private static readonly System.Globalization.NumberFormatInfo Thousands = new() { NumberGroupSeparator = " ", NumberGroupSizes = [3] };
 
     // Tipo de lo que se arrastra en la jerarquía. El objeto en sí se guarda en _draggedObject.
     private const string ObjectPayload = "GVX_OBJECT";
@@ -120,7 +142,17 @@ internal sealed class EditorUi
     private bool _showHierarchy = true;
     private bool _showInspector = true;
     private bool _showStats = true;
+    private bool _showConsole;
+    private bool _showShadowMap;
     private bool _showAbout;
+
+    // Panel Consola: qué gravedades se muestran y la copia de las líneas, que solo se rehace cuando el registro cambia.
+    private ConsoleFilter _consoleFilter = ConsoleFilter.All;
+    private long _consoleVersion = -1;
+    private IReadOnlyList<LogEntry> _consoleEntries = [];
+    private int _consoleInfo;
+    private int _consoleWarnings;
+    private int _consoleErrors;
 
     // Un clic que cambia la selección espera al final del fotograma. El nombre que se estaba escribiendo se da por
     // terminado con ese mismo clic y se aplica en este fotograma: debe llegarle al objeto que se estaba editando.
@@ -207,6 +239,37 @@ internal sealed class EditorUi
     /// <summary>El manipulador que se dibuja sobre el objeto seleccionado.</summary>
     public TransformGizmo Gizmo { get; } = new();
 
+    /// <summary>Cómo se dibuja la escena (Ver → Modo).</summary>
+    public SceneViewMode ViewMode { get; private set; } = SceneViewMode.Shaded;
+
+    /// <summary>Indica si el panel "Mapa de sombras" se ve en este fotograma: solo entonces hace falta dibujar su imagen.</summary>
+    public bool ShadowMapPanelVisible { get; private set; }
+
+    /// <summary>Indica si el panel "Mapa de sombras" mostró la imagen del mapa en el último fotograma.</summary>
+    public bool ShadowMapImageShown { get; private set; }
+
+    /// <summary>Panel Consola en el último fotograma, o <c>null</c> si no se ve.</summary>
+    public PanelState? ConsolePanel { get; private set; }
+
+    /// <summary>Líneas del registro que tenía la consola en el último fotograma, y cuántas de ellas mostró con su filtro.</summary>
+    public (int Total, int Shown) ConsoleLines { get; private set; }
+
+    /// <summary>
+    /// Abre o cierra los paneles de depuración, como Ver → Consola y Ver → Mapa de sombras. Es para la prueba de humo, que
+    /// no usa el ratón.
+    /// </summary>
+    public void ShowDebugPanels(bool console, bool shadowMap)
+    {
+        _showConsole = console;
+        _showShadowMap = shadowMap;
+    }
+
+    /// <summary>Cambia qué gravedades muestra la consola, como sus casillas. Es para la prueba de humo.</summary>
+    public void SetConsoleFilter(ConsoleFilter filter) => _consoleFilter = filter;
+
+    /// <summary>Cambia el modo de vista, como Ver → Modo. Es para la prueba de humo.</summary>
+    public void SetViewMode(SceneViewMode mode) => ViewMode = Enum.IsDefined(mode) ? mode : throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
+
     /// <summary>Declara los elementos de la interfaz para este fotograma.</summary>
     public void Build(EditorUiData data)
     {
@@ -217,6 +280,8 @@ internal sealed class EditorUi
         BuildScenePanel(data);
         BuildInspectorPanel(data.Editor, data.Textures);
         BuildStatsPanel(data);
+        BuildConsolePanel();
+        BuildShadowMapPanel(data);
         BuildAboutWindow(data);
         BuildSavePrompt();
         BuildMessageWindow();
@@ -396,6 +461,23 @@ internal sealed class EditorUi
             BuildPanelToggle(HierarchyTitle, ref _showHierarchy);
             BuildPanelToggle(InspectorTitle, ref _showInspector);
             BuildPanelToggle(StatsTitle, ref _showStats);
+            BuildPanelToggle(ConsoleTitle, ref _showConsole);
+            BuildPanelToggle(ShadowMapTitle, ref _showShadowMap);
+            ImGui.Separator();
+            if (ImGui.BeginMenu("Modo"))
+            {
+                foreach (SceneViewMode mode in Enum.GetValues<SceneViewMode>())
+                {
+                    if (ImGui.MenuItem(ViewModeLabels[(int)mode], string.Empty, ViewMode == mode) && ViewMode != mode)
+                    {
+                        ViewMode = mode;
+                        Log.Info($"Menú Ver > Modo: {ViewModeLabels[(int)mode]}.");
+                    }
+                }
+
+                ImGui.EndMenu();
+            }
+
             ImGui.EndMenu();
         }
 
@@ -821,7 +903,9 @@ internal sealed class EditorUi
             DrawGizmo(drawList, selected, camera, viewport);
         }
 
-        drawList.AddText(viewport.WindowPosition + ToolLabelOffset, ImGui.GetColorU32(ImGuiCol.Text), ToolLabel(Gizmo.Mode));
+        // Fuera del modo normal, se dice cuál: si no, alguien podría creer que la escena perdió sus luces.
+        string label = ViewMode == SceneViewMode.Shaded ? ToolLabel(Gizmo.Mode) : $"{ToolLabel(Gizmo.Mode)} · Modo: {ViewModeLabels[(int)ViewMode]}";
+        drawList.AddText(viewport.WindowPosition + ToolLabelOffset, ImGui.GetColorU32(ImGuiCol.Text), label);
     }
 
     /// <summary>
@@ -1460,6 +1544,9 @@ internal sealed class EditorUi
             ImGui.Separator();
             ImGui.TextUnformatted($"GPU: {data.GpuName}");
             ImGui.TextUnformatted($"Recursos de GPU: {data.GpuResources}");
+            BuildGpuMemory();
+            ImGui.Separator();
+            BuildPassTable(data.Render);
             ImGui.Separator();
             GameScene scene = data.Editor.Scene;
             ImGui.TextUnformatted($"Objetos: {scene.Objects.Count}");
@@ -1478,6 +1565,228 @@ internal sealed class EditorUi
 
         ImGui.End();
     }
+
+    /// <summary>La memoria de la GPU que ocupa lo del motor, estimada por su tamaño (ver <see cref="GpuMemory"/>).</summary>
+    private static void BuildGpuMemory()
+    {
+        ImGui.TextUnformatted($"Memoria de GPU (estimada): {Megabytes(GpuMemory.Total)}");
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Calculada con el tamaño de cada objeto: el driver puede usar algo más. No cuenta la interfaz.");
+        }
+
+        ImGui.TextUnformatted($"  texturas {Megabytes(GpuMemory.Textures)}, mallas {Megabytes(GpuMemory.Meshes)}");
+        ImGui.TextUnformatted($"  escena y sombras {Megabytes(GpuMemory.RenderTargets)}");
+    }
+
+    /// <summary>
+    /// Cada pasada del último fotograma: llamadas de dibujo, triángulos y tiempo de GPU (media de los últimos fotogramas). La
+    /// escena se dibuja antes que la interfaz, así que lo de la interfaz es del fotograma anterior.
+    /// </summary>
+    private static void BuildPassTable(RenderStatistics render)
+    {
+        if (!ImGui.BeginTable("##Pasadas", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
+        {
+            return;
+        }
+
+        ImGui.TableSetupColumn("Pasada");
+        ImGui.TableSetupColumn("Llamadas");
+        ImGui.TableSetupColumn("Triángulos");
+        ImGui.TableSetupColumn("GPU");
+        ImGui.TableHeadersRow();
+
+        foreach ((RenderPass pass, string name) in new[] { (RenderPass.Shadows, "Sombras"), (RenderPass.Scene, "Escena"), (RenderPass.Interface, "Interfaz") })
+        {
+            PassCounts counts = render.Counts(pass);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(name);
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(counts.DrawCalls.ToString("#,0", Thousands));
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(counts.Triangles.ToString("#,0", Thousands));
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(render.GpuSamples(pass) > 0 ? FormattableString.Invariant($"{render.GpuMilliseconds(pass):0.00} ms") : "-");
+        }
+
+        ImGui.EndTable();
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Llamadas de dibujo y triángulos del último fotograma; tiempo de GPU, media de los últimos 60.");
+        }
+    }
+
+    // Megabytes con un decimal y punto decimal, como el resto de cifras del panel (ver D-028).
+    private static string Megabytes(long bytes) => FormattableString.Invariant($"{bytes / (1024.0 * 1024.0):0.0} MB");
+
+    /// <summary>
+    /// Las últimas líneas del registro, con casillas para elegir qué gravedades se ven, y botones para copiarlas y vaciarlas.
+    /// Si se estaba viendo el final, sigue al final cuando llegan líneas nuevas.
+    /// </summary>
+    private void BuildConsolePanel()
+    {
+        ConsolePanel = null;
+        ConsoleLines = default;
+        if (!_showConsole)
+        {
+            return;
+        }
+
+        ImGui.SetNextWindowPos(ConsoleFirstPosition, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(ConsoleFirstSize, ImGuiCond.FirstUseEver);
+        if (ImGui.Begin(ConsoleTitle, ref _showConsole))
+        {
+            ConsolePanel = new PanelState(ImGui.GetWindowPos(), ImGui.GetWindowSize(), ImGui.IsWindowDocked());
+            RefreshConsoleEntries();
+
+            bool info = _consoleFilter.Info;
+            bool warnings = _consoleFilter.Warnings;
+            bool errors = _consoleFilter.Errors;
+            // Lo que va tras "###" identifica la casilla: así no cambia aunque cambie la cuenta.
+            ImGui.Checkbox($"Información ({_consoleInfo})###ConsolaInfo", ref info);
+            ImGui.SameLine();
+            ImGui.Checkbox($"Avisos ({_consoleWarnings})###ConsolaAvisos", ref warnings);
+            ImGui.SameLine();
+            ImGui.Checkbox($"Errores ({_consoleErrors})###ConsolaErrores", ref errors);
+            _consoleFilter = new ConsoleFilter(info, warnings, errors);
+
+            IReadOnlyList<LogEntry> shown = _consoleFilter.Apply(_consoleEntries);
+            ImGui.SameLine();
+            if (ImGui.Button("Copiar"))
+            {
+                ImGui.SetClipboardText(string.Join(Environment.NewLine, shown.Select(entry => Log.Format(entry.Time, entry.Level, entry.Message))));
+                Log.Info($"Consola: {shown.Count} línea(s) copiadas.");
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Limpiar"))
+            {
+                Log.History.Clear();
+                RefreshConsoleEntries();
+                shown = [];
+            }
+
+            long dropped = Log.History.Dropped;
+            if (dropped > 0)
+            {
+                ImGui.TextDisabled($"Se guardan las últimas {Log.History.Capacity} líneas; las {dropped} anteriores siguen en el terminal.");
+            }
+
+            ConsoleLines = (_consoleEntries.Count, shown.Count);
+            BuildConsoleLines(shown);
+        }
+
+        ImGui.End();
+    }
+
+    private void RefreshConsoleEntries()
+    {
+        long version = Log.History.Version;
+        if (version == _consoleVersion)
+        {
+            return;
+        }
+
+        _consoleVersion = version;
+        _consoleEntries = Log.History.Snapshot();
+        _consoleInfo = _consoleEntries.Count(entry => entry.Level == LogLevel.Info);
+        _consoleWarnings = _consoleEntries.Count(entry => entry.Level == LogLevel.Warning);
+        _consoleErrors = _consoleEntries.Count(entry => entry.Level == LogLevel.Error);
+    }
+
+    private static void BuildConsoleLines(IReadOnlyList<LogEntry> shown)
+    {
+        if (!ImGui.BeginChild("##LineasConsola", Vector2.Zero, ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar))
+        {
+            ImGui.EndChild();
+            return;
+        }
+
+        // Se mira antes de añadir las líneas: si se estaba al final, se sigue al final.
+        bool atBottom = ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 1f;
+        foreach (LogEntry entry in shown)
+        {
+            string text = $"{entry.Time.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}  {entry.Message}";
+            switch (entry.Level)
+            {
+                case LogLevel.Warning:
+                    ImGui.PushStyleColor(ImGuiCol.Text, WarningTextColor);
+                    ImGui.TextUnformatted(text);
+                    ImGui.PopStyleColor();
+                    break;
+                case LogLevel.Error:
+                    ImGui.PushStyleColor(ImGuiCol.Text, ErrorTextColor);
+                    ImGui.TextUnformatted(text);
+                    ImGui.PopStyleColor();
+                    break;
+                default:
+                    ImGui.TextUnformatted(text);
+                    break;
+            }
+        }
+
+        if (atBottom)
+        {
+            ImGui.SetScrollHereY(1f);
+        }
+
+        ImGui.EndChild();
+    }
+
+    /// <summary>
+    /// Lo que ve la luz que da sombra: el mapa en gris (oscuro, cerca de la luz; blanco, nada), qué luz es y cuánto mide
+    /// cada píxel del mapa en la escena. Así se entiende por qué una sombra sale borrosa en una escena grande.
+    /// </summary>
+    private void BuildShadowMapPanel(EditorUiData data)
+    {
+        ShadowMapPanelVisible = false;
+        ShadowMapImageShown = false;
+        if (!_showShadowMap)
+        {
+            return;
+        }
+
+        ImGui.SetNextWindowPos(ShadowMapFirstPosition, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(ShadowMapFirstSize, ImGuiCond.FirstUseEver);
+        if (ImGui.Begin(ShadowMapTitle, ref _showShadowMap))
+        {
+            ShadowMapPanelVisible = true;
+            GameScene scene = data.Editor.Scene;
+            int? index = Shadows.CasterIndex(Lighting.Collect(scene, out int lightCount));
+            if (index is null || data.ShadowView is not ShadowView view)
+            {
+                ImGui.PushTextWrapPos(0f);
+                ImGui.TextUnformatted(index is null
+                    ? "Ninguna luz da sombra. Marca Sombras en una luz direccional."
+                    : "No hay objetos que den sombra.");
+                ImGui.PopTextWrapPos();
+            }
+            else
+            {
+                string light = lightCount == 0 ? "la luz por defecto" : $"'{ShadowCasterObject(scene, index.Value)?.Name}'";
+                float side = view.TexelSize * Shadows.MapSize;
+                ImGui.TextUnformatted($"Luz: {light}");
+                ImGui.TextUnformatted(FormattableString.Invariant($"Abarca {side:0.##} x {side:0.##} unidades"));
+                ImGui.TextUnformatted(FormattableString.Invariant($"Cada píxel del mapa: {view.TexelSize:0.####} unidades"));
+
+                float width = MathF.Max(ImGui.GetContentRegionAvail().X, 1f);
+                float height = MathF.Max(ImGui.GetContentRegionAvail().Y - ImGui.GetTextLineHeightWithSpacing(), 1f);
+                float size = MathF.Min(width, height);
+                ImGui.Image(data.ShadowMapViewHandle, new Vector2(size, size), Framebuffer.PanelTopLeftUv, Framebuffer.PanelBottomRightUv);
+                ShadowMapImageShown = true;
+                ImGui.TextDisabled("Oscuro: cerca de la luz. Blanco: nada.");
+            }
+        }
+
+        ImGui.End();
+    }
+
+    // El objeto de la luz que ocupa el puesto "index" en la lista de Lighting.Collect (el mismo orden: la jerarquía).
+    private static GameObject? ShadowCasterObject(GameScene scene, int index) =>
+        scene.Roots.SelectMany(root => root.Descendants.Prepend(root))
+            .Where(gameObject => gameObject.GetComponent<Light>() is not null)
+            .ElementAtOrDefault(index);
 
     private void BuildAboutWindow(EditorUiData data)
     {

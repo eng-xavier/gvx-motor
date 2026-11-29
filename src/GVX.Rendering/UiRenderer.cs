@@ -154,6 +154,7 @@ public sealed class UiRenderer : IDisposable
             DrawElementsType.UnsignedShort,
             indexOffset * sizeof(ushort),
             vertexOffset);
+        DrawCounter.Count(triangles: true, indexCount);
     }
 
     public void Dispose()

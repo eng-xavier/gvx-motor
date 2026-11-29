@@ -43,12 +43,13 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
   en segundo plano preparará datos y la subida a la GPU ocurrirá en el hilo principal.
 - **Sin abstracciones anticipadas**: cada interfaz o capa nueva se añade cuando un caso real la necesita.
 
-## Contenido actual (hasta la Fase 11A: sombras)
+## Contenido actual (hasta la Fase 11B: herramientas de depuración)
 
 | Módulo | Tipo | Responsabilidad |
 |---|---|---|
 | `GVX.Engine` | `EngineInfo` | Nombre y versión oficiales. |
-| `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR). |
+| `GVX.Engine` | `Core/Log` | Registro de mensajes con hora y nivel (INFO, AVISO, ERROR); guarda las últimas líneas en `History`. |
+| `GVX.Engine` | `Core/LogHistory`, `Core/LogEntry`, `Core/ConsoleFilter` | Las últimas 1000 líneas del registro en memoria (búfer circular, para varios hilos), para el panel Consola, y qué gravedades muestra. |
 | `GVX.Engine` | `Core/FrameStats` | Media de la duración de los últimos fotogramas: FPS y milisegundos. |
 | `GVX.Engine` | `Geometry/Vertex` | Vértice de 36 bytes (posición, color y normal) con disposición fija para la GPU. Las líneas no llevan normal. |
 | `GVX.Engine` | `Geometry/MeshTopology` | Tipo de malla: triángulos o líneas. |
@@ -96,26 +97,31 @@ GVX.Tests ──► GVX.Engine, GVX.Assets, GVX.Rendering
 | `GVX.Assets` | `Models/ModelFile`, `Models/ModelFileException`, `Models/ModelLibrary` | Leer un modelo de un archivo (con sus archivos de datos aparte, con las reglas de `LocalFilePaths`), recordar los leídos para no leerlos dos veces y dar la imagen de una textura de un modelo, ya descomprimida y con su muestreo. |
 | `GVX.Assets` | `Images/ImageFile`, `Images/ImageFileException` | Leer archivos de imagen, PNG o JPEG según su contenido (no su nombre), y guardar PNG, con límite de tamaño y mensajes en español que dicen qué falla. `TryLoad` es el `ImageLoader` del editor. |
 | `GVX.Rendering` | `OpenGL/Framebuffer` | Destino de dibujo con textura de color y profundidad propia: ahí se dibuja la escena. Comprueba que el driver lo acepta. |
-| `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; la pasada del mapa de sombras; limpieza, dibujo sin luz y con luz (luces, sombra, material con su emisión, recorte y doble cara, y matriz de normales), sentido de las caras en objetos reflejados y lectura de píxeles. |
-| `GVX.Rendering` | `SceneRenderer` | Dibuja el mapa de sombras de la luz que da sombra y, después, cada objeto con `MeshRenderer`, iluminado y con su material, su textura (de archivo o del modelo) y la imagen de su emisión (con la de aviso si su modelo falta), y guarda una `GpuMesh` por malla distinta, que libera al cambiar de escena. |
+| `GVX.Rendering` | `Renderer` | Estado de dibujo de la escena (profundidad, `glClipControl`, descarte de caras, `glPolygonOffset`), fijado en cada pasada; la pasada del mapa de sombras; limpieza, dibujo sin luz y con luz (luces, sombra, material con su emisión, recorte y doble cara, y matriz de normales), sentido de las caras en objetos reflejados y lectura de píxeles; cómo colorea el shader en cada modo de vista (`Shading`) y el alambre (`glPolygonMode`). |
+| `GVX.Rendering` | `SceneRenderer` | Dibuja el mapa de sombras de la luz que da sombra y, después, cada objeto con `MeshRenderer`, iluminado y con su material, su textura (de archivo o del modelo) y la imagen de su emisión (con la de aviso si su modelo falta), y guarda una `GpuMesh` por malla distinta, que libera al cambiar de escena. Dibuja en cada modo de vista y copia el mapa a su vista en gris. |
 | `GVX.Rendering` | `TextureCache` | Las texturas de los materiales en la GPU, una por ruta o por textura de un modelo: la lee la primera vez que hace falta, con el `ImageLoader` o el `ModelTextureLoader` que recibe, y reduce las de más de 2048 píxeles de lado. Blanca sin textura; tablero magenta y negro, con el motivo guardado, si no se pudo leer. |
 | `GVX.Rendering` | `UiRenderer`, `UiVertex`, `ScissorRect` | Dibujo de la interfaz en 2D: transparencia, recorte y textura. Recibe direcciones de memoria y números; no conoce ImGui. |
 | `GVX.Rendering` | `OpenGL/ShadowMap` | El mapa de sombras: una imagen de 2048 × 2048 que solo guarda profundidad, con su framebuffer, que la GPU lee comparando y mezclando cuatro píxeles. |
 | `GVX.Rendering` | `OpenGL/Texture2D` | Imagen RGBA en la GPU: las letras de la interfaz y las texturas de los objetos (con mipmaps y repetición, o pixelada; o con la repetición y el filtro que pide un modelo). |
 | `GVX.Rendering` | `Shaders/ShaderLibrary` | Lectura de los shaders embebidos en la DLL. |
 | `GVX.Rendering` | `OpenGL/Shader` | Compilación y enlace, errores del driver legibles, uniforms validados y envío de matrices, vectores, números y listas. |
-| `GVX.Rendering` | `Shaders/lit_color`, `Shaders/shadow_depth`, `Shaders/vertex_color` | Shaders de los objetos (textura, recorte, doble cara, Blinn-Phong por píxel, hasta 4 luces, la sombra de una y emisión), del mapa de sombras (solo profundidad, con el recorte) y de lo que no se ilumina (cuadrícula y resaltado). |
+| `GVX.Rendering` | `Shaders/lit_color`, `Shaders/shadow_depth`, `Shaders/shadow_view`, `Shaders/vertex_color` | Shaders de los objetos (textura, recorte, doble cara, Blinn-Phong por píxel, hasta 4 luces, la sombra de una y emisión, y los modos de vista), del mapa de sombras (solo profundidad, con el recorte), de su vista en gris y de lo que no se ilumina (cuadrícula y resaltado). |
 | `GVX.Rendering` | `OpenGL/GpuMesh` | Malla en la GPU (VBO, EBO y VAO) y su dibujo como triángulos o líneas. |
-| `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados. |
+| `GVX.Rendering` | `OpenGL/GLResources` | Recuento de objetos de GPU creados y liberados (también "samplers" y consultas de tiempo). |
 | `GVX.Rendering` | `OpenGL/GLInfo` | Fabricante, GPU, versión del contexto OpenGL y bits de profundidad de la ventana. |
 | `GVX.Rendering` | `OpenGL/GLVersion` | Lectura y comparación de versiones de OpenGL; define el mínimo (4.5). |
 | `GVX.Rendering` | `OpenGL/GLDebug` | Mensajes de depuración del driver (KHR_debug) y recuento de errores. |
+| `GVX.Rendering` | `SceneViewMode` | Los modos de vista de la escena: sombreado, alambre, sombreado con alambre, sin luz y normales. |
+| `GVX.Rendering` | `RenderStatistics`, `DrawCounter`, `RenderPass`, `PassCounts` | Lo que dibuja cada pasada (llamadas y triángulos, contados en `GpuMesh` y `UiRenderer`) y la media de su tiempo de GPU. |
+| `GVX.Rendering` | `OpenGL/GpuTimer` | Tiempo de GPU de cada pasada con consultas de OpenGL, repartidas entre los últimos 4 fotogramas para no esperar. |
+| `GVX.Rendering` | `OpenGL/GpuMemory` | Memoria de la GPU estimada por el tamaño de lo que se crea: texturas (con mipmaps), mallas e imágenes de dibujo. |
+| `GVX.Rendering` | `OpenGL/ShadowMapView` | El mapa de sombras copiado a una imagen gris de 512 × 512 (leído sin comparar, con un "sampler" propio), para el panel. |
 | `GVX.Editor` | `EditorWindow` | Ventana OpenTK: ciclo de vida, ratón y teclado (siempre para la interfaz y, si `OrbitCameraInput` lo permite, para la cámara) y bucle de fotogramas. Como `ISceneDocumentHost`, abre los diálogos y lee y escribe las escenas; el título dice qué escena está abierta. |
 | `GVX.Editor` | `FileDialogs` | Los diálogos de Windows para elegir un archivo (`comdlg32`). |
-| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), añade luces, materiales, texturas y un modelo (creados en memoria; con un cartel de doble cara, recorte, emisión e imagen que se repite, visto por detrás, cuya sombra recortada cae sobre un cubo) y un objeto cuyo modelo falta, pasa la escena por el formato de archivo y sigue con la copia leída, comprueba la escena en su framebuffer (cada color iluminado, con su sombra, y el de la textura en ese punto, calculados aparte) y después la ventana ya compuesta. |
+| `GVX.Editor` | `EditorSmokeTest` | La prueba de humo: crea objetos de prueba (deshaciendo y rehaciendo, y moviendo uno con el manipulador), añade luces, materiales, texturas y un modelo (creados en memoria; con un cartel de doble cara, recorte, emisión e imagen que se repite, visto por detrás, cuya sombra recortada cae sobre un cubo) y un objeto cuyo modelo falta, pasa la escena por el formato de archivo y sigue con la copia leída, comprueba la escena en su framebuffer (cada color iluminado, con su sombra, y el de la textura en ese punto, calculados aparte) y después la ventana ya compuesta. Desde la 11B, también los modos de vista, la vista del mapa contra rayos en C#, las estadísticas y la memoria calculadas aparte, y la consola y el mapa en sus paneles. |
 | `GVX.Editor` | `ImGuiBackend/ImGuiController` | Une ImGui con el editor: le entrega el ratón y el teclado y traduce sus listas de dibujo a `UiRenderer`. |
 | `GVX.Editor` | `ImGuiBackend/DockBuilder` | Disposición inicial de los paneles, con funciones de `cimgui` que ImGui.NET no ofrece. |
-| `GVX.Editor` | `Panels/EditorUi` | Menú principal (con Archivo → Importar modelo...), atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), secciones Material (con emisión, doble cara, recorte y el campo Textura), Luz (con la casilla Sombras) y Escena del Inspector, asas del manipulador e iconos de las luces sobre la escena, y ventanas "Acerca de", "¿Guardar los cambios?" y de mensajes. |
+| `GVX.Editor` | `Panels/EditorUi` | Menú principal (con Archivo → Importar modelo...), atajos de teclado, paneles acoplables (jerarquía, escena, inspector y estadísticas), secciones Material (con emisión, doble cara, recorte y el campo Textura), Luz (con la casilla Sombras) y Escena del Inspector, asas del manipulador e iconos de las luces sobre la escena, Ver → Modo, paneles Consola y Mapa de sombras, la tabla de pasadas y la memoria de GPU en Estadísticas, y ventanas "Acerca de", "¿Guardar los cambios?" y de mensajes. |
 | `GVX.Editor` | `EditorOptions`, `ExitCodes` | Argumentos de línea de comandos y códigos de salida. |
 
 Los conceptos gráficos que usan estas piezas (VBO, VAO, shaders, interpolación…) se explican en
@@ -132,7 +138,7 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
 3. Activar la depuración de OpenGL (solo en Debug) y consultar `GLInfo`.
 4. Si la versión es menor que 4.5 o el búfer de profundidad tiene menos de 24 bits, salir con código 1 sin llegar
    a mostrar la ventana.
-5. Crear el `Renderer` (`glClipControl`), compilar los shaders (también el del mapa de sombras), crear el framebuffer de la escena e iniciar ImGui. Si un
+5. Crear el `Renderer` (`glClipControl`), compilar los shaders (también el del mapa de sombras), crear el framebuffer de la escena, iniciar ImGui y crear la vista del mapa (con su shader) y las consultas de tiempo de GPU. Si un
    shader no compila, le falta un uniform, el driver no acepta el framebuffer, falta la biblioteca `cimgui` o los vértices
    de ImGui no tienen la disposición esperada, salir con código 1 mostrando el motivo.
 6. Crear la caché de texturas (sube la blanca y la de aviso), el `SceneRenderer` con su mapa de sombras (si el driver no lo acepta, salir con código 1) y subir la cuadrícula a la GPU. Si se indicó `--scene`, abrir esa escena; si no se puede, salir con código 1 explicando por qué.
@@ -141,15 +147,15 @@ y todo el dibujo pasa por `Renderer`, `Framebuffer` y `UiRenderer`.
    si no se está escribiendo ni hay una ventana esperando respuesta, a los atajos (se ignoran en `--smoke-test`). En cada fotograma:
    1. Se declara la interfaz, y así se sabe el tamaño del panel Escena. Al terminar, se aplican la selección y el cambio de
       padre pendientes.
-   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño; se dibuja el mapa de sombras y, en el framebuffer, los objetos, la cuadrícula y el
+   2. Si el panel se ve, el framebuffer y la cámara se adaptan a su tamaño; se dibuja el mapa de sombras (y su vista en gris, si su panel se ve) y, en el framebuffer, en el modo de vista elegido, los objetos, la cuadrícula y el
       resaltado de lo seleccionado. Cada malla sube a la GPU la primera vez que hace falta.
-   3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena.
+   3. En la ventana se dibuja la interfaz, y uno de sus paneles muestra la textura de la escena. Cada pasada (sombras, escena e interfaz) anota lo que dibujó y mide su tiempo de GPU, que llega unos fotogramas después.
    4. Después de presentar la imagen se atiende lo pedido en el menú Archivo, la respuesta a "¿Guardar los cambios?", la X de la
       ventana (por `SceneDocument`) o "Elegir..." en el campo Textura e "Importar modelo...". Los diálogos de Windows se abren aquí, fuera del fotograma de la interfaz, y se actualiza el título.
 8. Cerrar la ventana (la X, Alt+F4 o Archivo → Salir) con cambios sin guardar no cierra todavía: primero se pregunta. Las pruebas
    automáticas (`--exit-after-frames`, `--smoke-test`) cierran sin preguntar.
 9. Al cerrar, liberar los objetos de GPU en `OnUnload` (el contexto aún está activo) y comprobar el resultado:
-   código 2 si OpenGL informó errores o quedaron recursos sin liberar; código 4 si falló la prueba de humo;
+   código 2 si OpenGL informó errores, quedaron recursos sin liberar o la memoria anotada no volvió a cero; código 4 si falló la prueba de humo;
    0 si todo fue correcto.
 
 ## Configuración común

@@ -1,8 +1,8 @@
 namespace GVX.Rendering.OpenGL;
 
 /// <summary>
-/// Cuenta los objetos de GPU duraderos (programas de shaders, VAO, buffers y texturas) que se crean y se
-/// liberan. Al cerrar, ambas cifras deben coincidir: si no, algún objeto quedó sin liberar.
+/// Cuenta los objetos de GPU duraderos (programas de shaders, VAO, buffers, texturas, framebuffers, "samplers" y consultas
+/// de tiempo) que se crean y se liberan. Al cerrar, ambas cifras deben coincidir: si no, algún objeto quedó sin liberar.
 /// </summary>
 public static class GLResources
 {

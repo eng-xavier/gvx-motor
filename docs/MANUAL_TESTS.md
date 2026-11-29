@@ -545,3 +545,28 @@ resaltados. 10 de 10 en Debug y 10 de 10 en Release, con los mismos números:
 
 Una observación que no es de la 11A: con tres luces, el cubo blanco y el plano blanco se saturan y casi se confunden, porque el
 motor no controla la exposición. Sigue pendiente 11A.11, que solo puede juzgar una persona.
+
+## Fase 11B: herramientas de depuración
+
+Ejecutar desde el terminal integrado: `dotnet run --project src/GVX.Editor`. Para 11B.7 sirve un modelo con muchas imágenes (por ejemplo,
+la cocina del equipo; mejor una copia en una carpeta temporal).
+
+| # | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 11B.1 | **Ver → Modo → Alambre** | Los objetos se ven solo con sus aristas, en gris claro; la escena dice "Modo: Alambre" junto a la herramienta | ⬜ Pendiente |
+| 11B.2 | **Ver → Modo → Sombreado con alambre**, y después **Sombreado** | Los objetos iluminados, con las aristas en negro encima; con Sombreado, como siempre | ⬜ Pendiente |
+| 11B.3 | **Ver → Modo → Sin luz** y **Normales** | Sin luz: solo el color y la textura, sin sombras ni brillos; Normales: las caras de colores (arriba verde, hacia +X rojo, hacia +Z azul) | ⬜ Pendiente |
+| 11B.4 | Con un modo distinto de Sombreado, seleccionar y mover un objeto, guardar y abrir la escena | Todo funciona igual; el modo no se guarda en el archivo | ⬜ Pendiente |
+| 11B.5 | **Ver → Mapa de sombras** con el plano y el cubo de la 11A; girar la luz con E | El mapa en gris, con la forma del cubo y el plano vistos desde la luz; cambia al girarla; dice la luz y el tamaño de un píxel | ⬜ Pendiente |
+| 11B.6 | Desmarcar Sombras con el panel abierto | El panel dice que ninguna luz da sombra | ⬜ Pendiente |
+| 11B.7 | Mirar **Estadísticas** con la escena inicial y después con un modelo grande | Memoria de GPU estimada (texturas, mallas, escena y sombras) y la tabla de pasadas, con llamadas, triángulos y tiempo de GPU que suben con el modelo | ⬜ Pendiente |
+| 11B.8 | **Ver → Consola**; hacer cosas (crear, deshacer, importar un modelo con avisos); probar las casillas, **Copiar** y **Limpiar** | Aparecen las líneas del registro (avisos en naranja); las casillas filtran; Copiar las deja en el portapapeles; Limpiar las borra | ⬜ Pendiente |
+| 11B.9 | Acoplar la Consola y el Mapa de sombras arrastrando su título | Se acoplan como los demás paneles | ⬜ Pendiente |
+| 11B.10 | Usar un rato las herramientas | Se entienden y resultan cómodas | ⬜ Pendiente de una persona |
+
+### Comprobaciones automáticas ya verificadas
+
+- La prueba de humo dibuja la escena en los cinco modos y comprueba un punto de la cara del cubo inicial y su arista; compara 250 píxeles
+  de la vista del mapa de sombras con la profundidad calculada en C#; comprueba las llamadas y los triángulos de cada pasada, los tiempos
+  de GPU y la memoria, sumada aparte objeto a objeto; y abre, filtra y cierra la consola y el mapa. Código 0.
+- Las 16 escenas de los modelos del equipo se abren y se cierran con el código 0; la memoria y lo dibujado quedan en el registro.
